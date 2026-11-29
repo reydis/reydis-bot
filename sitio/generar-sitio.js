@@ -289,6 +289,7 @@ a.boton{transition:transform .15s,filter .15s,box-shadow .15s}a.boton:hover{tran
 .tarjeta .ult{display:block;margin-top:6px;font-size:.74rem;color:var(--suave);font-variant-numeric:tabular-nums}
 @media(max-width:560px){.heroR{padding-top:16px}.heroR h1{font-size:1.18rem;margin:.4em 0 .5em}.heroR .vivo{font-size:.74rem;padding:4px 10px}}
 @media(min-width:900px){.hr-panel{padding:26px 34px 20px}.hr-bolas{max-width:820px;margin:0 auto}.hr-cab strong{font-size:1.3rem}}
+.dtabs{display:flex;gap:8px;margin:18px 0 12px;flex-wrap:wrap}.dtabs button{font:inherit;font-weight:700;cursor:pointer;color:var(--suave);background:var(--panel2);border:1px solid var(--borde);border-radius:999px;padding:8px 18px;transition:all .15s}.dtabs button:hover{color:#fff;border-color:#4a6fc0}.dtabs button.on{color:#03150e;background:linear-gradient(135deg,#6ee7b7,#22d3ee);border-color:transparent;box-shadow:0 6px 18px -6px rgba(34,211,238,.6)}.dpan[hidden]{display:none}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 `;
 
@@ -761,6 +762,17 @@ function paginaInicio(dias, series) {
     previo = `<h2>${rotulo} · ${esc(fechaLarga(prev.fecha))}</h2><div class="rejilla">${tarjetasDe(prev, cp)}</div>${repsDe(repetidosDe(cp), 'ese día', marcadosRadar(prev.fecha))}`;
   }
 
+  // 📅 Selector de día: Hoy / Ayer / Anteayer (los resultados de cada día, sin salir de la portada)
+  const anteriores = dias.filter(d => d.fecha < hoy).slice(-2).reverse();
+  const ayerFecha = (() => { const a = new Date(hoy + 'T12:00:00Z'); a.setUTCDate(a.getUTCDate() - 1); return a.toISOString().slice(0, 10); })();
+  const antesFecha = (() => { const a = new Date(hoy + 'T12:00:00Z'); a.setUTCDate(a.getUTCDate() - 2); return a.toISOString().slice(0, 10); })();
+  const rotuloDia = (d, i) => d.fecha === ayerFecha ? 'Ayer' : d.fecha === antesFecha ? 'Anteayer' : fechaCorta(d.fecha);
+  const paneles = [{ r: 'Hoy', html: `<div class="rejilla">${tarjetas || '<p>Todavía no hay resultados.</p>'}</div>${reps}` }]
+    .concat(anteriores.map((d, i) => { const c = conteoDe(d); return { r: rotuloDia(d, i), html: `<p class="leyenda">Resultados del ${esc(fechaLarga(d.fecha))}.</p><div class="rejilla">${tarjetasDe(d, c)}</div>${repsDe(repetidosDe(c), 'ese día', marcadosRadar(d.fecha))}` }; }));
+  const selectorDias = paneles.length > 1
+    ? `<div class="dtabs" role="tablist" aria-label="Día">${paneles.map((x, i) => `<button type="button" role="tab" class="${i ? '' : 'on'}" data-t="${i}">${esc(x.r)}</button>`).join('')}</div>` + paneles.map((x, i) => `<div class="dpan" data-p="${i}"${i ? ' hidden' : ''}>${x.html}</div>`).join('') +
+      `<script>(function(){var b=document.querySelectorAll('.dtabs button'),p=document.querySelectorAll('.dpan');b.forEach(function(x){x.addEventListener('click',function(){var t=x.getAttribute('data-t');b.forEach(function(y){y.classList.toggle('on',y===x)});p.forEach(function(q){q.hidden=q.getAttribute('data-p')!==t})})})})();</script>`
+    : paneles[0].html;
   const titulo = `Resultados de la lotería de hoy, ${fechaLarga(hoy)}`;
   const heroNuevo = heroRadar(dias, dia, titulo);
   const cuerpo = `${heroNuevo || `<section class="hero"><span class="vivo">En vivo · se actualiza minutos después de cada sorteo</span>
@@ -768,8 +780,8 @@ function paginaInicio(dias, series) {
 <p class="sub">Quinielas dominicanas y de afuera con estadísticas reales de los últimos ${VENTANA} sorteos. Sin promesas, solo datos.</p>
 ${muroTeaser(dias)}
 ${verificadorTicket(dias)}
-${TOP_RADAR.has(hoy) ? '<p class="leyenda">🟢 Los números en verde son los <strong>Números del día</strong> del Radar cuando salen en una lotería. Si la bola sale mitad verde y mitad dorada, es un número del día que además se repitió en varias loterías.</p>' : ''}<div class="rejilla">${tarjetas || '<p>Todavía no hay resultados.</p>'}</div>
-${reps}${seccionEspeciales}${previo}
+${TOP_RADAR.has(hoy) ? '<p class="leyenda">🟢 Los números en verde son los <strong>Números del día</strong> del Radar cuando salen en una lotería. Si la bola sale mitad verde y mitad dorada, es un número del día que además se repitió en varias loterías.</p>' : ''}${selectorDias}
+${seccionEspeciales}
 ${tarjetaLectura(dias)}
 ${ctaTelegram()}
 <h2>Busca tu número</h2>
