@@ -285,7 +285,7 @@ a.boton{transition:transform .15s,filter .15s,box-shadow .15s}a.boton:hover{tran
 .hr-prog{display:flex;justify-content:center;gap:8px;margin:14px 0 6px}.hr-prog i{width:28px;height:6px;border-radius:99px;background:rgba(255,255,255,.14)}.hr-prog i.on{background:#34d399;box-shadow:0 0 10px rgba(52,211,153,.8)}
 .hr-next{text-align:center;margin:10px 0 4px;font-size:.95rem}.hr-next b{color:var(--ojo)}.hr-pal{text-align:center;margin:8px 0 2px;font-size:.92rem}
 .hr-pie{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 14px;align-items:center;margin:10px 0 0;font-size:.78rem;color:var(--suave)}.hr-pie a{font-weight:700;font-size:.9rem}
-.hr-pales{margin-top:10px;font-size:.9rem}.hr-pales summary{cursor:pointer;color:var(--suave)}
+.hr-pales{margin-top:12px;padding-top:12px;border-top:1px solid rgba(255,255,255,.1);font-size:.9rem}.hr-pales .pales{justify-content:center}.hr-pales .leyenda{text-align:center;margin:6px 0 0}
 .tarjeta .ult{display:block;margin-top:6px;font-size:.74rem;color:var(--suave);font-variant-numeric:tabular-nums}
 @media(max-width:560px){.heroR{padding-top:16px}.heroR h1{font-size:1.18rem;margin:.4em 0 .5em}.heroR .vivo{font-size:.74rem;padding:4px 10px}}
 @media(min-width:900px){.hr-panel{padding:26px 34px 20px}.hr-bolas{max-width:820px;margin:0 auto}.hr-cab strong{font-size:1.3rem}}
@@ -695,7 +695,7 @@ function heroRadar(dias, dia, titulo) {
   const lista = pend.map(l => [l.nombre, minLoteria(horaHoy(l)), horaHoy(l)]).filter(x => x[1] > 0).sort((a, b) => a[1] - b[1]);
   const pal = r.pales.filter(x => x.salio.length);
   const palTxt = pal.length ? `<p class="hr-pal">🎲 <strong>${pal.length === 1 ? 'Palé acertado' : 'Palés acertados'}:</strong> ${pal.map(x => `<strong>${f2(x.p[0])}-${f2(x.p[1])}</strong> en ${x.salio.map(esc).join(', ')}`).join(' · ')}</p>` : '';
-  const palesHtml = r.pales.length ? `<details class="hr-pales"><summary>🎲 Ver los 10 palés del día</summary>${palFichas(r.pales, r.hoy)}${palLeyenda}</details>` : '';
+  const palesHtml = r.pales.length ? `<div class="hr-pales"><strong>🎲 Palés del día</strong>${palFichas(r.pales, r.hoy)}${palLeyenda}</div>` : '';
   return `<section class="heroR"><span class="vivo">En vivo · se actualiza minutos después de cada sorteo</span>
 <h1>${esc(titulo)}</h1>
 <div class="hr-panel"><div class="hr-cab"><strong>🎯 Números del día</strong><span class="hr-cuenta${salidos ? ' ok' : ''}">${cuenta}</span></div>
