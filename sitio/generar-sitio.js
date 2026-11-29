@@ -268,6 +268,27 @@ a.boton{transition:transform .15s,filter .15s,box-shadow .15s}a.boton:hover{tran
 @media(max-width:560px){.menu{font-size:.88rem;gap:0}.menu a,.menu .mas summary{padding:6px 8px}.menu .mas div{left:0;right:auto}}
 .verif{background:var(--panel);border:1px solid var(--borde);border-radius:14px;padding:16px 18px;margin:18px 0}.verif h2{margin:0 0 10px;font-size:1.15rem}.verif form{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}.verif label{display:flex;flex-direction:column;gap:4px;font-size:.78rem;color:var(--tenue,#94a3b8)}.verif select,.verif input{padding:10px 12px;border-radius:10px;border:1px solid var(--borde);background:#0b1020;color:#fff;font-size:1rem;min-width:140px}.verif label:not(.vfn){flex:1;min-width:120px}.verif label:not(.vfn) select{min-width:0;width:100%;text-overflow:ellipsis}.verif label:not(.vfn){min-width:150px}.verif label:nth-child(2){flex:1.6 1 190px}.verif .vfn{flex:2 1 100%;min-width:150px}@media(min-width:760px){.verif .vfn{flex:2 1 200px}}.verif .vfn input{width:100%;box-sizing:border-box}.verif button{padding:11px 20px;border-radius:10px;border:0;background:linear-gradient(135deg,#38bdf8,#818cf8);color:#04101f;font-weight:700;font-size:1rem;cursor:pointer}.vfr{margin-top:10px}.vfr ul{list-style:none;padding:0;margin:0;display:grid;gap:6px}.vfr p{margin:6px 0}.vf-ok{color:#4ade80}.vf-no,.vf-aviso{color:#94a3b8}.verif .leyenda{margin:10px 0 0}
 @media(max-width:560px){.hero{padding:26px 0 14px}.rejilla{gap:12px;grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}.bola{min-width:2.25em;height:2.25em}.cab .in{justify-content:center}}
+.heroR{padding:30px 0 6px}.heroR h1{font-size:clamp(1.5rem,4vw,2.4rem);line-height:1.15;letter-spacing:-.02em;margin:.5em 0 .6em;font-weight:800}
+.hr-panel{position:relative;overflow:hidden;border:1px solid #35508a;border-radius:22px;padding:18px 14px 14px;background:radial-gradient(120% 90% at 50% -10%,rgba(34,211,238,.22),transparent 60%),radial-gradient(80% 60% at 100% 100%,rgba(251,191,36,.12),transparent 60%),linear-gradient(180deg,#14213d,#0c1426);box-shadow:0 18px 50px -18px rgba(34,211,238,.35)}
+.hr-panel:before{content:'';position:absolute;inset:0;background:linear-gradient(110deg,transparent 40%,rgba(255,255,255,.07) 50%,transparent 60%);transform:translateX(-100%);animation:barrido 7s ease-in-out infinite;pointer-events:none}
+@keyframes barrido{0%,60%{transform:translateX(-100%)}100%{transform:translateX(100%)}}
+.hr-cab{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px 12px;margin-bottom:14px}.hr-cab strong{font-size:1.05rem}
+.hr-cuenta{font-size:.82rem;color:var(--suave);background:rgba(255,255,255,.06);border:1px solid var(--borde);padding:4px 11px;border-radius:999px}.hr-cuenta.ok{color:#6ee7b7;border-color:rgba(52,211,153,.5);background:rgba(52,211,153,.12)}
+.hr-bolas{display:grid;grid-template-columns:repeat(5,1fr);gap:clamp(6px,1.6vw,18px);justify-items:center}
+.hb{display:flex;flex-direction:column;align-items:center;gap:8px;text-decoration:none;color:inherit;width:100%;max-width:130px}
+.hb-n{display:grid;place-items:center;width:100%;aspect-ratio:1;border-radius:50%;font-weight:900;font-variant-numeric:tabular-nums;font-size:clamp(1.35rem,7.4vw,3.4rem);color:#fff;background:radial-gradient(circle at 32% 26%,#3f66b5,#16284d 70%);border:2px solid #4a6fc0;box-shadow:0 0 0 4px rgba(74,111,192,.15),0 10px 26px -6px rgba(34,211,238,.45),inset 0 -6px 14px rgba(0,0,0,.35);text-shadow:0 2px 8px rgba(0,0,0,.5);transition:transform .2s}
+.hb:hover .hb-n{transform:translateY(-4px) scale(1.06)}
+.hb small{font-size:clamp(.58rem,2.3vw,.78rem);color:var(--suave);text-align:center;line-height:1.15;min-height:1.2em}
+.hb.ya .hb-n{color:#03150e;border-color:#a7f3d0;background:radial-gradient(circle at 32% 26%,#a7f3d0,#10b981 72%);text-shadow:none;animation:latido 2.2s ease-in-out infinite}
+.hb.ya small{color:#6ee7b7;font-weight:700}
+@keyframes latido{0%,100%{box-shadow:0 0 0 4px rgba(52,211,153,.2),0 0 22px rgba(52,211,153,.5)}50%{box-shadow:0 0 0 9px rgba(52,211,153,.08),0 0 44px rgba(52,211,153,.95)}}
+.hr-prog{display:flex;justify-content:center;gap:8px;margin:14px 0 6px}.hr-prog i{width:28px;height:6px;border-radius:99px;background:rgba(255,255,255,.14)}.hr-prog i.on{background:#34d399;box-shadow:0 0 10px rgba(52,211,153,.8)}
+.hr-next{text-align:center;margin:10px 0 4px;font-size:.95rem}.hr-next b{color:var(--ojo)}.hr-pal{text-align:center;margin:8px 0 2px;font-size:.92rem}
+.hr-pie{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 14px;align-items:center;margin:10px 0 0;font-size:.78rem;color:var(--suave)}.hr-pie a{font-weight:700;font-size:.9rem}
+.hr-pales{margin-top:10px;font-size:.9rem}.hr-pales summary{cursor:pointer;color:var(--suave)}
+.tarjeta .ult{display:block;margin-top:6px;font-size:.74rem;color:var(--suave);font-variant-numeric:tabular-nums}
+@media(max-width:560px){.heroR{padding-top:16px}.heroR h1{font-size:1.18rem;margin:.4em 0 .5em}.heroR .vivo{font-size:.74rem;padding:4px 10px}}
+@media(min-width:900px){.hr-panel{padding:26px 34px 20px}.hr-bolas{max-width:820px;margin:0 auto}.hr-cab strong{font-size:1.3rem}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 `;
 
@@ -657,6 +678,39 @@ var vn=$('vfn');vn.addEventListener('input',function(){var g=vn.value.replace(/\
 sd.onchange=$('vfl').onchange=function(){go(true)};$('vfb').onclick=function(){go(true)};vn.onkeydown=function(e){if(e.key==='Enter')go(true)};})();</script></section>`;
 }
 
+
+// ✨ Portada: los 5 Números del día grandes y brillantes arriba, con contador y próximo sorteo
+function heroRadar(dias, dia, titulo) {
+  const r = calcularRadar(dias);
+  if (!r.hoy.length) return '';
+  const salidos = r.hoy.filter(x => x.yaSalio.length).length;
+  const bolasH = r.hoy.map(x => {
+    const ya = x.yaSalio.length;
+    const donde = ya ? '✓ ' + esc(x.yaSalio[0].replace(/^Lotería /, '')) + (x.yaSalio.length > 1 ? ' +' + (x.yaSalio.length - 1) : '') : 'pendiente';
+    return `<a class="hb${ya ? ' ya' : ''}" href="${url('/numeros/' + f2(x.n) + '/')}"><span class="hb-n">${f2(x.n)}</span><small>${donde}</small></a>`;
+  }).join('');
+  const puntos = r.hoy.map(x => `<i class="${x.yaSalio.length ? 'on' : ''}"></i>`).join('');
+  const cuenta = salidos === 0 ? 'Ninguno ha salido todavía' : `${salidos} de ${r.hoy.length} ya salieron hoy`;
+  const pend = dia ? LOTERIAS.filter(l => !dia.quinielas[l.clave]) : LOTERIAS;
+  const lista = pend.map(l => [l.nombre, minLoteria(horaHoy(l)), horaHoy(l)]).filter(x => x[1] > 0).sort((a, b) => a[1] - b[1]);
+  const pal = r.pales.filter(x => x.salio.length);
+  const palTxt = pal.length ? `<p class="hr-pal">🎲 <strong>${pal.length === 1 ? 'Palé acertado' : 'Palés acertados'}:</strong> ${pal.map(x => `<strong>${f2(x.p[0])}-${f2(x.p[1])}</strong> en ${x.salio.map(esc).join(', ')}`).join(' · ')}</p>` : '';
+  const palesHtml = r.pales.length ? `<details class="hr-pales"><summary>🎲 Ver los 10 palés del día</summary>${palFichas(r.pales, r.hoy)}${palLeyenda}</details>` : '';
+  return `<section class="heroR"><span class="vivo">En vivo · se actualiza minutos después de cada sorteo</span>
+<h1>${esc(titulo)}</h1>
+<div class="hr-panel"><div class="hr-cab"><strong>🎯 Números del día</strong><span class="hr-cuenta${salidos ? ' ok' : ''}">${cuenta}</span></div>
+<div class="hr-bolas">${bolasH}</div><div class="hr-prog" aria-hidden="true">${puntos}</div>
+<p class="hr-next" id="hr-next" data-l="${esc(JSON.stringify(lista))}"><span id="hr-nt"></span></p>${palTxt}
+<p class="hr-pie"><a href="${url('/jugadas/')}">Ver jugadas y marcador →</a><span>Con unas 20 loterías al día, cada número sale casi la mitad de los días solo por azar. Es información, no una promesa.</span></p>${palesHtml}</div></section>
+<script>(function(){var e=document.getElementById('hr-next');if(!e)return;var L=[];try{L=JSON.parse(e.getAttribute('data-l'))}catch(x){}var o=document.getElementById('hr-nt');
+function rd(){var d=new Date(Date.now()-4*3600*1000);return d.getUTCHours()*60+d.getUTCMinutes()+d.getUTCSeconds()/60}
+function t(){var n=rd(),p=null;for(var i=0;i<L.length;i++){if(L[i][1]>n){p=L[i];break}}
+if(!p){o.textContent=L.length?'Ya no quedan sorteos por hoy.':'';return}
+var m=Math.ceil(p[1]-n),h=Math.floor(m/60),mm=m%60;
+o.innerHTML='⏱ Próximo sorteo: <strong>'+p[0]+'</strong> · '+p[2]+' · en <b>'+(h?h+' h ':'')+mm+' min</b>'}
+t();setInterval(t,30000)})();</script>`;
+}
+
 function paginaInicio(dias, series) {
   const hoy = fechaRD();
   const ultimo = dias[dias.length - 1];
@@ -669,7 +723,7 @@ function paginaInicio(dias, series) {
   const tarjetasDe = (d, c) => LOTERIAS.filter(l => series[l.clave].length).map(l => {
     const nums = d && d.quinielas[l.clave];
     const marc = d ? marcadosRadar(d.fecha) : new Set();
-    const cont = nums ? `<span class="bolas">${nums.map(n => bola(f2(n), (marc.has(n) ? ' ya' : '') + (c[n] && c[n].length >= 2 ? ' rep' : ''))).join('')}</span>` : `<span class="pend">Pendiente</span>`;
+    const cont = nums ? `<span class="bolas">${nums.map(n => bola(f2(n), (marc.has(n) ? ' ya' : '') + (c[n] && c[n].length >= 2 ? ' rep' : ''))).join('')}</span>` : (() => { const u = series[l.clave][series[l.clave].length - 1]; return `<span class="pend">Pendiente</span>` + (u ? `<span class="ult">Último (${esc(fechaCorta(u.fecha))}): ${u.nums.map(n => f2(n)).join(' · ')}</span>` : ''); })();
     return `<div class="tarjeta"><h3><a href="${url(`/loterias/${l.slug}/`)}">${esc(l.nombre)}</a></h3><div class="hora">${esc(horaHoy(l))}</div><p>${cont}</p></div>`;
   }).join('');
   const repsDe = (rep, cuando, marc = new Set()) => rep.length ? `<h2>⚡ Repetidos en varias loterías ${cuando}</h2><div class="tabla"><table><tr><th>Número</th><th>Salió en</th></tr>${rep.map(([n, ks]) => `<tr><td><a href="${url(`/numeros/${f2(n)}/`)}">${bola(f2(n), (marc.has(+n) ? ' ya' : '') + ' rep')}</a></td><td>${ks.map(k => esc(nombre(k))).join(', ')}</td></tr>`).join('')}</table></div>` : '';
@@ -708,10 +762,11 @@ function paginaInicio(dias, series) {
   }
 
   const titulo = `Resultados de la lotería de hoy, ${fechaLarga(hoy)}`;
-  const cuerpo = `<section class="hero"><span class="vivo">En vivo · se actualiza minutos después de cada sorteo</span>
-<h1>${esc(titulo)}</h1>
-<p class="sub">Quinielas dominicanas y de afuera con estadísticas reales de los últimos ${VENTANA} sorteos. Sin promesas, solo datos.</p></section>
-${muroTeaser(dias)}${teaserCelebra(dias)}
+  const heroNuevo = heroRadar(dias, dia, titulo);
+  const cuerpo = `${heroNuevo || `<section class="hero"><span class="vivo">En vivo · se actualiza minutos después de cada sorteo</span>
+<h1>${esc(titulo)}</h1></section>`}
+<p class="sub">Quinielas dominicanas y de afuera con estadísticas reales de los últimos ${VENTANA} sorteos. Sin promesas, solo datos.</p>
+${muroTeaser(dias)}
 ${verificadorTicket(dias)}
 ${TOP_RADAR.has(hoy) ? '<p class="leyenda">🟢 Los números en verde son los <strong>Números del día</strong> del Radar cuando salen en una lotería. Si la bola sale mitad verde y mitad dorada, es un número del día que además se repitió en varias loterías.</p>' : ''}<div class="rejilla">${tarjetas || '<p>Todavía no hay resultados.</p>'}</div>
 ${reps}${seccionEspeciales}${previo}
