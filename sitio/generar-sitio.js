@@ -339,6 +339,13 @@ const nombreLoteria = k => (LOTERIAS.find(l => l.clave === k) || { nombre: k }).
 // 🎲 Palés: todas las parejas entre los 5 números del día (10 parejas). Un palé sale si los dos números caen en el mismo sorteo.
 const PARES_PROB = 3 / 4950; // en un sorteo salen 3 números = 3 parejas posibles de las 4,950 que existen
 const paresDe = a => { const o = []; for (let i = 0; i < a.length; i++) for (let j = i + 1; j < a.length; j++) o.push([a[i], a[j]]); return o; };
+// 🔗 Súper Palé: el 1.er premio de dos sorteos que se juegan juntos (Leidsa + Nacional; Real + Gana Más). Gana si la pareja de números coincide, en cualquier orden.
+const SUPER_PARES = [['leidsa', 'nacional'], ['real_t', 'gana_mas']];
+const SUPER_PROB = 2 / 10000; // una pareja concreta (cualquier orden) entre los 100×100 posibles
+const superDe = (top, quin) => SUPER_PARES.map(([a, b]) => {
+  const x = quin[a] && quin[a][0], y = quin[b] && quin[b][0];
+  return { a, b, x, y, ok: x !== undefined && y !== undefined, gano: x !== undefined && y !== undefined && x !== y && top.includes(x) && top.includes(y) };
+});
 const parSalio = (par, quin) => Object.entries(quin).filter(([, nums]) => nums.includes(par[0]) && nums.includes(par[1])).map(([k]) => nombreLoteria(k));
 
 const TOP_RADAR = new Map(); // fecha → Set de los números del día del Radar (para marcarlos en verde donde salgan)
@@ -353,7 +360,7 @@ function calcularRadar(dias) {
   const picks = hoyNums.map(n => ({ n, yaSalio: yaSalio(n) }));
   const pales = paresDe(hoyNums).map(p => ({ p, salio: diaHoy ? parSalio(p, diaHoy.quinielas) : [] }));
   const detalle = [];
-  let sumHits = 0, sumEsp = 0, palesHits = 0, palesEsp = 0;
+  let sumHits = 0, sumEsp = 0, palesHits = 0, palesEsp = 0, spHits = 0, spEsp = 0, spBoletos = 0;
   for (let i = Math.max(10, fin - DIAS_MARCADOR); i < fin; i++) {
     const L = Object.keys(dias[i].quinielas).length;
     if (L < 8) continue; // día incompleto
@@ -363,9 +370,10 @@ function calcularRadar(dias) {
     const esp = K_RADAR * (1 - Math.pow(1 - PL, L));
     sumHits += hits.length; sumEsp += esp;
     const prs = paresDe(top); palesHits += prs.filter(p => parSalio(p, dias[i].quinielas).length).length; palesEsp += prs.length * (1 - Math.pow(1 - PARES_PROB, L));
-    detalle.push({ fecha: dias[i].fecha, top, hits, esp, pales: prs.map(p => ({ p, salio: parSalio(p, dias[i].quinielas) })).filter(x => x.salio.length) });
+    const sp = superDe(top, dias[i].quinielas), spOk = sp.filter(z => z.ok); spBoletos += spOk.length * 10; spEsp += spOk.length * 10 * SUPER_PROB; spHits += spOk.filter(z => z.gano).length;
+    detalle.push({ fecha: dias[i].fecha, top, hits, esp, sp: spOk.filter(z => z.gano), pales: prs.map(p => ({ p, salio: parSalio(p, dias[i].quinielas) })).filter(x => x.salio.length) });
   }
-  return { hoy: picks, pales, palesHits, palesEsp, dias: detalle.length, sumHits, sumEsp, detalle };
+  return { hoy: picks, pales, palesHits, palesEsp, spHits, spEsp, spBoletos, dias: detalle.length, sumHits, sumEsp, detalle };
 }
 
 function calcularJaladeras(series) {
@@ -621,7 +629,7 @@ function paginaJugadas(dias, series) {
     : Math.abs(prom - esp) < 0.2 ? 'Prácticamente igual que el azar.'
     : prom > esp ? 'Un poco por encima del azar, aunque con tan pocos días puede ser casualidad.'
     : 'Un poco por debajo del azar.';
-  const filasDia = [...r.detalle].reverse().slice(0, 14).map(d => `<tr><td>${esc(fechaMini(d.fecha))}</td><td><span class="bolas">${d.top.map(n => bola(f2(n), d.hits.includes(n) ? ' ya' : '')).join('')}</span></td><td>${d.hits.length}</td><td>${d.esp.toFixed(1)}</td><td>${d.pales.length ? d.pales.map(x => `<strong style="color:#34d399;white-space:nowrap">${f2(x.p[0])}-${f2(x.p[1])} ✅</strong>`).join(', ') : '<span class="leyenda">ninguno</span>'}</td></tr>`).join('');
+  const filasDia = [...r.detalle].reverse().slice(0, 14).map(d => `<tr><td>${esc(fechaMini(d.fecha))}</td><td><span class="bolas">${d.top.map(n => bola(f2(n), d.hits.includes(n) ? ' ya' : '')).join('')}</span></td><td>${d.hits.length}</td><td>${d.esp.toFixed(1)}</td><td>${d.pales.length ? d.pales.map(x => `<strong style="color:#34d399;white-space:nowrap">${f2(x.p[0])}-${f2(x.p[1])} ✅</strong>`).join(', ') : '<span class="leyenda">ninguno</span>'}</td><td>${d.sp.length ? d.sp.map(z => `<strong style="color:#34d399;white-space:nowrap">${f2(z.x)}-${f2(z.y)} ✅</strong> <small class="leyenda">${esc(nombreLoteria(z.a))} + ${esc(nombreLoteria(z.b))}</small>`).join(', ') : '<span class="leyenda">ninguno</span>'}</td></tr>`).join('');
   const filasJal = jal.map(j => `<tr><td>${bola(f2(j.a))}</td><td><span class="bolas">${j.top.map(t => `${bola(f2(t.b))}<small class="leyenda">${t.c}×</small>`).join(' ')}</span></td><td>${j.M}</td></tr>`).join('');
   const cuerpo = `<section class="hero"><h1>Números del día y jaladeras</h1>
 <p class="sub">Lo que dicen las estadísticas del Radar para hoy, sin dividir por lotería. Es información y entretenimiento: <strong>no es una ventaja</strong>, y abajo te mostramos cuánto le ha ido contra el azar.</p></section>
@@ -633,9 +641,10 @@ ${palFichas(r.pales, r.hoy)}${palLeyenda}
 <p class="leyenda">${r.pales.some(x => x.salio.length) ? `Ya salió hoy: ${r.pales.filter(x => x.salio.length).map(x => `<strong>${f2(x.p[0])}-${f2(x.p[1])}</strong> en ${x.salio.map(esc).join(', ')}`).join(' · ')}. ` : 'Todavía no ha salido ninguna pareja hoy. '}Por azar, una pareja concreta sale en un sorteo concreto 1 de cada 1,650 veces: paga mucho cuando sale, pero sale muy pocas veces.</p>` : ''}
 <h2>¿Qué tan bien le ha ido?</h2>
 <p>${r.dias ? `En los últimos <strong>${r.dias}</strong> días completos, los 5 números del Radar salieron en promedio <strong>${prom.toFixed(2)}</strong> por día. El azar esperaba <strong>${esp.toFixed(2)}</strong>. ${veredicto}` : veredicto}</p>
-${r.dias ? `<p>Con los palés pasa igual: de <strong>${r.dias * 10}</strong> parejas armadas en esos días, salieron <strong>${r.palesHits}</strong> veces y el azar esperaba <strong>${r.palesEsp.toFixed(1)}</strong>.</p>` : ''}
+${r.dias ? `<p>Con los palés pasa igual: de <strong>${r.dias * 10}</strong> parejas armadas en esos días, salieron <strong>${r.palesHits}</strong> veces y el azar esperaba <strong>${r.palesEsp.toFixed(1)}</strong>.</p>
+<p>🔗 <strong>Súper palé</strong> (el 1.er premio de Leidsa + Nacional, y de Real + Gana Más): de <strong>${r.spBoletos}</strong> combinaciones armadas con los números del Radar, salieron <strong>${r.spHits}</strong> y el azar esperaba <strong>${r.spEsp.toFixed(2)}</strong>. Es el juego que menos devuelve: acertar sale 1 de cada 5,000.</p>` : ''}
 <p class="leyenda">Con unas 20 loterías al día, cualquier número sale en alguna casi la mitad de los días solo por azar. Por eso el marcador compara contra eso y no contra cero. Cada día se calcula usando solo los días anteriores.</p>
-${r.dias ? `<div class="tabla"><table><tr><th>Día</th><th>Números del Radar</th><th>Salieron</th><th>Azar esperaba</th><th>Palés salidos</th></tr>${filasDia}</table></div>` : ''}
+${r.dias ? `<div class="tabla"><table><tr><th>Día</th><th>Números del Radar</th><th>Salieron</th><th>Azar esperaba</th><th>Palés salidos</th><th>Súper palé</th></tr>${filasDia}</table></div>` : ''}
 <h2>🔗 Jaladeras</h2>
 <p>La jaladera es la idea de que un número "jala" a otro. Esto es lo que dicen los datos: cuando un número sale en una lotería, lo que más salió en el siguiente sorteo de esa misma lotería (al día siguiente).</p>
 <p class="leyenda">Cuidado al leerlo: por azar, cada número aparece en el siguiente sorteo unas 3 de cada 100 veces. Con tan pocas repeticiones, casi todo lo que se ve aquí es casualidad.</p>
