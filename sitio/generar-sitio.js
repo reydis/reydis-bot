@@ -290,6 +290,8 @@ a.boton{transition:transform .15s,filter .15s,box-shadow .15s}a.boton:hover{tran
 @media(max-width:560px){.heroR{padding-top:16px}.heroR h1{font-size:1.18rem;margin:.4em 0 .5em}.heroR .vivo{font-size:.74rem;padding:4px 10px}}
 @media(min-width:900px){.hr-panel{padding:26px 34px 20px}.hr-bolas{max-width:820px;margin:0 auto}.hr-cab strong{font-size:1.3rem}}
 .dtabs{display:flex;gap:8px;margin:18px 0 12px;flex-wrap:wrap}.dtabs button{font:inherit;font-weight:700;cursor:pointer;color:var(--suave);background:var(--panel2);border:1px solid var(--borde);border-radius:999px;padding:8px 18px;transition:all .15s}.dtabs button:hover{color:#fff;border-color:#4a6fc0}.dtabs button.on{color:#03150e;background:linear-gradient(135deg,#6ee7b7,#22d3ee);border-color:transparent;box-shadow:0 6px 18px -6px rgba(34,211,238,.6)}.dpan[hidden]{display:none}
+.tarjeta{position:relative}.tarjeta[hidden]{display:none}.tarjeta .fav{position:absolute;top:6px;right:6px;width:30px;height:30px;border:0;border-radius:50%;background:transparent;color:var(--suave);font-size:1.2rem;line-height:1;cursor:pointer;padding:0}.tarjeta .fav:hover{color:var(--ojo);background:rgba(251,191,36,.12)}.tarjeta.esfav{border-color:rgba(251,191,36,.55);box-shadow:0 0 18px -6px rgba(251,191,36,.5)}.tarjeta.esfav .fav{color:var(--ojo)}.tarjeta h3{padding-right:26px}.dtabs .dfav{margin-left:auto;font:inherit;font-weight:700;cursor:pointer;color:var(--ojo);background:rgba(251,191,36,.1);border:1px solid rgba(251,191,36,.45);border-radius:999px;padding:8px 14px}.dtabs .dfav.on{color:#1a1200;background:var(--ojo)}.dtabs .dfav[hidden]{display:none}
+.hr-tg{display:block;text-align:center;margin:12px 0 0;padding:10px 14px;border-radius:12px;font-weight:700;font-size:.92rem;color:#fff;text-decoration:none;background:linear-gradient(135deg,#229ed9,#1b7fb8);box-shadow:0 8px 20px -8px rgba(34,158,217,.7)}.hr-tg:hover{filter:brightness(1.1)}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 `;
 
@@ -702,6 +704,7 @@ function heroRadar(dias, dia, titulo) {
 <div class="hr-panel"><div class="hr-cab"><strong>🎯 Números del día</strong><span class="hr-cuenta${salidos ? ' ok' : ''}">${cuenta}</span></div>
 <div class="hr-bolas">${bolasH}</div><div class="hr-prog" aria-hidden="true">${puntos}</div>
 <p class="hr-next" id="hr-next" data-l="${esc(JSON.stringify(lista))}"><span id="hr-nt"></span></p>${palTxt}
+<a class="hr-tg" href="https://t.me/reydis_resultados" target="_blank" rel="noopener">📲 Recibe los resultados en Telegram · gratis, solo información</a>
 <p class="hr-pie"><a href="${url('/jugadas/')}">Ver jugadas y marcador →</a><span>Con unas 20 loterías al día, cada número sale casi la mitad de los días solo por azar. Es información, no una promesa.</span></p>${palesHtml}</div></section>
 <script>(function(){var e=document.getElementById('hr-next');if(!e)return;var L=[];try{L=JSON.parse(e.getAttribute('data-l'))}catch(x){}var o=document.getElementById('hr-nt');
 function rd(){var d=new Date(Date.now()-4*3600*1000);return d.getUTCHours()*60+d.getUTCMinutes()+d.getUTCSeconds()/60}
@@ -725,7 +728,7 @@ function paginaInicio(dias, series) {
     const nums = d && d.quinielas[l.clave];
     const marc = d ? marcadosRadar(d.fecha) : new Set();
     const cont = nums ? `<span class="bolas">${nums.map(n => bola(f2(n), (marc.has(n) ? ' ya' : '') + (c[n] && c[n].length >= 2 ? ' rep' : ''))).join('')}</span>` : (() => { const u = series[l.clave][series[l.clave].length - 1]; return `<span class="pend">Pendiente</span>` + (u ? `<span class="ult">Último (${esc(fechaCorta(u.fecha))}): ${u.nums.map(n => f2(n)).join(' · ')}</span>` : ''); })();
-    return `<div class="tarjeta"><h3><a href="${url(`/loterias/${l.slug}/`)}">${esc(l.nombre)}</a></h3><div class="hora">${esc(horaHoy(l))}</div><p>${cont}</p></div>`;
+    return `<div class="tarjeta" data-k="${esc(l.clave)}"><button type="button" class="fav" aria-label="Marcar ${esc(l.nombre)} como favorita" title="Favorita">☆</button><h3><a href="${url(`/loterias/${l.slug}/`)}">${esc(l.nombre)}</a></h3><div class="hora">${esc(horaHoy(l))}</div><p>${cont}</p></div>`;
   }).join('');
   const repsDe = (rep, cuando, marc = new Set()) => rep.length ? `<h2>⚡ Repetidos en varias loterías ${cuando}</h2><div class="tabla"><table><tr><th>Número</th><th>Salió en</th></tr>${rep.map(([n, ks]) => `<tr><td><a href="${url(`/numeros/${f2(n)}/`)}">${bola(f2(n), (marc.has(+n) ? ' ya' : '') + ' rep')}</a></td><td>${ks.map(k => esc(nombre(k))).join(', ')}</td></tr>`).join('')}</table></div>` : '';
 
@@ -773,6 +776,12 @@ function paginaInicio(dias, series) {
     ? `<div class="dtabs" role="tablist" aria-label="Día">${paneles.map((x, i) => `<button type="button" role="tab" class="${i ? '' : 'on'}" data-t="${i}">${esc(x.r)}</button>`).join('')}</div>` + paneles.map((x, i) => `<div class="dpan" data-p="${i}"${i ? ' hidden' : ''}>${x.html}</div>`).join('') +
       `<script>(function(){var b=document.querySelectorAll('.dtabs button'),p=document.querySelectorAll('.dpan');b.forEach(function(x){x.addEventListener('click',function(){var t=x.getAttribute('data-t');b.forEach(function(y){y.classList.toggle('on',y===x)});p.forEach(function(q){q.hidden=q.getAttribute('data-p')!==t})})})})();</script>`
     : paneles[0].html;
+  const favScript = `<script>(function(){var K='reydis_fav',f=[];try{f=JSON.parse(localStorage.getItem(K)||'[]')}catch(e){}
+var bar=document.querySelector('.dtabs');if(!bar){var g=document.querySelector('.tarjeta[data-k]');if(!g)return;bar=document.createElement('div');bar.className='dtabs';g.parentNode.parentNode.insertBefore(bar,g.parentNode)}
+var solo=false,fb=document.createElement('button');fb.type='button';fb.className='dfav';fb.textContent='★ Mis favoritas';fb.hidden=true;bar.appendChild(fb);
+function apply(){document.querySelectorAll('.tarjeta[data-k]').forEach(function(c){var on=f.indexOf(c.getAttribute('data-k'))>-1;c.classList.toggle('esfav',on);c.style.order=on?'-1':'';c.hidden=solo&&!on;var b=c.querySelector('.fav');if(b){b.textContent=on?'★':'☆';b.setAttribute('aria-pressed',on?'true':'false')}});fb.hidden=!f.length;if(!f.length)solo=false;fb.classList.toggle('on',solo);fb.textContent=solo?'★ Mostrando solo favoritas':'★ Mis favoritas'}
+document.addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('.fav');if(!b)return;var k=b.parentNode.getAttribute('data-k'),i=f.indexOf(k);if(i>-1)f.splice(i,1);else f.push(k);try{localStorage.setItem(K,JSON.stringify(f))}catch(x){}apply()});
+fb.addEventListener('click',function(){solo=!solo;apply()});apply()})();</script>`;
   const titulo = `Resultados de la lotería de hoy, ${fechaLarga(hoy)}`;
   const heroNuevo = heroRadar(dias, dia, titulo);
   const cuerpo = `${heroNuevo || `<section class="hero"><span class="vivo">En vivo · se actualiza minutos después de cada sorteo</span>
@@ -780,7 +789,8 @@ function paginaInicio(dias, series) {
 <p class="sub">Quinielas dominicanas y de afuera con estadísticas reales de los últimos ${VENTANA} sorteos. Sin promesas, solo datos.</p>
 ${muroTeaser(dias)}
 ${verificadorTicket(dias)}
-${TOP_RADAR.has(hoy) ? '<p class="leyenda">🟢 Los números en verde son los <strong>Números del día</strong> del Radar cuando salen en una lotería. Si la bola sale mitad verde y mitad dorada, es un número del día que además se repitió en varias loterías.</p>' : ''}${selectorDias}
+${TOP_RADAR.has(hoy) ? '<p class="leyenda">🟢 Los números en verde son los <strong>Números del día</strong> del Radar cuando salen en una lotería. Si la bola sale mitad verde y mitad dorada, es un número del día que además se repitió en varias loterías.</p>' : ''}${selectorDias}${favScript}
+<p class="leyenda" style="margin-top:6px">⭐ Toca la estrella de una lotería para marcarla como favorita: queda guardada en tu teléfono y sale de primera.</p>
 ${seccionEspeciales}
 ${tarjetaLectura(dias)}
 ${ctaTelegram()}
