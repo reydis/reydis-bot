@@ -185,6 +185,7 @@ async function notificarNuevosSorteos() {
     resumenDia
   );
   await enviarCanal(mensajeCanal(nuevos, fechaRD())); // 📢 canal público: solo resultados
+  avisarSuscriptores(nuevos).catch(() => {}); // 🔔 avisos por lotería (suscriptores del bot)
 }
 
 // ── PERSISTENCIA: SUPABASE & DISCO ──────────────────────────────────────────
@@ -1989,7 +1990,7 @@ const AUTO = {
     punto: [60, 8, 4],                                 // 1ra, 2da, 3ra
     pale: { '0-1': 1000, '0-2': 1000, '1-2': 100 },    // 1ra+2da, 1ra+3ra, 2da+3ra
     tripleta: { 3: 20000, 2: 100 },                    // los 3 / 2 de los 3
-    superpale: 2000,                                   // 1ra de cada lotería
+    superpale: 3000,                                   // 1ra de cada lotería (confirmado por Ireynold: 3,000 por RD$1)
   },
 };
 const AUTO_TICKETS = {
@@ -3683,6 +3684,92 @@ app.get('/api/lab/vivo', async (req, res) => {
     estrategias: ests.map(e => ({ id: e.id, nombre: e.nombre, activa: e.activa !== false, ...labVivo(por[e.id] || [], e.creado ? String(e.creado).slice(0, 10) : null) })) });
 });
 
+
+// ── 🔔 AVISOS POR LOTERÍA (suscripciones por Telegram) ─────────────────────
+// Cada persona le escribe al bot /avisar <lotería> y recibe SOLO el resultado cuando sale (sin predicciones).
+// Guarda únicamente el chat_id y la clave de la lotería (tabla "avisos" en Supabase). /parar borra todo.
+const AVISOS_MAX_POR_CHAT = 25;
+const normTxt = t => String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+function listaAvisable() {
+  const out = [];
+  for (const [k, v] of Object.entries(estado.sorteos || {})) out.push({ clave: k, nombre: v.nombre });
+  for (const [k, v] of Object.entries(estado.cuartetas || {})) out.push({ clave: k, nombre: v.nombre });
+  for (const [k, v] of Object.entries(estado.especiales || {})) out.push({ clave: k, nombre: v.nombre });
+  return out;
+}
+// Interpreta "3", "nacional", "anguila 9" o "todas" contra la lista. Devuelve { todas } | { claves, nombres } | { error }
+function resolverLoterias(arg, L) {
+  const a = normTxt(arg);
+  if (!a) return { error: 'vacio' };
+  if (a === 'todas' || a === 'todo' || a === 'todos') return { todas: true };
+  if (/^\d+$/.test(a)) { const x = L[Number(a) - 1]; return x ? { claves: [x.clave], nombres: [x.nombre] } : { error: 'Ese número no existe. Mira la lista con /loterias' }; }
+  const m = L.filter(x => normTxt(x.nombre).includes(a));
+  if (!m.length) return { error: `No encontré "${arg}". Mira la lista con /loterias` };
+  if (m.length > 6) return { error: 'Eso es muy general. Escribe más del nombre o usa el número de /loterias' };
+  return { claves: m.map(x => x.clave), nombres: m.map(x => x.nombre) };
+}
+const sbAvisos = (q) => `${SUPABASE_URL}/rest/v1/avisos${q || ''}`;
+async function avisosDe(chatId) { const r = await axios.get(sbAvisos(`?chat_id=eq.${chatId}&select=clave`), { headers: SB_HEADERS(), timeout: 15000 }); return r.data.map(x => x.clave); }
+async function avisosAgregar(chatId, claves) { await axios.post(sbAvisos('?on_conflict=chat_id,clave'), claves.map(c => ({ chat_id: chatId, clave: c })), { headers: { ...SB_HEADERS(), Prefer: 'resolution=ignore-duplicates,return=minimal' }, timeout: 15000 }); }
+async function avisosQuitar(chatId, claves) { let q = `?chat_id=eq.${chatId}`; if (claves) q += `&clave=in.(${claves.join(',')})`; await axios.delete(sbAvisos(q), { headers: SB_HEADERS(), timeout: 15000 }); }
+
+async function comandoAvisos(chatId, comando, arg) {
+  if (!SUPABASE_ACTIVO) return 'Los avisos no están disponibles en este momento.';
+  const L = listaAvisable();
+  const nombreDe = k => (L.find(x => x.clave === k) || {}).nombre || k;
+  try {
+    if (comando === '/loterias') {
+      return '📋 <b>Loterías</b> (usa el número o el nombre):\n\n' + L.map((x, i) => `${i + 1}. ${x.nombre}`).join('\n') + '\n\nEjemplo: <code>/avisar 5</code> o <code>/avisar nacional</code> o <code>/avisar todas</code>';
+    }
+    if (comando === '/misavisos') {
+      const mis = await avisosDe(chatId);
+      if (!mis.length) return 'No tienes avisos. Escribe /loterias para ver la lista y /avisar para activar uno.';
+      return mis.includes('todas') ? '🔔 Recibes aviso de <b>todas</b> las loterías. /parar para quitarlos.' : '🔔 <b>Tus avisos:</b>\n' + mis.map(k => `• ${nombreDe(k)}`).join('\n') + '\n\n/parar para quitarlos.';
+    }
+    if (comando === '/avisar') {
+      const r = resolverLoterias(arg, L);
+      if (r.error === 'vacio') return 'Dime cuál: <code>/avisar nacional</code>, <code>/avisar 5</code> o <code>/avisar todas</code>. La lista está en /loterias';
+      if (r.error) return r.error;
+      const mis = await avisosDe(chatId);
+      if (r.todas) { await avisosAgregar(chatId, ['todas']); return '🔔 Listo: te aviso el resultado de <b>todas</b> las loterías apenas salgan. Solo información. /parar para quitarlo.'; }
+      if (new Set([...mis, ...r.claves]).size > AVISOS_MAX_POR_CHAT) return `Máximo ${AVISOS_MAX_POR_CHAT} avisos por persona. Usa /avisar todas o quita alguno con /parar.`;
+      await avisosAgregar(chatId, r.claves);
+      return `🔔 Listo, te aviso cuando salga: <b>${r.nombres.join(', ')}</b>. Solo el resultado, sin predicciones. /parar para quitarlo.`;
+    }
+    if (comando === '/parar' || comando === '/noavisar') {
+      if (!arg || normTxt(arg) === 'todas' || normTxt(arg) === 'todo') { await avisosQuitar(chatId); return '🔕 Listo, ya no recibirás avisos. Cuando quieras, /avisar otra vez.'; }
+      const r = resolverLoterias(arg, L);
+      if (r.error) return r.error;
+      await avisosQuitar(chatId, r.claves);
+      return `🔕 Quitado: <b>${r.nombres.join(', ')}</b>.`;
+    }
+  } catch (e) {
+    console.error('⚠️ avisos:', e.response ? JSON.stringify(e.response.data).slice(0, 200) : e.message);
+    return 'Los avisos todavía no están activos. Intenta más tarde.';
+  }
+  return null;
+}
+
+// Envía a cada suscriptor SOLO los resultados nuevos de las loterías que pidió (un mensaje por persona).
+async function avisarSuscriptores(nuevos) {
+  if (!SUPABASE_ACTIVO || !TG_TOKEN || !nuevos.length) return;
+  const claves = nuevos.map(n => n.clave);
+  let filas;
+  try { const r = await axios.get(sbAvisos(`?or=(clave.in.(${claves.join(',')}),clave.eq.todas)&select=chat_id,clave`), { headers: SB_HEADERS(), timeout: 15000 }); filas = r.data; } catch (e) { return; }
+  const porChat = {};
+  for (const f of filas) { const o = (porChat[f.chat_id] = porChat[f.chat_id] || new Set()); o.add(f.clave); }
+  const f2 = x => String(x).padStart(2, '0');
+  const linea = n => `${n.tipo === 'cuarteta' ? '🎲' : n.tipo === 'especial' ? '🎰' : '✅'} <b>${n.nombre}</b> — <b>${n.numeros.map(f2).join('-')}</b> <i>(${n.hora})</i>`;
+  for (const [chatId, set] of Object.entries(porChat)) {
+    const mios = nuevos.filter(n => set.has('todas') || set.has(n.clave));
+    if (!mios.length) continue;
+    const texto = `🔔 <b>Resultado${mios.length > 1 ? 's' : ''}</b>\n\n${mios.map(linea).join('\n')}\n\n🌐 reydis.github.io/reydis-bot\n<i>Solo información, no es una predicción. /parar para dejar de recibir avisos.</i>`;
+    try { await axios.post(`https://api.telegram.org/bot${TG_TOKEN}/sendMessage`, { chat_id: Number(chatId), text: texto, parse_mode: 'HTML', disable_web_page_preview: true }, { timeout: 8000 }); }
+    catch (e) { if (e.response && [400, 403].includes(e.response.status)) { try { await avisosQuitar(Number(chatId)); } catch (x) {} } } // bloqueó el bot o borró el chat → se limpia
+    await new Promise(r => setTimeout(r, 60)); // por debajo del límite de Telegram
+  }
+}
+
 // ── WEBHOOK Telegram ───────────────────────────────────────────────────────
 app.post('/api/telegram-webhook', async (req, res) => {
   res.sendStatus(200); 
@@ -3690,13 +3777,17 @@ app.post('/api/telegram-webhook', async (req, res) => {
     const msg = req.body && req.body.message;
     if (!msg || !msg.text) return;
     const chatId = msg.chat.id;
-    const [cmd] = msg.text.trim().split(/\s+/);
+    const [cmd, ...resto] = msg.text.trim().split(/\s+/);
     const comando = cmd.toLowerCase().replace(/@\w+$/, '');
+    const argComando = resto.join(' ');
 
     if (comando === '/start') {
       await axios.post(`https://api.telegram.org/bot${TG_TOKEN}/sendMessage`, { chat_id: chatId, text: `🇩🇴 <b>REYDIS RADAR PRO</b> 📡\n\nTu chat ID: <code>${chatId}</code>`, parse_mode: 'HTML' });
     } else if (comando === '/hoy') {
       await axios.post(`https://api.telegram.org/bot${TG_TOKEN}/sendMessage`, { chat_id: chatId, text: `🇩🇴 <b>RESULTADOS</b> — ${fechaRD()}\n\nConsulta la web para ver en tiempo real.`, parse_mode: 'HTML' });
+    } else if (msg.chat.type === 'private' && ['/loterias', '/misavisos', '/avisar', '/parar', '/noavisar'].includes(comando)) {
+      const resp = await comandoAvisos(chatId, comando, argComando);
+      if (resp) await axios.post(`https://api.telegram.org/bot${TG_TOKEN}/sendMessage`, { chat_id: chatId, text: resp, parse_mode: 'HTML', disable_web_page_preview: true });
     }
   } catch (e) {}
 });
