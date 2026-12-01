@@ -361,7 +361,7 @@ function calcularRadar(dias) {
   const pales = paresDe(hoyNums).map(p => ({ p, salio: diaHoy ? parSalio(p, diaHoy.quinielas) : [] }));
   const spHoy = hoyNums.length ? superDe(hoyNums, diaHoy ? diaHoy.quinielas : {}) : [];
   const detalle = [];
-  let sumHits = 0, sumEsp = 0, palesHits = 0, palesEsp = 0, spHits = 0, spEsp = 0, spBoletos = 0;
+  let sumHits = 0, sumEsp = 0, palesHits = 0, palesEsp = 0, spHits = 0, spEsp = 0, spBoletos = 0; const spLista = [];
   for (let i = Math.max(10, fin - DIAS_MARCADOR); i < fin; i++) {
     const L = Object.keys(dias[i].quinielas).length;
     if (L < 8) continue; // día incompleto
@@ -371,10 +371,10 @@ function calcularRadar(dias) {
     const esp = K_RADAR * (1 - Math.pow(1 - PL, L));
     sumHits += hits.length; sumEsp += esp;
     const prs = paresDe(top); palesHits += prs.filter(p => parSalio(p, dias[i].quinielas).length).length; palesEsp += prs.length * (1 - Math.pow(1 - PARES_PROB, L));
-    const sp = superDe(top, dias[i].quinielas), spOk = sp.filter(z => z.ok); spBoletos += spOk.length * 10; spEsp += spOk.length * 10 * SUPER_PROB; spHits += spOk.filter(z => z.gano).length;
+    const sp = superDe(top, dias[i].quinielas), spOk = sp.filter(z => z.ok); spBoletos += spOk.length * 10; spEsp += spOk.length * 10 * SUPER_PROB; spHits += spOk.filter(z => z.gano).length; spOk.filter(z => z.gano).forEach(z => spLista.push({ fecha: dias[i].fecha, x: z.x, y: z.y, a: z.a, b: z.b }));
     detalle.push({ fecha: dias[i].fecha, top, hits, esp, sp: spOk.filter(z => z.gano), spTodo: sp, pales: prs.map(p => ({ p, salio: parSalio(p, dias[i].quinielas) })).filter(x => x.salio.length) });
   }
-  return { hoy: picks, pales, spHoy, palesHits, palesEsp, spHits, spEsp, spBoletos, dias: detalle.length, sumHits, sumEsp, detalle };
+  return { hoy: picks, pales, spHoy, spLista, palesHits, palesEsp, spHits, spEsp, spBoletos, dias: detalle.length, sumHits, sumEsp, detalle };
 }
 
 function calcularJaladeras(series) {
@@ -646,7 +646,8 @@ ${palFichas(r.pales, r.hoy)}${palLeyenda}
 <h2>¿Qué tan bien le ha ido?</h2>
 <p>${r.dias ? `En los últimos <strong>${r.dias}</strong> días completos, los 5 números del Radar salieron en promedio <strong>${prom.toFixed(2)}</strong> por día. El azar esperaba <strong>${esp.toFixed(2)}</strong>. ${veredicto}` : veredicto}</p>
 ${r.dias ? `<p>Con los palés pasa igual: de <strong>${r.dias * 10}</strong> parejas armadas en esos días, salieron <strong>${r.palesHits}</strong> veces y el azar esperaba <strong>${r.palesEsp.toFixed(1)}</strong>.</p>
-<p>🔗 <strong>Súper palé</strong> (el 1.er premio de Leidsa + Nacional, y de Real + Gana Más): de <strong>${r.spBoletos}</strong> combinaciones armadas con los números del Radar, salieron <strong>${r.spHits}</strong> y el azar esperaba <strong>${r.spEsp.toFixed(2)}</strong>. Es el juego que menos devuelve: acertar sale 1 de cada 5,000.</p>` : ''}
+<p>🔗 <strong>Súper palé</strong> (el 1.er premio de Leidsa + Nacional, y de Real + Gana Más): de <strong>${r.spBoletos}</strong> combinaciones armadas con los números del Radar, salieron <strong>${r.spHits}</strong> y el azar esperaba <strong>${r.spEsp.toFixed(2)}</strong>. Es el juego que menos devuelve: acertar sale 1 de cada 5,000.</p>
+${r.spLista.length ? `<p>✅ <strong>${r.spLista.length === 1 ? 'El Súper palé que salió' : 'Los Súper palés que salieron'}:</strong> ${r.spLista.map(z => `${esc(fechaMini(z.fecha))}: <strong style="color:#34d399">${f2(z.x)} · ${f2(z.y)}</strong> <small class="leyenda">(${esc(nombreLoteria(z.a).replace(/ \(.*\)/, ''))} + ${esc(nombreLoteria(z.b))})</small>`).join(' · ')}. <small class="leyenda">Con ${r.spEsp.toFixed(2)} esperados por azar en ${r.dias} días, uno que otro es normal.</small></p>` : ''}` : ''}
 <p class="leyenda">Con unas 20 loterías al día, cualquier número sale en alguna casi la mitad de los días solo por azar. Por eso el marcador compara contra eso y no contra cero. Cada día se calcula usando solo los días anteriores.</p>
 ${r.dias ? `<div class="tabla"><table><tr><th>Día</th><th>Números del Radar</th><th>Salieron</th><th>Azar esperaba</th><th>Palés salidos</th><th>Súper palé</th></tr>${filasDia}</table></div>` : ''}
 <h2>🔗 Jaladeras</h2>
