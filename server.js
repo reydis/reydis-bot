@@ -3708,6 +3708,21 @@ function resolverLoterias(arg, L) {
   if (m.length > 6) return { error: 'Eso es muy general. Escribe más del nombre o usa el número de /loterias' };
   return { claves: m.map(x => x.clave), nombres: m.map(x => x.nombre) };
 }
+
+// Acepta varias loterías separadas por coma: "5, 9, nacional". Devuelve lo mismo que resolverLoterias.
+function resolverVarias(arg, L) {
+  const partes = String(arg || '').split(/[,;]+/).map(x => x.trim()).filter(Boolean);
+  if (partes.length <= 1) return resolverLoterias(arg, L);
+  const claves = [], nombres = [], fallos = [];
+  for (const t of partes) {
+    const r = resolverLoterias(t, L);
+    if (r.todas) return { todas: true };
+    if (r.error) { fallos.push(t); continue; }
+    r.claves.forEach((c, i) => { if (!claves.includes(c)) { claves.push(c); nombres.push(r.nombres[i]); } });
+  }
+  if (fallos.length) return { error: `No encontré: ${fallos.join(', ')}. Mira la lista con /loterias` };
+  return { claves, nombres };
+}
 const sbAvisos = (q) => `${SUPABASE_URL}/rest/v1/avisos${q || ''}`;
 async function avisosDe(chatId) { const r = await axios.get(sbAvisos(`?chat_id=eq.${chatId}&select=clave`), { headers: SB_HEADERS(), timeout: 15000 }); return r.data.map(x => x.clave); }
 async function avisosAgregar(chatId, claves) { await axios.post(sbAvisos('?on_conflict=chat_id,clave'), claves.map(c => ({ chat_id: chatId, clave: c })), { headers: { ...SB_HEADERS(), Prefer: 'resolution=ignore-duplicates,return=minimal' }, timeout: 15000 }); }
@@ -3719,7 +3734,7 @@ async function comandoAvisos(chatId, comando, arg) {
   const nombreDe = k => (L.find(x => x.clave === k) || {}).nombre || k;
   try {
     if (comando === '/loterias') {
-      return '📋 <b>Loterías</b> (usa el número o el nombre):\n\n' + L.map((x, i) => `${i + 1}. ${x.nombre}`).join('\n') + '\n\nEjemplo: <code>/avisar 5</code> o <code>/avisar nacional</code> o <code>/avisar todas</code>';
+      return '📋 <b>Loterías</b> (usa el número o el nombre):\n\n' + L.map((x, i) => `${i + 1}. ${x.nombre}`).join('\n') + '\n\nEjemplos: <code>/avisar 5</code> · <code>/avisar nacional</code> · <code>/avisar 5,9,12</code> (varias con coma) · <code>/avisar todas</code>';
     }
     if (comando === '/misavisos') {
       const mis = await avisosDe(chatId);
@@ -3727,7 +3742,7 @@ async function comandoAvisos(chatId, comando, arg) {
       return mis.includes('todas') ? '🔔 Recibes aviso de <b>todas</b> las loterías. /parar para quitarlos.' : '🔔 <b>Tus avisos:</b>\n' + mis.map(k => `• ${nombreDe(k)}`).join('\n') + '\n\n/parar para quitarlos.';
     }
     if (comando === '/avisar') {
-      const r = resolverLoterias(arg, L);
+      const r = resolverVarias(arg, L);
       if (r.error === 'vacio') return 'Dime cuál: <code>/avisar nacional</code>, <code>/avisar 5</code> o <code>/avisar todas</code>. La lista está en /loterias';
       if (r.error) return r.error;
       const mis = await avisosDe(chatId);
@@ -3738,7 +3753,7 @@ async function comandoAvisos(chatId, comando, arg) {
     }
     if (comando === '/parar' || comando === '/noavisar') {
       if (!arg || normTxt(arg) === 'todas' || normTxt(arg) === 'todo') { await avisosQuitar(chatId); return '🔕 Listo, ya no recibirás avisos. Cuando quieras, /avisar otra vez.'; }
-      const r = resolverLoterias(arg, L);
+      const r = resolverVarias(arg, L);
       if (r.error) return r.error;
       await avisosQuitar(chatId, r.claves);
       return `🔕 Quitado: <b>${r.nombres.join(', ')}</b>.`;
