@@ -186,7 +186,7 @@ async function notificarNuevosSorteos() {
   );
   await enviarCanal(mensajeCanal(nuevos, fechaRD())); // 📢 canal público: solo resultados
   avisarSuscriptores(nuevos).catch(() => {}); // 🔔 avisos por lotería (suscriptores del bot)
-  revisarTicketsKino(nuevos).catch(() => {}); // 🎟️ revisa los tickets del Súper Kino
+  revisarTicketsKino(nuevos).then(() => kinoPersonalPostSorteo(nuevos)).catch(() => {}); // 🎟️ revisa tickets y arma el Kino personal
 }
 
 // ── PERSISTENCIA: SUPABASE & DISCO ──────────────────────────────────────────
@@ -3841,29 +3841,132 @@ async function comandoTickets(chatId, comando, arg) {
   }
   return null;
 }
-// Cuando sale el Kino: revisa los tickets pendientes de hoy (o anteriores) y avisa a cada dueño.
+// Cuando sale el Kino: revisa los tickets pendientes de hoy (o anteriores) y avisa a cada dueño (un mensaje por persona).
 async function revisarTicketsKino(nuevos) {
   const kino = nuevos.find(n => n.clave === 'superkino');
   if (!SUPABASE_ACTIVO || !TG_TOKEN || !kino || !kino.numeros || kino.numeros.length < 20) return;
   let tickets;
-  try { const r = await axios.get(sbTickets(`?juego=eq.superkino&revisado=eq.false&fecha=lte.${fechaRD()}&select=id,chat_id,numeros`), { headers: SB_HEADERS(), timeout: 15000 }); tickets = r.data; } catch (e) { return; }
+  try { const r = await axios.get(sbTickets(`?juego=eq.superkino&revisado=eq.false&fecha=lte.${fechaRD()}&select=id,chat_id,numeros,metodo,origen&order=id.asc`), { headers: SB_HEADERS(), timeout: 15000 }); tickets = r.data; } catch (e) { return; }
+  if (!tickets.length) return;
   const f = x => String(x).padStart(2, '0');
   const salieron = new Set(kino.numeros.map(Number));
-  for (const t of tickets) {
-    const mios = t.numeros.split(',').map(Number);
-    const hits = mios.filter(n => salieron.has(n));
-    const pago = KINO_TICKET_PAGOS[hits.length] || 0;
-    const marcados = mios.map(n => salieron.has(n) ? `<b>${f(n)}</b>✅` : f(n)).join(' ');
-    const resultado = pago > 0
-      ? `🎉 <b>${hits.length} aciertos</b> — pagaría <b>${dinero(pago)}</b>${pago > 100000 ? ' <i>(antes de impuestos)</i>' : ''}`
-      : `<b>${hits.length} aciertos</b> — esta vez no pagó.`;
-    const texto = `🎟️ <b>Tu ticket del Súper Kino</b>\n\n${marcados}\n\n${resultado}\n\n<i>Salieron: ${[...salieron].sort((a, b) => a - b).map(f).join(' ')}</i>\n<i>Información solamente, sin dinero real. Verifica siempre con tu ticket oficial.</i>`;
+  const porChat = {};
+  for (const t of tickets) (porChat[t.chat_id] = porChat[t.chat_id] || []).push(t);
+  for (const [chatId, lista] of Object.entries(porChat)) {
+    let jugado = 0, devuelto = 0, hayPersonal = false;
+    const lineas = [], parches = [];
+    lista.forEach((t, i) => {
+      const mios = t.numeros.split(',').map(Number);
+      const hits = mios.filter(n => salieron.has(n));
+      const pago = KINO_TICKET_PAGOS[hits.length] || 0;
+      const personal = t.origen === 'kino-personal';
+      if (personal) { hayPersonal = true; jugado += KINO_TICKET.precio; devuelto += pago; }
+      const marcados = mios.map(n => salieron.has(n) ? `<b>${f(n)}</b>✅` : f(n)).join(' ');
+      lineas.push(`${personal ? `<b>Ticket ${i + 1}</b>${t.metodo ? ` · ${t.metodo}` : ''}` : '🎟️ <b>Tu ticket</b>'}\n${marcados}\n→ <b>${hits.length} aciertos</b>${pago > 0 ? ` · paga <b>${dinero(pago)}</b>${pago > 100000 ? ' <i>(antes de impuestos)</i>' : ''}` : ' · no pagó'}`);
+      parches.push({ id: t.id, hits: hits.length, pago });
+    });
+    let texto = `🎟️ <b>${hayPersonal ? 'Rey, así les fue a tus tickets del Súper Kino' : 'Resultado de tu ticket del Súper Kino'}</b>\n\n${lineas.join('\n\n')}`;
+    if (hayPersonal) texto += `\n\n💵 Jugado ${dinero(jugado)} · devuelto <b>${dinero(devuelto)}</b>\n<i>El azar devuelve en promedio ~56% de lo jugado.</i>`;
+    texto += `\n\n<i>Salieron: ${[...salieron].sort((a, b) => a - b).map(f).join(' ')}</i>\n<i>Información solamente. Verifica siempre con tu ticket oficial.</i>`;
     try {
-      await axios.post(`https://api.telegram.org/bot${TG_TOKEN}/sendMessage`, { chat_id: Number(t.chat_id), text: texto, parse_mode: 'HTML', disable_web_page_preview: true }, { timeout: 8000 });
-      await axios.patch(sbTickets(`?id=eq.${t.id}`), { revisado: true, aciertos: hits.length }, { headers: { ...SB_HEADERS(), Prefer: 'return=minimal' }, timeout: 15000 });
-    } catch (e) { if (e.response && [400, 403].includes(e.response.status)) { try { await axios.delete(sbTickets(`?chat_id=eq.${t.chat_id}`), { headers: SB_HEADERS(), timeout: 15000 }); } catch (x) {} } }
+      await axios.post(`https://api.telegram.org/bot${TG_TOKEN}/sendMessage`, { chat_id: Number(chatId), text: texto, parse_mode: 'HTML', disable_web_page_preview: true }, { timeout: 8000 });
+    } catch (e) { if (e.response && [400, 403].includes(e.response.status)) { try { await axios.delete(sbTickets(`?chat_id=eq.${chatId}`), { headers: SB_HEADERS(), timeout: 15000 }); } catch (x) {} continue; } }
+    for (const q of parches) { try { await axios.patch(sbTickets(`?id=eq.${q.id}`), { revisado: true, aciertos: q.hits, pago: q.pago }, { headers: { ...SB_HEADERS(), Prefer: 'return=minimal' }, timeout: 15000 }); } catch (x) {} }
     await new Promise(r => setTimeout(r, 60));
   }
+}
+
+// ── 🤖 BOT KINO PERSONAL ─────────────────────────────────────────────────────
+// Justo después del sorteo: (1) describe cómo salió (frente a lo que daría el azar), (2) genera 4 tickets para el
+// próximo sorteo (3 métodos + 1 azar de control, RD$100), (3) mañana los compara y lleva el marcador por método.
+// El marcador sirve para saber con números si algún método le gana al azar. No promete nada.
+const KINO_ERA = '2026-09-20';                 // desde aquí el Kino tiene 84 bolas
+const KINO_ESPERADO_ACIERTOS = KINO_TICKET.pick * 20 / KINO_TICKET.hi; // 10 elegidos × 20 sorteados / 84 ≈ 2.38
+function kinoSerieEra() {
+  const filas = [...estado.historico].filter(d => d.fecha >= KINO_ERA && d.especiales && d.especiales.superkino && d.especiales.superkino.numeros && d.especiales.superkino.numeros.length >= 20)
+    .map(d => ({ fecha: d.fecha, nums: d.especiales.superkino.numeros.map(Number) }));
+  const hoy = fechaRD(), e = estado.especiales && estado.especiales.superkino;
+  if (e && e.numeros && e.numeros.length >= 20 && !filas.some(x => x.fecha === hoy)) filas.push({ fecha: hoy, nums: e.numeros.map(Number) });
+  return filas.sort((a, b) => (a.fecha < b.fecha ? -1 : 1));
+}
+function kinoAnalisis(hoyNums, previas) {
+  const f = x => String(x).padStart(2, '0');
+  const orden = [...hoyNums].sort((a, b) => a - b);
+  const suma = orden.reduce((s, x) => s + x, 0);
+  const pares = orden.filter(x => x % 2 === 0).length;
+  const bajos = orden.filter(x => x <= 42).length;
+  const ult = previas.length ? previas[previas.length - 1] : [];
+  const repetidos = orden.filter(x => ult.includes(x));
+  let calientes = null, atrasados = null;
+  if (previas.length >= 10) {
+    const caliSet = new Set(rankingFrecuencia(previas, 1, 84).slice(0, 20));
+    const atraSet = new Set(atrasadosDe(previas, 1, 84).slice(0, 20));
+    calientes = orden.filter(x => caliSet.has(x)).length; atrasados = orden.filter(x => atraSet.has(x)).length;
+  }
+  const L = [];
+  L.push(`🔢 Salieron: <b>${orden.map(f).join(' ')}</b>`);
+  L.push(`➕ Suma <b>${suma}</b> (el azar da ~850)`);
+  L.push(`⚖️ Pares/impares: <b>${pares}/${20 - pares}</b> (azar ~10/10) · Bajos/altos (1-42 / 43-84): <b>${bajos}/${20 - bajos}</b> (azar ~10/10)`);
+  if (previas.length) L.push(`🔁 Repetidos del sorteo anterior: <b>${repetidos.length}</b>${repetidos.length ? ` (${repetidos.map(f).join(' ')})` : ''} (azar ~4.8)`);
+  if (calientes != null) L.push(`🔥 De los 20 más frecuentes salieron <b>${calientes}</b> (azar ~4.8) · ⏳ de los 20 más atrasados salieron <b>${atrasados}</b> (azar ~4.8)`);
+  return `📊 <b>Rey, así salió el Súper Kino de hoy</b>\n\n${L.join('\n')}\n\n<i>Esto describe lo que pasó. Cada sorteo es independiente: las diferencias frente al azar casi siempre son suerte.</i>`;
+}
+function kinoGenerar4(serieNums) {
+  const { lo, hi, pick } = KINO_TICKET;
+  const ord = a => [...a].sort((x, y) => x - y);
+  const rank = rankingFrecuencia(serieNums, lo, hi);
+  const ult = serieNums.length ? serieNums[serieNums.length - 1] : [];
+  const tickets = [
+    { metodo: 'frecuencia', numeros: ord(rank.slice(0, pick)) },
+    { metodo: 'atrasados', numeros: ord(atrasadosDe(serieNums, lo, hi).slice(0, pick)) },
+    { metodo: 'repite-ultimo', numeros: ord(ult.length >= pick ? [...ult].sort((a, b) => rank.indexOf(a) - rank.indexOf(b)).slice(0, pick) : rank.slice(pick, pick * 2)) },
+    { metodo: 'azar', numeros: ord(aleatorios(pick, lo, hi)) },
+  ];
+  const vistos = new Set(); let extra = pick;
+  for (const t of tickets) {
+    while (vistos.has(t.numeros.join(',')) && extra < rank.length) { t.numeros = ord([...t.numeros.slice(0, -1), rank[extra++]].filter((x, i, a) => a.indexOf(x) === i)); if (t.numeros.length < pick) t.numeros = ord(aleatorios(pick, lo, hi)); }
+    vistos.add(t.numeros.join(','));
+  }
+  return tickets;
+}
+async function kinoPersonalPostSorteo(nuevos) {
+  const kino = nuevos.find(n => n.clave === 'superkino');
+  if (!SUPABASE_ACTIVO || !TG_ACTIVO || !kino || !kino.numeros || kino.numeros.length < 20) return;
+  const dueno = TG_CHAT_IDS[0], f = x => String(x).padStart(2, '0');
+  const serie = kinoSerieEra(), hoy = fechaRD();
+  const previas = serie.filter(x => x.fecha < hoy).map(x => x.nums);
+  const proxima = fechaSorteoTicket();
+  try {
+    const ya = await axios.get(sbTickets(`?origen=eq.kino-personal&fecha=eq.${proxima}&select=id&limit=1`), { headers: SB_HEADERS(), timeout: 15000 });
+    if (ya.data.length) return; // ya se generaron para esa fecha (reinicio del servidor)
+  } catch (e) { return; }
+  await enviarTelegram(kinoAnalisis(kino.numeros.map(Number), previas));
+  if (previas.length < 10) { await enviarTelegram('🤖 Todavía tengo pocos sorteos de la era de 84 bolas para armar tickets. Cuando haya 10 o más, empiezo.'); return; }
+  const tickets = kinoGenerar4([...previas, kino.numeros.map(Number)]);
+  try {
+    await axios.post(sbTickets(), tickets.map(t => ({ chat_id: dueno, juego: 'superkino', numeros: t.numeros.join(','), fecha: proxima, metodo: t.metodo, origen: 'kino-personal' })), { headers: { ...SB_HEADERS(), Prefer: 'return=minimal' }, timeout: 15000 });
+  } catch (e) { console.error('⚠️ kino-personal:', e.response ? JSON.stringify(e.response.data).slice(0, 200) : e.message); return; }
+  await enviarTelegram(`🤖 <b>Rey, estos son tus 4 tickets para el Súper Kino del ${proxima}</b> (8:55 PM)\n<i>Presupuesto: RD$${KINO_TICKET.precio * 4}</i>\n\n` + tickets.map((t, i) => `<b>${i + 1}. ${t.metodo}</b>\n${t.numeros.map(f).join(' - ')}`).join('\n\n') + `\n\n<i>Mañana, cuando salga el sorteo, te digo cuántos acertó cada uno. /kino · /kinohistorial\nEl ticket "azar" es el de control: sirve para saber si los otros le ganan a la suerte.</i>`);
+}
+async function comandoKinoPersonal(chatId, comando) {
+  if (!SUPABASE_ACTIVO) return 'No disponible en este momento.';
+  if (!TG_CHAT_IDS.includes(String(chatId))) return 'Este comando es personal.';
+  const f = x => String(x).padStart(2, '0');
+  try {
+    if (comando === '/kino') {
+      const r = await axios.get(sbTickets(`?origen=eq.kino-personal&revisado=eq.false&select=numeros,metodo,fecha&order=id.asc`), { headers: SB_HEADERS(), timeout: 15000 });
+      if (!r.data.length) return '🤖 No hay tickets esperando sorteo. Los nuevos salen justo después del Súper Kino (8:55 PM).';
+      return `🤖 <b>Tus 4 tickets para el Súper Kino del ${r.data[0].fecha}</b>\n\n` + r.data.map((t, i) => `<b>${i + 1}. ${t.metodo}</b>\n${t.numeros.split(',').map(f).join(' - ')}`).join('\n\n');
+    }
+    const r = await axios.get(sbTickets(`?origen=eq.kino-personal&revisado=eq.true&select=fecha,metodo,aciertos,pago&order=fecha.desc&limit=2000`), { headers: SB_HEADERS(), timeout: 15000 });
+    if (!r.data.length) return '📒 Todavía no hay tickets revisados. Cuando salga el primer sorteo con tus tickets, aparece aquí el marcador.';
+    const por = {}; let jug = 0, dev = 0;
+    for (const t of r.data) { const m = (por[t.metodo] = por[t.metodo] || { n: 0, hits: 0, pago: 0 }); m.n++; m.hits += t.aciertos || 0; m.pago += t.pago || 0; jug += KINO_TICKET.precio; dev += t.pago || 0; }
+    const dias = new Set(r.data.map(t => t.fecha)).size;
+    const filas = Object.entries(por).map(([k, m]) => `• <b>${k}</b>: ${m.n} tickets · ${(m.hits / m.n).toFixed(2)} aciertos de promedio · devolvió ${dinero(m.pago)} de ${dinero(m.n * KINO_TICKET.precio)}`);
+    const rec = r.data.slice(0, 8).map(t => `${t.fecha} ${t.metodo}: ${t.aciertos}${t.pago ? ` (${dinero(t.pago)})` : ''}`);
+    return `📒 <b>Marcador Kino personal</b> (${dias} días)\n\n${filas.join('\n')}\n\n💵 Total: jugado ${dinero(jug)} · devuelto <b>${dinero(dev)}</b> (${(100 * dev / jug).toFixed(0)}%)\n🎲 Azar puro: ${KINO_ESPERADO_ACIERTOS.toFixed(2)} aciertos por ticket y ~56% devuelto.\n\n<b>Últimos:</b>\n${rec.join('\n')}\n\n<i>Con menos de ~100 días no se puede distinguir un método de la suerte.</i>`;
+  } catch (e) { console.error('⚠️ kino-personal:', e.response ? JSON.stringify(e.response.data).slice(0, 200) : e.message); return 'El marcador todavía no está activo. Intenta más tarde.'; }
 }
 
 // ── WEBHOOK Telegram ───────────────────────────────────────────────────────
@@ -3881,8 +3984,8 @@ app.post('/api/telegram-webhook', async (req, res) => {
       await axios.post(`https://api.telegram.org/bot${TG_TOKEN}/sendMessage`, { chat_id: chatId, text: `🇩🇴 <b>REYDIS RADAR PRO</b> 📡\n\nTu chat ID: <code>${chatId}</code>`, parse_mode: 'HTML' });
     } else if (comando === '/hoy') {
       await axios.post(`https://api.telegram.org/bot${TG_TOKEN}/sendMessage`, { chat_id: chatId, text: `🇩🇴 <b>RESULTADOS</b> — ${fechaRD()}\n\nConsulta la web para ver en tiempo real.`, parse_mode: 'HTML' });
-    } else if (msg.chat.type === 'private' && ['/loterias', '/misavisos', '/avisar', '/parar', '/noavisar', '/ticket', '/mistickets', '/borrarticket'].includes(comando)) {
-      const resp = ['/ticket', '/mistickets', '/borrarticket'].includes(comando) ? await comandoTickets(chatId, comando, argComando) : await comandoAvisos(chatId, comando, argComando);
+    } else if (msg.chat.type === 'private' && ['/loterias', '/misavisos', '/avisar', '/parar', '/noavisar', '/ticket', '/mistickets', '/borrarticket', '/kino', '/kinohistorial'].includes(comando)) {
+      const resp = ['/kino', '/kinohistorial'].includes(comando) ? await comandoKinoPersonal(chatId, comando) : ['/ticket', '/mistickets', '/borrarticket'].includes(comando) ? await comandoTickets(chatId, comando, argComando) : await comandoAvisos(chatId, comando, argComando);
       if (resp) await axios.post(`https://api.telegram.org/bot${TG_TOKEN}/sendMessage`, { chat_id: chatId, text: resp, parse_mode: 'HTML', disable_web_page_preview: true });
     }
   } catch (e) {}
