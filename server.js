@@ -3950,11 +3950,30 @@ async function kinoPersonalPostSorteo(nuevos) {
   } catch (e) { console.error('⚠️ kino-personal:', e.response ? JSON.stringify(e.response.data).slice(0, 200) : e.message); return; }
   await enviarTelegram(`🤖 <b>Rey, estos son tus 4 tickets para el Súper Kino del ${proxima}</b> (8:55 PM)\n<i>Presupuesto: RD$${KINO_TICKET.precio * 4}</i>\n\n` + tickets.map((t, i) => `<b>${i + 1}. ${t.metodo}</b>\n${t.numeros.map(f).join(' - ')}`).join('\n\n') + `\n\n<i>Mañana, cuando salga el sorteo, te digo cuántos acertó cada uno. /kino · /kinohistorial\nEl ticket "azar" es el de control: sirve para saber si los otros le ganan a la suerte.</i>`);
 }
-async function comandoKinoPersonal(chatId, comando) {
+// /kino ahora: analiza el último sorteo que ya salió y arma los 4 tickets para el próximo (sin esperar al sorteo de las 8:55 PM)
+async function kinoPersonalAhora(chatId) {
+  const f = x => String(x).padStart(2, '0');
+  const serie = kinoSerieEra();
+  if (serie.length < 11) return '🤖 Todavía tengo pocos sorteos de la era de 84 bolas para armar tickets (necesito 11 o más).';
+  const ult = serie[serie.length - 1], previas = serie.slice(0, -1).map(x => x.nums);
+  const proxima = fechaSorteoTicket();
+  try {
+    const ya = await axios.get(sbTickets(`?origen=eq.kino-personal&fecha=eq.${proxima}&select=id&limit=1`), { headers: SB_HEADERS(), timeout: 15000 });
+    if (ya.data.length) return `🤖 Ya tienes tus 4 tickets para el Súper Kino del ${proxima}. Escribe /kino para verlos.`;
+  } catch (e) { return 'No pude revisar los tickets ahora. Intenta de nuevo en un momento.'; }
+  const tickets = kinoGenerar4(serie.map(x => x.nums));
+  try {
+    await axios.post(sbTickets(), tickets.map(t => ({ chat_id: chatId, juego: 'superkino', numeros: t.numeros.join(','), fecha: proxima, metodo: t.metodo, origen: 'kino-personal' })), { headers: { ...SB_HEADERS(), Prefer: 'return=minimal' }, timeout: 15000 });
+  } catch (e) { console.error('⚠️ kino-ahora:', e.response ? JSON.stringify(e.response.data).slice(0, 200) : e.message); return 'No pude guardar los tickets. Intenta de nuevo.'; }
+  try { await axios.post(`https://api.telegram.org/bot${TG_TOKEN}/sendMessage`, { chat_id: chatId, text: `🔎 <b>Análisis del último sorteo (${ult.fecha})</b>\n\n` + kinoAnalisis(ult.nums, previas).replace('de hoy', 'del ' + ult.fecha), parse_mode: 'HTML', disable_web_page_preview: true }, { timeout: 8000 }); } catch (e) {}
+  return `🤖 <b>Rey, estos son tus 4 tickets para el Súper Kino del ${proxima}</b> (8:55 PM)\n<i>Presupuesto: RD$${KINO_TICKET.precio * 4}</i>\n\n` + tickets.map((t, i) => `<b>${i + 1}. ${t.metodo}</b>\n${t.numeros.map(f).join(' - ')}`).join('\n\n') + `\n\n<i>Cuando salga el sorteo te digo cuántos acertó cada uno. /kino · /kinohistorial\nEl ticket "azar" es el de control: sirve para saber si los otros le ganan a la suerte.</i>`;
+}
+async function comandoKinoPersonal(chatId, comando, arg) {
   if (!SUPABASE_ACTIVO) return 'No disponible en este momento.';
   if (!TG_CHAT_IDS.includes(String(chatId))) return 'Este comando es personal.';
   const f = x => String(x).padStart(2, '0');
   try {
+    if (comando === '/kino' && /^ahora/i.test(String(arg || '').trim())) return await kinoPersonalAhora(chatId);
     if (comando === '/kino') {
       const r = await axios.get(sbTickets(`?origen=eq.kino-personal&revisado=eq.false&select=numeros,metodo,fecha&order=id.asc`), { headers: SB_HEADERS(), timeout: 15000 });
       if (!r.data.length) return '🤖 No hay tickets esperando sorteo. Los nuevos salen justo después del Súper Kino (8:55 PM).';
@@ -4262,7 +4281,7 @@ app.post('/api/telegram-webhook', async (req, res) => {
       const resp = await comandoOjo(chatId, argComando); // el grupo privado OJO también acepta /ojo
       if (resp) await axios.post(`https://api.telegram.org/bot${TG_TOKEN}/sendMessage`, { chat_id: chatId, text: resp, parse_mode: 'HTML', disable_web_page_preview: true });
     } else if (msg.chat.type === 'private' && ['/loterias', '/misavisos', '/avisar', '/parar', '/noavisar', '/ticket', '/mistickets', '/borrarticket', '/kino', '/kinohistorial', '/ojo'].includes(comando)) {
-      const resp = comando === '/ojo' ? await comandoOjo(chatId, argComando) : ['/kino', '/kinohistorial'].includes(comando) ? await comandoKinoPersonal(chatId, comando) : ['/ticket', '/mistickets', '/borrarticket'].includes(comando) ? await comandoTickets(chatId, comando, argComando) : await comandoAvisos(chatId, comando, argComando);
+      const resp = comando === '/ojo' ? await comandoOjo(chatId, argComando) : ['/kino', '/kinohistorial'].includes(comando) ? await comandoKinoPersonal(chatId, comando, argComando) : ['/ticket', '/mistickets', '/borrarticket'].includes(comando) ? await comandoTickets(chatId, comando, argComando) : await comandoAvisos(chatId, comando, argComando);
       if (resp) await axios.post(`https://api.telegram.org/bot${TG_TOKEN}/sendMessage`, { chat_id: chatId, text: resp, parse_mode: 'HTML', disable_web_page_preview: true });
     }
   } catch (e) {}
