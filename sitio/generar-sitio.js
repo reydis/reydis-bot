@@ -252,6 +252,12 @@ a.boton{display:inline-block;background:linear-gradient(135deg,var(--acento),var
 .pales{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}.pal{display:inline-flex;align-items:center;gap:5px;background:var(--panel2);border:1px solid var(--borde);border-radius:999px;padding:4px 10px 4px 5px}.pal .bola{min-width:2em;height:2em;font-size:.82rem}.pal.medio{border-color:#10b981}.pal.completo{border-color:var(--ojo);box-shadow:0 0 14px rgba(251,191,36,.4);background:rgba(251,191,36,.08)}.pal small{color:var(--suave);font-size:.72rem}.pal.completo small{color:var(--ojo);font-weight:700}
 @keyframes meneo{0%,100%{transform:rotate(0)}25%{transform:rotate(-7deg) scale(1.12)}75%{transform:rotate(7deg) scale(1.12)}}
 @media(hover:hover){
+.tarjeta .bola.p1,.tarjeta .bola.p2,.tarjeta .bola.p3{position:relative;font-weight:900;border-width:1px;box-shadow:inset 0 -5px 8px rgba(0,0,0,.28),inset 0 4px 6px rgba(255,255,255,.55),0 3px 9px rgba(0,0,0,.5)!important}
+.tarjeta .bola.p1{background:radial-gradient(circle at 32% 26%,#fff7b8,#facc15 55%,#b8860b)!important;color:#2a1d00!important;border-color:#fde047!important}
+.tarjeta .bola.p2{background:radial-gradient(circle at 32% 26%,#ffffff,#d4d8de 55%,#6b7280)!important;color:#111827!important;border-color:#e5e7eb!important}
+.tarjeta .bola.p3{background:radial-gradient(circle at 32% 26%,#ffe0b5,#d6903f 55%,#8a4b12)!important;color:#2a1300!important;border-color:#e6aa6a!important}
+.tarjeta .bola.p1.ya,.tarjeta .bola.p2.ya,.tarjeta .bola.p3.ya{box-shadow:0 0 0 3px #34d399,0 0 18px rgba(52,211,153,.8),inset 0 -5px 8px rgba(0,0,0,.28),inset 0 4px 6px rgba(255,255,255,.55)!important}
+.tarjeta .bola.rep::after{content:"\\26A1";position:absolute;top:-9px;right:-6px;font-size:.78em;filter:drop-shadow(0 1px 2px rgba(0,0,0,.6))}
 .bola{transition:transform .18s,box-shadow .18s}.bola:hover{transform:translateY(-3px) scale(1.14);box-shadow:0 8px 18px -4px rgba(34,211,238,.55);cursor:default}
 .tarjeta:hover .bola{animation:meneo .5s ease-in-out 1}
 .tarjeta{transition:transform .18s,border-color .18s,box-shadow .18s}.tarjeta:hover{transform:translateY(-4px) scale(1.015);border-color:var(--acento);box-shadow:0 16px 34px -14px rgba(34,211,238,.5)}
@@ -742,7 +748,7 @@ function paginaInicio(dias, series) {
   const tarjetasDe = (d, c) => LOTERIAS.filter(l => series[l.clave].length).map(l => {
     const nums = d && d.quinielas[l.clave];
     const marc = d ? marcadosRadar(d.fecha) : new Set();
-    const cont = nums ? `<span class="bolas">${nums.map(n => bola(f2(n), (marc.has(n) ? ' ya' : '') + (c[n] && c[n].length >= 2 ? ' rep' : ''))).join('')}</span>` : (() => { const u = series[l.clave][series[l.clave].length - 1]; return `<span class="pend">Pendiente</span>` + (u ? `<span class="ult">Último (${esc(fechaCorta(u.fecha))}): ${u.nums.map(n => f2(n)).join(' · ')}</span>` : ''); })();
+    const cont = nums ? `<span class="bolas">${nums.map((n, i) => bola(f2(n), (nums.length === 3 ? ' p' + (i + 1) : '') + (marc.has(n) ? ' ya' : '') + (c[n] && c[n].length >= 2 ? ' rep' : ''))).join('')}</span>` : (() => { const u = series[l.clave][series[l.clave].length - 1]; return `<span class="pend">Pendiente</span>` + (u ? `<span class="ult">Último (${esc(fechaCorta(u.fecha))}): ${u.nums.map(n => f2(n)).join(' · ')}</span>` : ''); })();
     return `<div class="tarjeta" data-k="${esc(l.clave)}"><button type="button" class="fav" aria-label="Marcar ${esc(l.nombre)} como favorita" title="Favorita">☆</button><h3><a href="${url(`/loterias/${l.slug}/`)}">${esc(l.nombre)}</a></h3><div class="hora">${esc(horaHoy(l))}</div><p>${cont}</p></div>`;
   }).join('');
   const repsDe = (rep, cuando, marc = new Set()) => rep.length ? `<h2>⚡ Repetidos en varias loterías ${cuando}</h2><div class="tabla"><table><tr><th>Número</th><th>Salió en</th></tr>${rep.map(([n, ks]) => `<tr><td><a href="${url(`/numeros/${f2(n)}/`)}">${bola(f2(n), (marc.has(+n) ? ' ya' : '') + ' rep')}</a></td><td>${ks.map(k => esc(nombre(k))).join(', ')}</td></tr>`).join('')}</table></div>` : '';
@@ -804,8 +810,9 @@ fb.addEventListener('click',function(){solo=!solo;apply()});apply()})();</script
 <p class="sub">Quinielas dominicanas y de afuera con estadísticas reales de los últimos ${VENTANA} sorteos. Sin promesas, solo datos.</p>
 ${muroTeaser(dias)}
 ${verificadorTicket(dias)}
-${TOP_RADAR.has(hoy) ? '<p class="leyenda">🟢 Los números en verde son los <strong>Números del día</strong> del Radar cuando salen en una lotería. Si la bola sale mitad verde y mitad dorada, es un número del día que además se repitió en varias loterías.</p>' : ''}${selectorDias}${favScript}
+${TOP_RADAR.has(hoy) ? '<p class="leyenda">🟢 La bola con <strong>anillo verde</strong> es uno de los <strong>Números del día</strong> del Radar que ya salió en esa lotería.</p>' : ''}${selectorDias}${favScript}
 <p class="leyenda" style="margin-top:6px">⭐ Toca la estrella de una lotería para marcarla como favorita: queda guardada en tu teléfono y sale de primera.</p>
+<p class="leyenda" style="margin-top:4px">Bolas: 🟡 1.er premio · ⚪ 2.º premio · 🟤 3.er premio · ⚡ = ese número salió en 2 o más loterías hoy.</p>
 ${seccionEspeciales}
 ${tarjetaLectura(dias)}
 ${ctaTelegram()}
