@@ -4044,7 +4044,7 @@ function ojoPares(nums, sal) {
   return out;
 }
 async function ojoEnviar(texto) {
-  const dueno = TG_CHAT_IDS[0];
+  const dueno = process.env.OJO_CHAT_ID || TG_CHAT_IDS[0]; // grupo privado "OJO" si está configurado
   if (!TG_ACTIVO || !dueno) return;
   try { await axios.post(`https://api.telegram.org/bot${TG_TOKEN}/sendMessage`, { chat_id: dueno, text: texto, parse_mode: 'HTML', disable_web_page_preview: true }, { timeout: 8000 }); } catch (e) { console.error('⚠️ ojo-enviar:', e.message); }
 }
@@ -4200,7 +4200,7 @@ async function ojoTick() {
 
 // Comando /ojo (solo dueño): estado, agregar números, quitar, récord
 async function comandoOjo(chatId, arg) {
-  if (!TG_CHAT_IDS.includes(String(chatId))) return 'Este comando es personal.';
+  if (!TG_CHAT_IDS.includes(String(chatId)) && String(chatId) !== String(process.env.OJO_CHAT_ID || '')) return 'Este comando es personal.';
   if (!SUPABASE_ACTIVO) return 'No disponible en este momento.';
   const t = String(arg || '').trim().toLowerCase();
   const nums = [...new Set((t.match(/\b\d{1,2}\b/g) || []).map(Number).filter(n => n >= 0 && n <= 99))];
@@ -4258,6 +4258,9 @@ app.post('/api/telegram-webhook', async (req, res) => {
       await axios.post(`https://api.telegram.org/bot${TG_TOKEN}/sendMessage`, { chat_id: chatId, text: `🇩🇴 <b>REYDIS RADAR PRO</b> 📡\n\nTu chat ID: <code>${chatId}</code>`, parse_mode: 'HTML' });
     } else if (comando === '/hoy') {
       await axios.post(`https://api.telegram.org/bot${TG_TOKEN}/sendMessage`, { chat_id: chatId, text: `🇩🇴 <b>RESULTADOS</b> — ${fechaRD()}\n\nConsulta la web para ver en tiempo real.`, parse_mode: 'HTML' });
+    } else if (comando === '/ojo' && process.env.OJO_CHAT_ID && String(chatId) === String(process.env.OJO_CHAT_ID)) {
+      const resp = await comandoOjo(chatId, argComando); // el grupo privado OJO también acepta /ojo
+      if (resp) await axios.post(`https://api.telegram.org/bot${TG_TOKEN}/sendMessage`, { chat_id: chatId, text: resp, parse_mode: 'HTML', disable_web_page_preview: true });
     } else if (msg.chat.type === 'private' && ['/loterias', '/misavisos', '/avisar', '/parar', '/noavisar', '/ticket', '/mistickets', '/borrarticket', '/kino', '/kinohistorial', '/ojo'].includes(comando)) {
       const resp = comando === '/ojo' ? await comandoOjo(chatId, argComando) : ['/kino', '/kinohistorial'].includes(comando) ? await comandoKinoPersonal(chatId, comando) : ['/ticket', '/mistickets', '/borrarticket'].includes(comando) ? await comandoTickets(chatId, comando, argComando) : await comandoAvisos(chatId, comando, argComando);
       if (resp) await axios.post(`https://api.telegram.org/bot${TG_TOKEN}/sendMessage`, { chat_id: chatId, text: resp, parse_mode: 'HTML', disable_web_page_preview: true });
