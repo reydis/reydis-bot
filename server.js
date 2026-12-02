@@ -3913,23 +3913,53 @@ function kinoAnalisis(hoyNums, previas) {
   if (calientes != null) L.push(`🔥 De los 20 más frecuentes salieron <b>${calientes}</b> (azar ~4.8) · ⏳ de los 20 más atrasados salieron <b>${atrasados}</b> (azar ~4.8)`);
   return `📊 <b>Rey, así salió el Súper Kino de hoy</b>\n\n${L.join('\n')}\n\n<i>Esto describe lo que pasó. Cada sorteo es independiente: las diferencias frente al azar casi siempre son suerte.</i>`;
 }
-function kinoGenerar4(serieNums) {
+// ── Catálogo de métodos del Kino personal ─────────────────────────────────────
+// Cada día se prueban los 3 métodos MENOS probados del catálogo + el "azar" de control, así todos juntan datos
+// parejos. Ninguno puede asegurar nada: cada sorteo es independiente. El marcador (/kinohistorial) dice, con la
+// matemática del azar al lado, si alguno se separa de la suerte de verdad.
+const kinoFrecIn = (S, k) => { const c = {}; S.slice(-k).forEach(n => n.forEach(x => (c[x] = (c[x] || 0) + 1))); return c; };
+const KINO_METODOS = {
+  'frecuencia': (S, c) => c.rank.slice(0, c.pick),
+  'atrasados': (S, c) => atrasadosDe(S, c.lo, c.hi).slice(0, c.pick),
+  'repite-ultimo': (S, c) => (c.ult.length >= c.pick ? [...c.ult].sort((a, b) => c.rank.indexOf(a) - c.rank.indexOf(b)).slice(0, c.pick) : c.rank.slice(c.pick, c.pick * 2)),
+  'calientes-10': (S, c) => { const f = kinoFrecIn(S, 10); return [...c.todos].sort((a, b) => (f[b] || 0) - (f[a] || 0) || c.rank.indexOf(a) - c.rank.indexOf(b)); },
+  'frios-10': (S, c) => { const f = kinoFrecIn(S, 10); return [...c.todos].sort((a, b) => (f[a] || 0) - (f[b] || 0) || c.rank.indexOf(a) - c.rank.indexOf(b)); },
+  'vecinos-ultimo': (S, c) => { const v = new Set(); c.ult.forEach(n => { if (n - 1 >= c.lo) v.add(n - 1); if (n + 1 <= c.hi) v.add(n + 1); }); return [...v].filter(n => !c.ult.includes(n)).sort((a, b) => c.rank.indexOf(a) - c.rank.indexOf(b)); },
+  'equilibrado': (S, c) => { const mid = Math.floor((c.lo + c.hi) / 2), m = c.pick >> 1; return [...c.rank.filter(n => n <= mid).slice(0, m), ...c.rank.filter(n => n > mid).slice(0, c.pick - m)]; },
+  'caliente-y-frio': (S, c) => { const f = kinoFrecIn(S, 10), m = c.pick >> 1; const cal = [...c.todos].sort((a, b) => (f[b] || 0) - (f[a] || 0) || a - b).slice(0, m); const fri = [...c.todos].sort((a, b) => (f[a] || 0) - (f[b] || 0) || a - b).filter(n => !cal.includes(n)).slice(0, c.pick - m); return [...cal, ...fri]; },
+  'ciclo-vencido': (S, c) => { const ult = {}, gaps = {}; S.forEach((nums, i) => nums.forEach(n => { if (ult[n] !== undefined) (gaps[n] = gaps[n] || []).push(i - ult[n]); ult[n] = i; })); const ratio = n => { const g = gaps[n]; if (!g || !g.length) return 0; return (S.length - 1 - (ult[n] ?? -1)) / (g.reduce((a, b) => a + b, 0) / g.length); }; return [...c.todos].sort((a, b) => ratio(b) - ratio(a) || a - b); },
+  'repetidos-2de3': (S, c) => { const f = kinoFrecIn(S, 3); return [...c.todos].filter(n => (f[n] || 0) >= 2).sort((a, b) => c.rank.indexOf(a) - c.rank.indexOf(b)); },
+  'dispersos': (S, c) => { const tam = Math.ceil((c.hi - c.lo + 1) / c.pick), out = []; for (let b = 0; b < c.pick; b++) { const bloque = c.rank.filter(n => n >= c.lo + b * tam && n < c.lo + (b + 1) * tam); if (bloque.length) out.push(bloque[0]); } return out; },
+};
+async function kinoUsos() { // cuántos tickets lleva cada método (para rotar)
+  try {
+    const r = await axios.get(sbTickets('?origen=eq.kino-personal&select=metodo&limit=10000'), { headers: SB_HEADERS(), timeout: 15000 });
+    const u = {}; r.data.forEach(t => { u[t.metodo] = (u[t.metodo] || 0) + 1; }); return u;
+  } catch (e) { return {}; }
+}
+function kinoGenerar4(serieNums, usos = {}) {
   const { lo, hi, pick } = KINO_TICKET;
   const ord = a => [...a].sort((x, y) => x - y);
   const rank = rankingFrecuencia(serieNums, lo, hi);
-  const ult = serieNums.length ? serieNums[serieNums.length - 1] : [];
-  const tickets = [
-    { metodo: 'frecuencia', numeros: ord(rank.slice(0, pick)) },
-    { metodo: 'atrasados', numeros: ord(atrasadosDe(serieNums, lo, hi).slice(0, pick)) },
-    { metodo: 'repite-ultimo', numeros: ord(ult.length >= pick ? [...ult].sort((a, b) => rank.indexOf(a) - rank.indexOf(b)).slice(0, pick) : rank.slice(pick, pick * 2)) },
-    { metodo: 'azar', numeros: ord(aleatorios(pick, lo, hi)) },
-  ];
+  const todos = []; for (let n = lo; n <= hi; n++) todos.push(n);
+  const ctx = { lo, hi, pick, rank, todos, ult: serieNums.length ? serieNums[serieNums.length - 1] : [] };
+  const completar = a => { const u = [...new Set(a)].slice(0, pick); for (const n of rank) { if (u.length >= pick) break; if (!u.includes(n)) u.push(n); } return ord(u); };
+  const nombres = Object.keys(KINO_METODOS);
+  const toca = [...nombres].sort((a, b) => (usos[a] || 0) - (usos[b] || 0) || nombres.indexOf(a) - nombres.indexOf(b)).slice(0, 3);
+  const tickets = [...toca.map(m => ({ metodo: m, numeros: completar(KINO_METODOS[m](serieNums, ctx)) })), { metodo: 'azar', numeros: ord(aleatorios(pick, lo, hi)) }];
   const vistos = new Set(); let extra = pick;
   for (const t of tickets) {
     while (vistos.has(t.numeros.join(',')) && extra < rank.length) { t.numeros = ord([...t.numeros.slice(0, -1), rank[extra++]].filter((x, i, a) => a.indexOf(x) === i)); if (t.numeros.length < pick) t.numeros = ord(aleatorios(pick, lo, hi)); }
     vistos.add(t.numeros.join(','));
   }
   return tickets;
+}
+// Veredicto honesto de un método: aciertos totales contra lo que daría el azar (hipergeométrica: 10 de 84, salen 20)
+function kinoVeredicto(n, hits) {
+  const MIN = 30, media = KINO_TICKET.pick * 20 / 84, varT = KINO_TICKET.pick * (20 / 84) * (64 / 84) * ((84 - KINO_TICKET.pick) / 83);
+  if (n < MIN) return `⚪ faltan ${MIN - n} tickets para juzgarlo`;
+  const z = (hits - n * media) / Math.sqrt(n * varT);
+  return z >= 2 ? `🟢 z=${z.toFixed(1)}: por encima del azar (sigue a prueba)` : z <= -2 ? `🔴 z=${z.toFixed(1)}: por debajo del azar` : `🟡 z=${z.toFixed(1)}: como el azar`;
 }
 async function kinoPersonalPostSorteo(nuevos) {
   const kino = nuevos.find(n => n.clave === 'superkino');
@@ -3944,7 +3974,7 @@ async function kinoPersonalPostSorteo(nuevos) {
   } catch (e) { return; }
   await enviarTelegram(kinoAnalisis(kino.numeros.map(Number), previas));
   if (previas.length < 10) { await enviarTelegram('🤖 Todavía tengo pocos sorteos de la era de 84 bolas para armar tickets. Cuando haya 10 o más, empiezo.'); return; }
-  const tickets = kinoGenerar4([...previas, kino.numeros.map(Number)]);
+  const tickets = kinoGenerar4([...previas, kino.numeros.map(Number)], await kinoUsos());
   try {
     await axios.post(sbTickets(), tickets.map(t => ({ chat_id: dueno, juego: 'superkino', numeros: t.numeros.join(','), fecha: proxima, metodo: t.metodo, origen: 'kino-personal' })), { headers: { ...SB_HEADERS(), Prefer: 'return=minimal' }, timeout: 15000 });
   } catch (e) { console.error('⚠️ kino-personal:', e.response ? JSON.stringify(e.response.data).slice(0, 200) : e.message); return; }
@@ -3961,7 +3991,7 @@ async function kinoPersonalAhora(chatId) {
     const ya = await axios.get(sbTickets(`?origen=eq.kino-personal&fecha=eq.${proxima}&select=id&limit=1`), { headers: SB_HEADERS(), timeout: 15000 });
     if (ya.data.length) return `🤖 Ya tienes tus 4 tickets para el Súper Kino del ${proxima}. Escribe /kino para verlos.`;
   } catch (e) { return 'No pude revisar los tickets ahora. Intenta de nuevo en un momento.'; }
-  const tickets = kinoGenerar4(serie.map(x => x.nums));
+  const tickets = kinoGenerar4(serie.map(x => x.nums), await kinoUsos());
   try {
     await axios.post(sbTickets(), tickets.map(t => ({ chat_id: chatId, juego: 'superkino', numeros: t.numeros.join(','), fecha: proxima, metodo: t.metodo, origen: 'kino-personal' })), { headers: { ...SB_HEADERS(), Prefer: 'return=minimal' }, timeout: 15000 });
   } catch (e) { console.error('⚠️ kino-ahora:', e.response ? JSON.stringify(e.response.data).slice(0, 200) : e.message); return 'No pude guardar los tickets. Intenta de nuevo.'; }
@@ -3984,9 +4014,9 @@ async function comandoKinoPersonal(chatId, comando, arg) {
     const por = {}; let jug = 0, dev = 0;
     for (const t of r.data) { const m = (por[t.metodo] = por[t.metodo] || { n: 0, hits: 0, pago: 0 }); m.n++; m.hits += t.aciertos || 0; m.pago += t.pago || 0; jug += KINO_TICKET.precio; dev += t.pago || 0; }
     const dias = new Set(r.data.map(t => t.fecha)).size;
-    const filas = Object.entries(por).map(([k, m]) => `• <b>${k}</b>: ${m.n} tickets · ${(m.hits / m.n).toFixed(2)} aciertos de promedio · devolvió ${dinero(m.pago)} de ${dinero(m.n * KINO_TICKET.precio)}`);
+    const filas = Object.entries(por).map(([k, m]) => `• <b>${k}</b>: ${m.n} tickets · ${(m.hits / m.n).toFixed(2)} aciertos de promedio · devolvió ${dinero(m.pago)} de ${dinero(m.n * KINO_TICKET.precio)}${k === 'azar' ? '' : '\n   ' + kinoVeredicto(m.n, m.hits)}`);
     const rec = r.data.slice(0, 8).map(t => `${t.fecha} ${t.metodo}: ${t.aciertos}${t.pago ? ` (${dinero(t.pago)})` : ''}`);
-    return `📒 <b>Marcador Kino personal</b> (${dias} días)\n\n${filas.join('\n')}\n\n💵 Total: jugado ${dinero(jug)} · devuelto <b>${dinero(dev)}</b> (${(100 * dev / jug).toFixed(0)}%)\n🎲 Azar puro: ${KINO_ESPERADO_ACIERTOS.toFixed(2)} aciertos por ticket y ~56% devuelto.\n\n<b>Últimos:</b>\n${rec.join('\n')}\n\n<i>Con menos de ~100 días no se puede distinguir un método de la suerte.</i>`;
+    return `📒 <b>Marcador Kino personal</b> (${dias} días)\n\n${filas.join('\n')}\n\n💵 Total: jugado ${dinero(jug)} · devuelto <b>${dinero(dev)}</b> (${(100 * dev / jug).toFixed(0)}%)\n🎲 Azar puro: ${KINO_ESPERADO_ACIERTOS.toFixed(2)} aciertos por ticket y ~56% devuelto.\n\n<b>Últimos:</b>\n${rec.join('\n')}\n\n<i>Con 11 métodos en prueba, alguno llegará a z=2 solo por casualidad: cuenta únicamente si se sostiene durante meses. El ticket azar es la vara de medir.</i>`;
   } catch (e) { console.error('⚠️ kino-personal:', e.response ? JSON.stringify(e.response.data).slice(0, 200) : e.message); return 'El marcador todavía no está activo. Intenta más tarde.'; }
 }
 
