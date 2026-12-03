@@ -4421,14 +4421,104 @@ function auditoriaTexto(r) {
   t += `\n\n<b>Veredicto:</b> `;
   t += r.fuera.length ? `⚠️ se sale del azar: ${r.fuera.map(x => `${x.n} (p=${audP(x.p)})`).join(', ')}. No lo tomes como hecho: se confirma solo si sigue así con sorteos nuevos (fuera de muestra).` : `✅ Sin evidencia de sesgo. Nada pasa el umbral p&lt;${r.alfa.toFixed(4)} (6 pruebas a la vez). El sorteo se comporta como azar.`;
   if (cus.some(c => c.alarma)) t += `\n⚠️ CUSUM en alarma: ${cus.filter(c => c.alarma).map(c => c.metodo).join(', ')}. Con 11 métodos puede ser casualidad; mira si se mantiene.`;
+  t += `\n\n🔎 Más pruebas (backtest de tus métodos, atrasados, repeticiones): /auditoria profunda`;
   t += `\n\n<i>Esto solo audita. Aunque hubiera un sesgo pequeño, el Kino devuelve ≈56%: no cambia que sea un juego de entretenimiento.</i>`;
   return t;
 }
 async function auditoriaGuardar(r) {
   if (!SUPABASE_ACTIVO) return;
+  if (await audYaGuardada(r.n, 'basica')) return; // una sola fila por cantidad de sorteos
   try {
     await axios.post(sbAud(), { fecha: fechaRD(), sorteos: r.n, veredicto: r.fuera.length ? 'alerta' : 'ok', menor_p: r.menorP, detalle: { unif_p: r.unif.p, bola_p: r.bola.p, rep_prom: r.rep.prom, rep_p: r.rep.p, suma_z: r.suma.z, par_z: r.par.z, alto_z: r.alto.z, fuera: r.fuera, cusum: r.cusum.filter(c => c.alarma).map(c => c.metodo) } }, { headers: { ...SB_HEADERS(), Prefer: 'return=minimal' }, timeout: 15000 });
   } catch (e) { console.error('⚠️ auditoria guardar:', e.response ? JSON.stringify(e.response.data).slice(0, 200) : e.message); }
+}
+// ── 🔬 AUDITORÍA PROFUNDA: /auditoria profunda ──────────────────────────────
+// Más pruebas con todo el historial, siempre sin mirar adelante:
+//  1) Backtest de los 11 métodos del Kino personal: qué habrían dado cada día pasado usando solo lo anterior
+//  2) Atrasados / calientes: chance de que una bola salga según cuántos sorteos llevaba sin salir
+//  3) Repetición contra el sorteo de hace 1…7 sorteos
+//  4) Vecinos juntos (27 con 28 en el mismo sorteo)
+// Son 24 pruebas a la vez: umbral p < 0.05/24. Lo que quede por encima es casualidad esperada.
+const AUDP = { arranque: 15, minSorteos: 40, buckets: [[0, 0, 'salió el sorteo anterior'], [1, 2, 'llevaba 1–2 sin salir'], [3, 5, 'llevaba 3–5 sin salir'], [6, 9, 'llevaba 6–9 sin salir'], [10, 999, 'llevaba 10+ sin salir']], lags: [1, 2, 3, 4, 5, 6, 7] };
+function audTicketMetodo(m, S) { // el mismo ticket que armaría el bot con el pasado S
+  const { lo, hi, pick } = KINO_TICKET;
+  const rank = rankingFrecuencia(S, lo, hi), todos = []; for (let n = lo; n <= hi; n++) todos.push(n);
+  const ctx = { lo, hi, pick, rank, todos, ult: S.length ? S[S.length - 1] : [] };
+  const u = [...new Set(KINO_METODOS[m](S, ctx))].slice(0, pick);
+  for (const n of rank) { if (u.length >= pick) break; if (!u.includes(n)) u.push(n); }
+  return u;
+}
+function auditoriaProfunda(serie) {
+  const N = serie.length, R = 84, D = 20, p = D / R, S = serie.map(x => x.nums);
+  const r = { n: N, tests: [] };
+  const add = (nombre, z) => { r.tests.push({ nombre, z, p: audZP(z) }); };
+  // 1) backtest
+  const mu = 10 * D / R, varT = 10 * p * (1 - p) * ((R - 10) / (R - 1)), sd = Math.sqrt(varT);
+  const pagaAzar = (() => { let s = 0; const h = k => Math.exp(audLC(D, k) + audLC(R - D, 10 - k) - audLC(R, 10)); s += h(0); for (let k = 5; k <= 10; k++) s += h(k); return s; })();
+  r.pagaAzar = pagaAzar; r.metodos = [];
+  for (const m of Object.keys(KINO_METODOS)) {
+    let n = 0, hits = 0, paga = 0;
+    for (let t = AUDP.arranque; t < N; t++) {
+      const past = S.slice(0, t), real = new Set(S[t]);
+      let tk; try { tk = audTicketMetodo(m, past); } catch (e) { continue; }
+      const a = tk.filter(x => real.has(x)).length; n++; hits += a; if (a === 0 || a >= 5) paga++;
+    }
+    if (!n) continue;
+    const z = (hits / n - mu) / (sd / Math.sqrt(n));
+    r.metodos.push({ metodo: m, n, prom: hits / n, z, paga: paga / n });
+    add(`método ${m}`, z);
+  }
+  // 2) rezago de cada bola → chance de salir
+  const bk = AUDP.buckets.map(() => ({ o: 0, s: 0 })); const gap = new Array(R + 1).fill(-1); // -1 = aún no apareció
+  for (let t = 0; t < N; t++) {
+    const en = new Set(S[t]);
+    for (let b = 1; b <= R; b++) {
+      if (gap[b] >= 0) { const i = AUDP.buckets.findIndex(([a, c]) => gap[b] >= a && gap[b] <= c); if (i >= 0) { bk[i].o++; if (en.has(b)) bk[i].s++; } }
+      gap[b] = en.has(b) ? 0 : (gap[b] >= 0 ? gap[b] + 1 : -1);
+    }
+  }
+  r.rezago = AUDP.buckets.map(([, , nom], i) => { const o = bk[i].o, f = o ? bk[i].s / o : 0, z = o >= 30 ? (f - p) / Math.sqrt(p * (1 - p) / o) : 0; return { nom, o, f, z }; });
+  r.rezago.forEach(x => { if (x.o >= 30) add(`rezago: ${x.nom}`, x.z); });
+  // 3) repetición a k sorteos
+  const varH = D * p * (1 - p) * ((R - D) / (R - 1)); r.lags = [];
+  for (const k of AUDP.lags) {
+    let suma = 0, M = 0; for (let t = k; t < N; t++) { const prev = new Set(S[t - k]); suma += S[t].filter(n => prev.has(n)).length; M++; }
+    if (M < 20) continue; const prom = suma / M, z = (prom - D * p) / Math.sqrt(varH / M); r.lags.push({ k, prom, z, M }); add(`repetición a ${k} sorteo${k > 1 ? 's' : ''}`, z);
+  }
+  // 4) vecinos juntos (azar por simulación)
+  const vec = nums => { const s = new Set(nums); let c = 0; for (let b = 1; b < R; b++) if (s.has(b) && s.has(b + 1)) c++; return c; };
+  let sim = 0, sim2 = 0; const SIMS = 3000; for (let i = 0; i < SIMS; i++) { const c = vec(aleatorios(D, 1, R)); sim += c; sim2 += c * c; }
+  const mn = sim / SIMS, vn = Math.max(1e-9, sim2 / SIMS - mn * mn);
+  const mo = S.reduce((a, x) => a + vec(x), 0) / N; r.vecinos = { prom: mo, azar: mn, z: (mo - mn) / Math.sqrt(vn / N) }; add('vecinos juntos', r.vecinos.z);
+  r.alfa = 0.05 / r.tests.length; r.fuera = r.tests.filter(t => t.p < r.alfa); r.menorP = Math.min(...r.tests.map(t => t.p));
+  return r;
+}
+function auditoriaProfundaTexto(r) {
+  const ok = x => (x.p < r.alfa ? '⚠️' : '✅'), f2 = x => x.toFixed(2), pc = x => (100 * x).toFixed(1) + '%';
+  let t = `🔬 <b>AUDITORÍA PROFUNDA del Súper Kino</b>\n${r.n} sorteos · ${r.tests.length} pruebas a la vez (umbral p&lt;${r.alfa.toFixed(4)})\n`;
+  t += `\n1️⃣ <b>Backtest de tus métodos</b> (cada día, usando solo el pasado)\nAzar: ${f2(10 * 20 / 84)} aciertos por línea · paga ${pc(r.pagaAzar)}\n`;
+  t += r.metodos.map(m => { const x = r.tests.find(q => q.nombre === `método ${m.metodo}`); return `${ok(x)} ${m.metodo}: ${f2(m.prom)} (z=${audS(m.z)}) · paga ${pc(m.paga)} · ${m.n} días`; }).join('\n');
+  t += `\n\n2️⃣ <b>¿Atrasados o calientes?</b> Chance de que una bola salga hoy (azar ${pc(20 / 84)})\n`;
+  t += r.rezago.map(x => { const q = r.tests.find(y => y.nombre === `rezago: ${x.nom}`); return `${q ? ok(q) : '⚪'} ${x.nom}: ${pc(x.f)} (z=${audS(x.z)}, ${x.o} casos)`; }).join('\n');
+  t += `\n\n3️⃣ <b>Repetidos a k sorteos</b> (azar ${f2(400 / 84)})\n`;
+  t += r.lags.map(l => { const q = r.tests.find(y => y.nombre === `repetición a ${l.k} sorteo${l.k > 1 ? 's' : ''}`); return `${ok(q)} ${l.k}: ${f2(l.prom)} (z=${audS(l.z)})`; }).join(' · ');
+  t += `\n\n4️⃣ <b>Vecinos juntos</b> ${ok({ p: audZP(r.vecinos.z) })} ${f2(r.vecinos.prom)} por sorteo (azar ${f2(r.vecinos.azar)}, z=${audS(r.vecinos.z)})`;
+  t += `\n\n<b>Veredicto:</b> `;
+  t += r.fuera.length ? `⚠️ se sale del azar: ${r.fuera.map(x => `${x.nombre} (p=${audP(x.p)})`).join(', ')}. No es un hecho todavía: se confirma si se mantiene con sorteos nuevos.` : `✅ Ningún método, rezago ni patrón pasa el umbral. Con ${r.tests.length} pruebas, lo esperable por casualidad es ~1 de cada 20 corridas con algo suelto. Aquí no hay nada: jugar con cualquiera de estos métodos es igual que jugar al azar.`;
+  t += `\n\n<i>Solo audita. Cada línea cobra por sí sola (0 o 5+ aciertos): el Kino devuelve ≈56%.</i>`;
+  return t;
+}
+async function audYaGuardada(n, tipo) { // evita filas repetidas: una por cantidad de sorteos y tipo
+  try {
+    const h = await axios.get(sbAud('?select=sorteos,detalle&order=creado.desc&limit=200'), { headers: SB_HEADERS(), timeout: 15000 });
+    return h.data.some(a => +a.sorteos === n && ((a.detalle && a.detalle.tipo) || 'basica') === tipo);
+  } catch (e) { return false; }
+}
+async function auditoriaProfundaGuardar(r) {
+  if (!SUPABASE_ACTIVO || await audYaGuardada(r.n, 'profunda')) return;
+  try {
+    await axios.post(sbAud(), { fecha: fechaRD(), sorteos: r.n, veredicto: r.fuera.length ? 'alerta' : 'ok', menor_p: r.menorP, detalle: { tipo: 'profunda', pruebas: r.tests.length, fuera: r.fuera.map(x => x.nombre), metodos: Object.fromEntries(r.metodos.map(m => [m.metodo, +m.z.toFixed(2)])) } }, { headers: { ...SB_HEADERS(), Prefer: 'return=minimal' }, timeout: 15000 });
+  } catch (e) { console.error('⚠️ auditoria profunda guardar:', e.response ? JSON.stringify(e.response.data).slice(0, 200) : e.message); }
 }
 async function comandoAuditoria(chatId, arg) {
   if (!SUPABASE_ACTIVO) return 'No disponible en este momento.';
@@ -4437,13 +4527,18 @@ async function comandoAuditoria(chatId, arg) {
     if (/^hist/i.test(String(arg || '').trim())) {
       const h = await axios.get(sbAud('?select=fecha,sorteos,veredicto,menor_p,detalle,creado&order=creado.desc&limit=10'), { headers: SB_HEADERS(), timeout: 15000 });
       if (!h.data.length) return '📒 Todavía no hay auditorías guardadas. Escribe /auditoria para hacer la primera.';
-      const filas = h.data.map(a => { const d = a.detalle || {}; return `${a.veredicto === 'ok' ? '✅' : '⚠️'} ${a.fecha} · ${a.sorteos} sorteos · χ² bolas p=${audP(+d.unif_p)} · repetidos ${(+d.rep_prom).toFixed(2)} (p=${audP(+d.rep_p)}) · suma z=${audS(+d.suma_z)}`; });
+      const filas = h.data.map(a => { const d = a.detalle || {}; if (d.tipo === 'profunda') return `${a.veredicto === 'ok' ? '✅' : '⚠️'} ${a.fecha} · ${a.sorteos} sorteos · PROFUNDA (${d.pruebas} pruebas) · menor p=${audP(+a.menor_p)}${(d.fuera || []).length ? ' · ' + d.fuera.join(', ') : ''}`; return `${a.veredicto === 'ok' ? '✅' : '⚠️'} ${a.fecha} · ${a.sorteos} sorteos · χ² bolas p=${audP(+d.unif_p)} · repetidos ${(+d.rep_prom).toFixed(2)} (p=${audP(+d.rep_p)}) · suma z=${audS(+d.suma_z)}`; });
       const alertas = h.data.filter(a => a.veredicto !== 'ok').length;
       return `📒 <b>Historial de auditorías</b> (últimas ${h.data.length})\n\n${filas.join('\n')}\n\n${alertas ? `⚠️ ${alertas} corrida(s) con alerta. Si no se repite en corridas siguientes, era casualidad.` : '✅ Todas dentro del azar.'}\n<i>Si el sorteo es azar, el p de cada prueba debería bailar entre 0 y 1 sin patrón.</i>`;
     }
+    const profunda = /^prof/i.test(String(arg || '').trim());
     await cargarHistTeoria();
     const serie = kinoSerie('9999-12-31').filter(x => x.fecha >= AUD.desde && x.nums.length === 20 && x.nums.every(n => n >= 1 && n <= 84));
     if (serie.length < AUD.minSorteos) return `🔬 Solo hay ${serie.length} sorteos de 84 bolas; se necesitan ${AUD.minSorteos} para que las pruebas digan algo.`;
+    if (profunda) {
+      if (serie.length < AUDP.minSorteos) return `🔬 Para la auditoría profunda hacen falta ${AUDP.minSorteos} sorteos de 84 bolas y hay ${serie.length}.`;
+      const rp = auditoriaProfunda(serie); await auditoriaProfundaGuardar(rp); return auditoriaProfundaTexto(rp);
+    }
     let tk = []; try { tk = (await axios.get(sbTickets('?origen=eq.kino-personal&revisado=eq.true&select=fecha,metodo,aciertos&order=fecha.asc&limit=5000'), { headers: SB_HEADERS(), timeout: 15000 })).data; } catch (e) {}
     const r = auditoriaCalcular(serie, tk);
     await auditoriaGuardar(r);
