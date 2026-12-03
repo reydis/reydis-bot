@@ -4138,6 +4138,41 @@ async function ojoEvaluar() {
   }
 }
 
+// 🔎 Análisis con el historial: ¿qué pasó otras veces cuando un número salió y todavía quedaban sorteos?
+// Siempre contra el azar. Con ~20 loterías y 100 números, alguna combinación se verá "alta" por pura casualidad.
+const ojoHoras = () => { const h = {}; for (const [k, s] of Object.entries(estado.sorteos)) { const m = horaTextoAMinutos(s.hora); if (m !== null) h[k] = m; } return h; };
+const ojoDiasHist = () => { const hoy = fechaRD(); return estado.historico.filter(d => d.fecha < hoy && d.sorteos); };
+let ojoPoolCache = { fecha: null, v: null };
+function ojoPool() { // cualquier número: tras su primera salida del día, ¿vuelve a salir después ese mismo día?
+  const hoy = fechaRD(); if (ojoPoolCache.fecha === hoy) return ojoPoolCache.v;
+  const horas = ojoHoras(); let casos = 0, reps = 0, esp = 0;
+  for (const d of ojoDiasHist()) {
+    const lista = Object.entries(d.sorteos).filter(([k, x]) => x && x.numeros && x.numeros.length >= 3 && horas[k] !== undefined).map(([k, x]) => ({ m: horas[k], nums: x.numeros.slice(0, 3).map(Number) })).sort((a, b) => a.m - b.m);
+    const L = lista.length, prim = {}, ult = {};
+    lista.forEach((x, i) => x.nums.forEach(n => { if (prim[n] === undefined) prim[n] = i; ult[n] = i; }));
+    for (const n of Object.keys(prim)) { const desp = L - 1 - prim[n]; if (desp < 1) continue; casos++; if (ult[n] > prim[n]) reps++; esp += 1 - Math.pow(1 - OJO_PL, desp); }
+  }
+  const v = casos ? { casos, reps, esp } : null; ojoPoolCache = { fecha: hoy, v }; return v;
+}
+function ojoAnalisis(n, pend) {
+  const horas = ojoHoras(), porLot = {}; let M = 0, R = 0, E = 0, dias = 0;
+  for (const d of ojoDiasHist()) {
+    const lista = Object.entries(d.sorteos).filter(([k, x]) => x && x.numeros && x.numeros.length >= 3 && horas[k] !== undefined).map(([k, x]) => ({ k, m: horas[k], hit: x.numeros.slice(0, 3).map(Number).includes(n) })).sort((a, b) => a.m - b.m);
+    if (lista.length) dias++;
+    for (const x of lista) { const o = (porLot[x.k] = porLot[x.k] || { n: 0, hits: 0 }); o.n++; if (x.hit) o.hits++; }
+    const i = lista.findIndex(x => x.hit); if (i < 0) continue;
+    const desp = lista.length - 1 - i; if (desp < 1) continue;
+    M++; if (lista.slice(i + 1).some(x => x.hit)) R++; E += 1 - Math.pow(1 - OJO_PL, desp);
+  }
+  const f = f2o, lin = [];
+  if (M >= 3) lin.push(`📈 El <b>${f(n)}</b>: las ${M} veces que salió con sorteos por delante (últimos ${dias} días), volvió a salir ese mismo día <b>${R}</b> (el azar daba ≈ ${E.toFixed(1)}).`);
+  const P = ojoPool();
+  if (P) lin.push(`📊 Con cualquier número (${P.casos} casos): volvió a salir ese día en <b>${(100 * P.reps / P.casos).toFixed(0)}%</b> (el azar daba ${(100 * P.esp / P.casos).toFixed(0)}%).`);
+  const top = pend.map(p => { const o = porLot[p.clave]; return o ? { p, hits: o.hits, n: o.n, exp: o.n * OJO_PL } : null; }).filter(x => x && x.hits >= 1 && x.hits > x.exp).sort((a, b) => (b.hits - b.exp) - (a.hits - a.exp)).slice(0, 3);
+  lin.push(top.length ? `🔎 De las que faltan, donde más ha salido el ${f(n)}: ` + top.map(x => `${x.p.nombre} <b>${x.hits} de ${x.n}</b> (azar ≈ ${x.exp.toFixed(1)})`).join(' · ') : `🔎 Ninguna de las loterías que faltan se destaca para el ${f(n)} frente al azar.`);
+  return lin.join('\n');
+}
+
 // 👁 Después de cada resultado nuevo: ¿salió uno de tus números? ¿se armó un palé o un súper palé?
 async function ojoPostSorteo(nuevos) {
   if (!TG_ACTIVO || !SUPABASE_ACTIVO) return;
@@ -4160,9 +4195,10 @@ async function ojoPostSorteo(nuevos) {
     const antes = apar.filter(a => !nuevasClaves.has(a.clave));
     let t = `${cab} — el <b>${f2o(n)}</b>${vig.extra.includes(n) ? ' (manual)' : ' (de tus 5)'} salió en ${ojoDonde(enEste, true)}`;
     if (antes.length) t += `\nAntes hoy: ${ojoDonde(antes, true)} · en total <b>${apar.length}×</b>`;
-    t += pend.length ? `\nTodavía puede salir en: ${ojoListaPend(pend)}` : '\nYa no quedan loterías por jugar hoy.';
+    if (!pend.length) t += '\nYa no quedan loterías por jugar hoy.';
     if (pend.length) {
-      t += `\n(azar: ≈${(100 * ojoAzar(pend.length)).toFixed(0)}% de que salga en alguna de esas)`;
+      t += `\n\n${ojoAnalisis(n, pend)}`;
+      t += `\n\n⏭ Faltan ${pend.length}: ${ojoListaPend(pend, 4)}\n(azar: ≈${(100 * ojoAzar(pend.length)).toFixed(0)}% de que salga en alguna de esas)`;
       filas.push({ fecha: hoy, numero: n, nivel, pendientes: pend.map(p => p.clave).join(','), esperado: +ojoAzar(pend.length).toFixed(5), origen: vig.extra.includes(n) ? 'manual' : 'radar' });
     }
     bloques.push({ nivel, texto: t });
@@ -4296,6 +4332,125 @@ async function comandoOjo(chatId, arg) {
   } catch (e) { console.error('⚠️ ojo:', e.response ? JSON.stringify(e.response.data).slice(0, 200) : e.message); return 'El ojo todavía no está activo (falta crear las tablas en Supabase).'; }
 }
 
+// ── 🔬 AUDITORÍA del Súper Kino (solo mide, no predice) ───────────────────
+// /auditoria            corre las pruebas sobre todo el historial de 84 bolas y guarda el resultado
+// /auditoria historial  muestra las últimas corridas (tabla `auditorias`)
+// Pruebas: 1) uniformidad de las 84 bolas (χ² + bola más desviada con corrección por 84 pruebas)
+//          2) repetidos del sorteo anterior contra la distribución hipergeométrica teórica
+//          3) suma, pares y altos/bajos contra lo que da el azar
+//          4) CUSUM por método de tus tickets (alarma si un método se aleja del azar de forma sostenida)
+// Con 6 pruebas simultáneas el umbral es p < 0.05/6 ≈ 0.008: lo demás es casualidad esperada.
+const AUD = { desde: '2026-09-20', minSorteos: 30, minTickets: 20, kCusum: 0.5, hCusum: 5 };
+const sbAud = q => `${SUPABASE_URL}/rest/v1/auditorias${q || ''}`;
+function audLGamma(x) { // Lanczos
+  const c = [76.18009172947146, -86.50532032941677, 24.01409824083091, -1.231739572450155, 0.1208650973866179e-2, -0.5395239384953e-5];
+  let y = x, t = x + 5.5; t -= (x + 0.5) * Math.log(t); let s = 1.000000000190015;
+  for (const ci of c) s += ci / ++y;
+  return -t + Math.log(2.5066282746310005 * s / x);
+}
+function audGammaQ(a, x) { // gamma incompleta regularizada superior Q(a,x)
+  if (x <= 0) return 1;
+  if (x < a + 1) { let sum = 1 / a, del = sum, ap = a; for (let n = 0; n < 500; n++) { ap++; del *= x / ap; sum += del; if (Math.abs(del) < Math.abs(sum) * 1e-12) break; } return 1 - sum * Math.exp(-x + a * Math.log(x) - audLGamma(a)); }
+  let b = x + 1 - a, c = 1e300, d = 1 / b, h = d;
+  for (let i = 1; i < 500; i++) { const an = -i * (i - a); b += 2; d = an * d + b; if (Math.abs(d) < 1e-300) d = 1e-300; c = b + an / c; if (Math.abs(c) < 1e-300) c = 1e-300; d = 1 / d; const del = d * c; h *= del; if (Math.abs(del - 1) < 1e-12) break; }
+  return Math.exp(-x + a * Math.log(x) - audLGamma(a)) * h;
+}
+const audChi2P = (x, gl) => audGammaQ(gl / 2, x / 2);
+function audErfc(x) { const z = Math.abs(x), t = 1 / (1 + 0.5 * z); const r = t * Math.exp(-z * z - 1.26551223 + t * (1.00002368 + t * (0.37409196 + t * (0.09678418 + t * (-0.18628806 + t * (0.27886807 + t * (-1.13520398 + t * (1.48851587 + t * (-0.82215223 + t * 0.17087277))))))))); return x >= 0 ? r : 2 - r; }
+const audZP = z => audErfc(Math.abs(z) / Math.SQRT2); // p de dos colas
+const audLC = (n, k) => audLGamma(n + 1) - audLGamma(k + 1) - audLGamma(n - k + 1);
+const audHyper = (N, K, n, k) => (k < Math.max(0, n - (N - K)) || k > Math.min(n, K)) ? 0 : Math.exp(audLC(K, k) + audLC(N - K, n - k) - audLC(N, n));
+const audP = p => p < 0.001 ? p.toExponential(1) : p.toFixed(3);
+const audS = z => (z >= 0 ? '+' : '') + z.toFixed(1);
+
+function auditoriaCalcular(serie, tickets) { // serie: [{fecha, nums}] (84 bolas) · tickets: [{fecha, metodo, aciertos}]
+  const N = serie.length, R = 84, D = 20, p = D / R, r = { n: N, pruebas: [] };
+  // 1) uniformidad por bola
+  const cont = new Array(R + 1).fill(0); serie.forEach(x => x.nums.forEach(n => { cont[n]++; }));
+  const E = N * p, V = N * p * (1 - p); let chi = 0; const zs = [];
+  for (let b = 1; b <= R; b++) { chi += (cont[b] - E) ** 2 / V; zs.push({ b, c: cont[b], z: (cont[b] - E) / Math.sqrt(V) }); }
+  chi *= (R - 1) / R; // las 84 bolas no son independientes (siempre salen 20): sin este factor el χ² sale inflado
+  r.unif = { chi, gl: R - 1, p: audChi2P(chi, R - 1), esperado: E };
+  zs.sort((a, b) => Math.abs(b.z) - Math.abs(a.z)); r.top = zs.slice(0, 3);
+  r.bola = { z: zs[0].z, p: Math.min(1, audZP(zs[0].z) * R), b: zs[0].b };
+  // 2) repetidos vs el sorteo anterior (hipergeométrica 84/20/20)
+  const obs = {}; let suma = 0; const M = N - 1;
+  for (let i = 1; i < N; i++) { const prev = new Set(serie[i - 1].nums); const k = serie[i].nums.filter(n => prev.has(n)).length; obs[k] = (obs[k] || 0) + 1; suma += k; }
+  const bins = []; let cur = { lo: 0, hi: -1, e: 0, o: 0 };
+  for (let k = 0; k <= D; k++) { cur.hi = k; cur.e += M * audHyper(R, D, D, k); cur.o += obs[k] || 0; if (cur.e >= 5) { bins.push(cur); cur = { lo: k + 1, hi: k, e: 0, o: 0 }; } }
+  if (cur.e > 0 && bins.length) { const l = bins[bins.length - 1]; l.hi = D; l.e += cur.e; l.o += cur.o; }
+  let chiR = 0; bins.forEach(b => { chiR += (b.o - b.e) ** 2 / b.e; });
+  const glR = Math.max(1, bins.length - 1);
+  r.rep = { prom: M ? suma / M : 0, azar: D * D / R, chi: chiR, gl: glR, p: M >= 20 ? audChi2P(chiR, glR) : 1, m: M };
+  // 3) suma, pares, altos
+  const finito = (R - D) / (R - 1); // factor de población finita
+  const varS = D * ((R * R - 1) / 12) * finito, sdS = Math.sqrt(varS / N);
+  const mediaSuma = serie.reduce((a, x) => a + x.nums.reduce((s, n) => s + n, 0), 0) / N;
+  const zSuma = (mediaSuma - D * (R + 1) / 2) / sdS;
+  const varB = D * 0.5 * 0.5 * finito, sdB = Math.sqrt(varB / N);
+  const mediaPar = serie.reduce((a, x) => a + x.nums.filter(n => n % 2 === 0).length, 0) / N;
+  const mediaAlto = serie.reduce((a, x) => a + x.nums.filter(n => n > R / 2).length, 0) / N;
+  r.suma = { prom: mediaSuma, azar: D * (R + 1) / 2, z: zSuma, p: audZP(zSuma) };
+  r.par = { prom: mediaPar, z: (mediaPar - 10) / sdB, p: audZP((mediaPar - 10) / sdB) };
+  r.alto = { prom: mediaAlto, z: (mediaAlto - 10) / sdB, p: audZP((mediaAlto - 10) / sdB) };
+  // 4) CUSUM por método de los tickets personales
+  const mu = 10 * D / R, sd = Math.sqrt(10 * p * (1 - p) * ((R - 10) / (R - 1)));
+  const por = {}; (tickets || []).slice().sort((a, b) => (a.fecha < b.fecha ? -1 : a.fecha > b.fecha ? 1 : 0)).forEach(t => { (por[t.metodo] = por[t.metodo] || []).push(+t.aciertos || 0); });
+  r.cusum = Object.entries(por).map(([m, arr]) => {
+    let up = 0, dn = 0, mx = 0, mn = 0; arr.forEach(a => { const z = (a - mu) / sd; up = Math.max(0, up + z - AUD.kCusum); dn = Math.max(0, dn - z - AUD.kCusum); mx = Math.max(mx, up); mn = Math.max(mn, dn); });
+    return { metodo: m, n: arr.length, arriba: mx, abajo: mn, alarma: arr.length >= AUD.minTickets && (mx > AUD.hCusum || mn > AUD.hCusum) };
+  }).sort((a, b) => b.n - a.n);
+  // veredicto: 6 pruebas simultáneas
+  const alfa = 0.05 / 6;
+  const lista = [['uniformidad de bolas', r.unif.p], ['bola más desviada', r.bola.p], ['repetidos', r.rep.p], ['suma', r.suma.p], ['pares/impares', r.par.p], ['altos/bajos', r.alto.p]];
+  r.alfa = alfa; r.fuera = lista.filter(([, pv]) => pv < alfa).map(([n, pv]) => ({ n, p: pv }));
+  r.menorP = Math.min(...lista.map(x => x[1]));
+  return r;
+}
+function auditoriaTexto(r) {
+  const f2 = x => x.toFixed(2);
+  const ok = pv => (pv < r.alfa ? '⚠️' : '✅');
+  const top = r.top.map(x => `${String(x.b).padStart(2, '0')} (${x.c} veces, ${audS(x.z)}σ)`).join(' · ');
+  const cus = r.cusum.filter(c => c.n >= AUD.minTickets);
+  let t = `🔬 <b>AUDITORÍA del Súper Kino</b>\n${r.n} sorteos de 84 bolas (desde ${AUD.desde})\n`;
+  t += `\n1️⃣ <b>Uniformidad</b> ${ok(r.unif.p)} χ²=${r.unif.chi.toFixed(1)} (gl ${r.unif.gl}) · p=${audP(r.unif.p)}\n   Esperado por bola: ${r.unif.esperado.toFixed(1)} veces. Más desviadas: ${top}\n   Con 84 bolas siempre hay una que se ve rara: la más extrema da p=${audP(r.bola.p)} ya corregido ${ok(r.bola.p)}`;
+  t += `\n\n2️⃣ <b>Repetidos del sorteo anterior</b> ${ok(r.rep.p)} promedio ${f2(r.rep.prom)} (azar ${f2(r.rep.azar)}) · forma completa χ² p=${audP(r.rep.p)}`;
+  t += `\n\n3️⃣ <b>Suma / paridad / altos</b>\n   ${ok(r.suma.p)} suma ${r.suma.prom.toFixed(0)} (azar ${r.suma.azar.toFixed(0)}, z=${audS(r.suma.z)}) · ${ok(r.par.p)} pares ${f2(r.par.prom)} (azar 10, z=${audS(r.par.z)}) · ${ok(r.alto.p)} altos ${f2(r.alto.prom)} (azar 10, z=${audS(r.alto.z)})`;
+  t += `\n\n4️⃣ <b>CUSUM de tus métodos</b> (alarma si pasa de ${AUD.hCusum})\n`;
+  t += cus.length ? cus.map(c => `   ${c.alarma ? '⚠️' : '✅'} ${c.metodo}: ${c.n} tickets · máx ↑${c.arriba.toFixed(1)} ↓${c.abajo.toFixed(1)}`).join('\n') : `   ⚪ Aún ningún método tiene ${AUD.minTickets} tickets revisados.`;
+  t += `\n\n<b>Veredicto:</b> `;
+  t += r.fuera.length ? `⚠️ se sale del azar: ${r.fuera.map(x => `${x.n} (p=${audP(x.p)})`).join(', ')}. No lo tomes como hecho: se confirma solo si sigue así con sorteos nuevos (fuera de muestra).` : `✅ Sin evidencia de sesgo. Nada pasa el umbral p<${r.alfa.toFixed(4)} (6 pruebas a la vez). El sorteo se comporta como azar.`;
+  if (cus.some(c => c.alarma)) t += `\n⚠️ CUSUM en alarma: ${cus.filter(c => c.alarma).map(c => c.metodo).join(', ')}. Con 11 métodos puede ser casualidad; mira si se mantiene.`;
+  t += `\n\n<i>Esto solo audita. Aunque hubiera un sesgo pequeño, el Kino devuelve ≈56%: no cambia que sea un juego de entretenimiento.</i>`;
+  return t;
+}
+async function auditoriaGuardar(r) {
+  if (!SUPABASE_ACTIVO) return;
+  try {
+    await axios.post(sbAud(), { fecha: fechaRD(), sorteos: r.n, veredicto: r.fuera.length ? 'alerta' : 'ok', menor_p: r.menorP, detalle: { unif_p: r.unif.p, bola_p: r.bola.p, rep_prom: r.rep.prom, rep_p: r.rep.p, suma_z: r.suma.z, par_z: r.par.z, alto_z: r.alto.z, fuera: r.fuera, cusum: r.cusum.filter(c => c.alarma).map(c => c.metodo) } }, { headers: { ...SB_HEADERS(), Prefer: 'return=minimal' }, timeout: 15000 });
+  } catch (e) { console.error('⚠️ auditoria guardar:', e.response ? JSON.stringify(e.response.data).slice(0, 200) : e.message); }
+}
+async function comandoAuditoria(chatId, arg) {
+  if (!SUPABASE_ACTIVO) return 'No disponible en este momento.';
+  if (!TG_CHAT_IDS.includes(String(chatId)) && String(chatId) !== String(process.env.OJO_CHAT_ID || '')) return 'Este comando es personal.';
+  try {
+    if (/^hist/i.test(String(arg || '').trim())) {
+      const h = await axios.get(sbAud('?select=fecha,sorteos,veredicto,menor_p,detalle,creado&order=creado.desc&limit=10'), { headers: SB_HEADERS(), timeout: 15000 });
+      if (!h.data.length) return '📒 Todavía no hay auditorías guardadas. Escribe /auditoria para hacer la primera.';
+      const filas = h.data.map(a => { const d = a.detalle || {}; return `${a.veredicto === 'ok' ? '✅' : '⚠️'} ${a.fecha} · ${a.sorteos} sorteos · χ² bolas p=${audP(+d.unif_p)} · repetidos ${(+d.rep_prom).toFixed(2)} (p=${audP(+d.rep_p)}) · suma z=${audS(+d.suma_z)}`; });
+      const alertas = h.data.filter(a => a.veredicto !== 'ok').length;
+      return `📒 <b>Historial de auditorías</b> (últimas ${h.data.length})\n\n${filas.join('\n')}\n\n${alertas ? `⚠️ ${alertas} corrida(s) con alerta. Si no se repite en corridas siguientes, era casualidad.` : '✅ Todas dentro del azar.'}\n<i>Si el sorteo es azar, el p de cada prueba debería bailar entre 0 y 1 sin patrón.</i>`;
+    }
+    await cargarHistTeoria();
+    const serie = kinoSerie('9999-12-31').filter(x => x.fecha >= AUD.desde && x.nums.length === 20 && x.nums.every(n => n >= 1 && n <= 84));
+    if (serie.length < AUD.minSorteos) return `🔬 Solo hay ${serie.length} sorteos de 84 bolas; se necesitan ${AUD.minSorteos} para que las pruebas digan algo.`;
+    let tk = []; try { tk = (await axios.get(sbTickets('?origen=eq.kino-personal&revisado=eq.true&select=fecha,metodo,aciertos&order=fecha.asc&limit=5000'), { headers: SB_HEADERS(), timeout: 15000 })).data; } catch (e) {}
+    const r = auditoriaCalcular(serie, tk);
+    await auditoriaGuardar(r);
+    return auditoriaTexto(r);
+  } catch (e) { console.error('⚠️ auditoria:', e.message); return 'La auditoría falló. Intenta más tarde.'; }
+}
+
 // ── WEBHOOK Telegram ───────────────────────────────────────────────────────
 app.post('/api/telegram-webhook', async (req, res) => {
   res.sendStatus(200); 
@@ -4311,11 +4466,11 @@ app.post('/api/telegram-webhook', async (req, res) => {
       await axios.post(`https://api.telegram.org/bot${TG_TOKEN}/sendMessage`, { chat_id: chatId, text: `🇩🇴 <b>REYDIS RADAR PRO</b> 📡\n\nTu chat ID: <code>${chatId}</code>`, parse_mode: 'HTML' });
     } else if (comando === '/hoy') {
       await axios.post(`https://api.telegram.org/bot${TG_TOKEN}/sendMessage`, { chat_id: chatId, text: `🇩🇴 <b>RESULTADOS</b> — ${fechaRD()}\n\nConsulta la web para ver en tiempo real.`, parse_mode: 'HTML' });
-    } else if (['/ojo', '/kino', '/kinohistorial'].includes(comando) && process.env.OJO_CHAT_ID && String(chatId) === String(process.env.OJO_CHAT_ID)) {
-      const resp = comando === '/ojo' ? await comandoOjo(chatId, argComando) : await comandoKinoPersonal(chatId, comando, argComando); // el grupo privado OJO acepta /ojo y el Kino personal
+    } else if (['/ojo', '/kino', '/kinohistorial', '/auditoria'].includes(comando) && process.env.OJO_CHAT_ID && String(chatId) === String(process.env.OJO_CHAT_ID)) {
+      const resp = comando === '/ojo' ? await comandoOjo(chatId, argComando) : comando === '/auditoria' ? await comandoAuditoria(chatId, argComando) : await comandoKinoPersonal(chatId, comando, argComando); // el grupo privado OJO acepta /ojo y el Kino personal
       if (resp) await axios.post(`https://api.telegram.org/bot${TG_TOKEN}/sendMessage`, { chat_id: chatId, text: resp, parse_mode: 'HTML', disable_web_page_preview: true });
-    } else if (msg.chat.type === 'private' && ['/loterias', '/misavisos', '/avisar', '/parar', '/noavisar', '/ticket', '/mistickets', '/borrarticket', '/kino', '/kinohistorial', '/ojo'].includes(comando)) {
-      const resp = comando === '/ojo' ? await comandoOjo(chatId, argComando) : ['/kino', '/kinohistorial'].includes(comando) ? await comandoKinoPersonal(chatId, comando, argComando) : ['/ticket', '/mistickets', '/borrarticket'].includes(comando) ? await comandoTickets(chatId, comando, argComando) : await comandoAvisos(chatId, comando, argComando);
+    } else if (msg.chat.type === 'private' && ['/loterias', '/misavisos', '/avisar', '/parar', '/noavisar', '/ticket', '/mistickets', '/borrarticket', '/kino', '/kinohistorial', '/ojo', '/auditoria'].includes(comando)) {
+      const resp = comando === '/ojo' ? await comandoOjo(chatId, argComando) : comando === '/auditoria' ? await comandoAuditoria(chatId, argComando) : ['/kino', '/kinohistorial'].includes(comando) ? await comandoKinoPersonal(chatId, comando, argComando) : ['/ticket', '/mistickets', '/borrarticket'].includes(comando) ? await comandoTickets(chatId, comando, argComando) : await comandoAvisos(chatId, comando, argComando);
       if (resp) await axios.post(`https://api.telegram.org/bot${TG_TOKEN}/sendMessage`, { chat_id: chatId, text: resp, parse_mode: 'HTML', disable_web_page_preview: true });
     }
   } catch (e) {}
