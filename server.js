@@ -1327,7 +1327,7 @@ async function revisarYEnviarPredicciones() {
 
 
 app.use(cors({ origin: '*' }));
-app.use(express.json());
+app.use(express.json({ limit: '6mb' })); // 6 MB: caben las fotos de tickets que manda la página
 
 let sincronizando = false;
 async function sincronizar() {
@@ -4567,15 +4567,19 @@ function fotoValidarLineas(lineas) {
   });
   return { ok, mal };
 }
-async function fotoLeerTicket(msg) {
+async function fotoLeerImagen(b64, tipo) {
   const key = process.env.ANTHROPIC_API_KEY;
   if (!key) return { sinClave: true };
-  const fi = await axios.get(`https://api.telegram.org/bot${TG_TOKEN}/getFile`, { params: { file_id: msg.photo[msg.photo.length - 1].file_id }, timeout: 15000 });
-  const img = await axios.get(`https://api.telegram.org/file/bot${TG_TOKEN}/${fi.data.result.file_path}`, { responseType: 'arraybuffer', timeout: 30000 });
-  const r = await axios.post('https://api.anthropic.com/v1/messages', { model: FOTO.modelo, max_tokens: 900, messages: [{ role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: Buffer.from(img.data).toString('base64') } }, { type: 'text', text: FOTO_PROMPT }] }] }, { headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' }, timeout: 60000 });
+  const r = await axios.post('https://api.anthropic.com/v1/messages', { model: FOTO.modelo, max_tokens: 900, messages: [{ role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: tipo || 'image/jpeg', data: b64 } }, { type: 'text', text: FOTO_PROMPT }] }] }, { headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' }, timeout: 60000 });
   const m = (r.data.content || []).map(c => c.text || '').join('').match(/\{[\s\S]*\}/);
   if (!m) return { ilegible: true };
   try { return { data: JSON.parse(m[0]) }; } catch (e) { return { ilegible: true }; }
+}
+async function fotoLeerTicket(msg) {
+  if (!process.env.ANTHROPIC_API_KEY) return { sinClave: true };
+  const fi = await axios.get(`https://api.telegram.org/bot${TG_TOKEN}/getFile`, { params: { file_id: msg.photo[msg.photo.length - 1].file_id }, timeout: 15000 });
+  const img = await axios.get(`https://api.telegram.org/file/bot${TG_TOKEN}/${fi.data.result.file_path}`, { responseType: 'arraybuffer', timeout: 30000 });
+  return fotoLeerImagen(Buffer.from(img.data).toString('base64'), 'image/jpeg');
 }
 async function manejarFotoTicket(msg) {
   const chatId = msg.chat.id;
@@ -4645,14 +4649,17 @@ function virtualVeredicto(n, hits) { // 12 comparaciones a la vez: hace falta z 
   const z = (hits - n * media) / Math.sqrt(n * varT);
   return { z, txt: z >= 3 ? `🟢 z=${z.toFixed(1)} sobre el azar (a confirmar)` : z <= -3 ? `🔴 z=${z.toFixed(1)} bajo el azar` : `🟡 z=${z.toFixed(1)} como el azar` };
 }
-async function virtualMarcador() {
+async function virtualDatos() { // [{metodo, n, hits, paga, prom, z, txt}] ordenado de mejor a peor
   const r = await axios.get(sbTickets('?origen=eq.kino-virtual&revisado=eq.true&select=metodo,aciertos,pago&limit=20000'), { headers: SB_HEADERS(), timeout: 20000 });
-  if (!r.data.length) return '🧪 Todavía no hay tickets virtuales revisados. Se arman después de cada Súper Kino (sin dinero) y se revisan solos en el siguiente sorteo. Para empezar hoy: <code>/virtual ahora</code>';
   const por = {};
   for (const t of r.data) { const m = (por[t.metodo] = por[t.metodo] || { n: 0, hits: 0, paga: 0 }); m.n++; m.hits += t.aciertos || 0; if ((t.pago || 0) > 0) m.paga++; }
-  const filas = Object.entries(por).map(([k, m]) => ({ k, ...m, v: virtualVeredicto(m.n, m.hits) })).sort((a, b) => (b.v.z ?? -99) - (a.v.z ?? -99) || b.n - a.n);
-  const dias = Math.max(...Object.values(por).map(m => m.n));
-  return `🧪 <b>Marcador virtual</b> (sin dinero · ${dias} día${dias > 1 ? 's' : ''})\nAzar: ${(KINO_TICKET.pick * 20 / 84).toFixed(2)} aciertos por línea · paga 10.8%\n\n` + filas.map(m => `• <b>${m.k}</b>: ${m.n} tickets · ${(m.hits / m.n).toFixed(2)} · paga ${(100 * m.paga / m.n).toFixed(0)}% · ${m.v.txt}`).join('\n') + `\n\n<i>Con 12 comparaciones a la vez hace falta z≥3 para que algo cuente, y aun así se confirma con más días. Para ver el pasado completo: /auditoria profunda</i>`;
+  return Object.entries(por).map(([k, m]) => { const v = virtualVeredicto(m.n, m.hits); return { metodo: k, n: m.n, hits: m.hits, paga: m.paga, prom: m.hits / m.n, z: v.z, txt: v.txt }; }).sort((a, b) => (b.z ?? -99) - (a.z ?? -99) || b.n - a.n);
+}
+async function virtualMarcador() {
+  const filas = await virtualDatos();
+  if (!filas.length) return '🧪 Todavía no hay tickets virtuales revisados. Se arman después de cada Súper Kino (sin dinero) y se revisan solos en el siguiente sorteo. Para empezar hoy: <code>/virtual ahora</code>';
+  const dias = Math.max(...filas.map(m => m.n));
+  return `🧪 <b>Marcador virtual</b> (sin dinero · ${dias} día${dias > 1 ? 's' : ''})\nAzar: ${(KINO_TICKET.pick * 20 / 84).toFixed(2)} aciertos por línea · paga 10.8%\n\n` + filas.map(m => `• <b>${m.metodo}</b>: ${m.n} tickets · ${m.prom.toFixed(2)} · paga ${(100 * m.paga / m.n).toFixed(0)}% · ${m.txt}`).join('\n') + `\n\n<i>Con 12 comparaciones a la vez hace falta z≥3 para que algo cuente, y aun así se confirma con más días. Para ver el pasado completo: /auditoria profunda</i>`;
 }
 async function comandoFoto(chatId, comando, arg) {
   if (!SUPABASE_ACTIVO || !fotoPermitido(chatId)) return null;
@@ -4685,6 +4692,81 @@ async function comandoFoto(chatId, comando, arg) {
   } catch (e) { console.error('⚠️ comandoFoto:', e.response ? JSON.stringify(e.response.data).slice(0, 200) : e.message); return 'No pude hacerlo ahora. Intenta de nuevo en un momento.'; }
   return null;
 }
+
+// ── 🖥️ PANEL DEL KINO EN LA PÁGINA ─────────────────────────────────────────
+// Público (sin datos personales): GET /api/kino-panel → auditoría del azar, historial de auditorías y marcador virtual.
+// Privado (clave PANEL_CLAVE en Render, cabecera x-panel-clave): tus tickets, y verificar un ticket con la cámara desde la página.
+const PANEL = { cache: null, clave: '', fallos: new Map(), pend: new Map() };
+function panelClaveOk(req, res) {
+  const esperada = process.env.PANEL_CLAVE;
+  if (!esperada) { res.status(503).json({ error: 'Falta configurar PANEL_CLAVE en Render.' }); return false; }
+  const ip = String(req.headers['x-forwarded-for'] || req.ip || '').split(',')[0].trim();
+  let f = PANEL.fallos.get(ip) || { n: 0, t: Date.now() };
+  if (Date.now() - f.t > 15 * 60 * 1000) f = { n: 0, t: Date.now() };
+  if (f.n >= 8) { PANEL.fallos.set(ip, f); res.status(429).json({ error: 'Demasiados intentos. Espera 15 minutos.' }); return false; }
+  const cr = require('crypto'), h = x => cr.createHash('sha256').update(String(x)).digest();
+  if (!cr.timingSafeEqual(h(req.headers['x-panel-clave'] || ''), h(esperada))) { f.n++; PANEL.fallos.set(ip, f); res.status(401).json({ error: 'Clave incorrecta.' }); return false; }
+  return true;
+}
+const panelDestino = () => Number(process.env.OJO_CHAT_ID || TG_CHAT_IDS[0]);
+app.get('/api/kino-panel', async (req, res) => {
+  try {
+    await cargarHistTeoria();
+    const serie = kinoSerie('9999-12-31').filter(x => x.fecha >= AUD.desde && x.nums.length === 20 && x.nums.every(n => n >= 1 && n <= 84));
+    const clave = serie.length + ':' + (serie.length ? serie[serie.length - 1].fecha : '');
+    if (!PANEL.cache || PANEL.clave !== clave) {
+      const b = serie.length >= AUD.minSorteos ? auditoriaCalcular(serie, []) : null, p = serie.length >= AUDP.minSorteos ? auditoriaProfunda(serie) : null;
+      if (b) delete b.cusum;
+      PANEL.cache = { basica: b, profunda: p }; PANEL.clave = clave;
+    }
+    let virtual = [], historial = [];
+    if (SUPABASE_ACTIVO) {
+      try { virtual = await virtualDatos(); } catch (e) {}
+      try { historial = (await axios.get(sbAud('?select=fecha,sorteos,veredicto,menor_p,detalle&order=creado.desc&limit=12'), { headers: SB_HEADERS(), timeout: 15000 })).data; } catch (e) {}
+    }
+    res.set('Cache-Control', 'public, max-age=300');
+    res.json({ actualizado: new Date().toISOString(), sorteos: serie.length, desde: AUD.desde, ultimo: serie.length ? serie[serie.length - 1].fecha : null, azarSugerido: 10 * 20 / 84, auditoria: PANEL.cache, virtual, historial });
+  } catch (e) { console.error('⚠️ kino-panel:', e.message); res.status(500).json({ error: 'No disponible ahora.' }); }
+});
+app.post('/api/kino-privado', async (req, res) => {
+  if (!panelClaveOk(req, res)) return;
+  if (!SUPABASE_ACTIVO) return res.status(503).json({ error: 'No disponible.' });
+  try {
+    let t = [];
+    for (const o of ['kino-personal', 'kino-foto']) t = t.concat((await axios.get(sbTickets(`?origen=eq.${o}&select=id,fecha,metodo,origen,numeros,revisado,aciertos,pago&order=id.desc&limit=40`), { headers: SB_HEADERS(), timeout: 15000 })).data);
+    t.sort((a, b) => b.id - a.id); t = t.slice(0, 40);
+    const rev = t.filter(x => x.revisado);
+    res.json({ tickets: t.map(x => ({ fecha: x.fecha, metodo: x.metodo, origen: x.origen, numeros: x.numeros, revisado: !!x.revisado, aciertos: x.aciertos, pago: x.pago })), jugado: rev.length * KINO_TICKET.precio, devuelto: rev.reduce((s, x) => s + (x.pago || 0), 0) });
+  } catch (e) { res.status(500).json({ error: 'No disponible ahora.' }); }
+});
+app.post('/api/ticket-foto', async (req, res) => {
+  if (!panelClaveOk(req, res)) return;
+  try {
+    const m = String((req.body && req.body.imagen) || '').match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/);
+    if (!m) return res.status(400).json({ error: 'No pude leer la imagen. Usa una foto JPG o PNG.' });
+    if (m[2].length > 5.5 * 1024 * 1024) return res.status(413).json({ error: 'La foto es muy grande.' });
+    const lec = await fotoLeerImagen(m[2], m[1]);
+    if (lec.sinClave) return res.status(503).json({ error: 'Falta activar la lectura (ANTHROPIC_API_KEY en Render). Mientras tanto usa /jugado en el grupo Ojo.' });
+    const d = lec.data || {};
+    if (lec.ilegible || (d.juego && !/kino/i.test(String(d.juego)))) return res.status(422).json({ error: 'No pude leer un ticket del Súper Kino en esa foto. Tómala de frente, con buena luz y sin sombras.' });
+    const { ok, mal } = fotoValidarLineas(d.lineas);
+    if (!ok.length) return res.status(422).json({ error: 'No pude leer ninguna línea completa. Intenta otra foto más de frente.' });
+    const fecha = /^\d{4}-\d{2}-\d{2}$/.test(String(d.fecha || '')) ? d.fecha : fechaSorteoTicket();
+    const id = require('crypto').randomBytes(8).toString('hex');
+    PANEL.pend.set(id, { lineas: ok, fecha, creado: Date.now() });
+    for (const [k, v] of PANEL.pend) if (Date.now() - v.creado > FOTO.espera) PANEL.pend.delete(k);
+    res.json({ id, fecha, hora: d.hora || null, lineas: ok, mal });
+  } catch (e) { console.error('⚠️ ticket-foto web:', e.response ? e.response.status : e.message); res.status(500).json({ error: 'No pude leer la foto ahora. Intenta de nuevo.' }); }
+});
+app.post('/api/ticket-foto/confirmar', async (req, res) => {
+  if (!panelClaveOk(req, res)) return;
+  try {
+    const id = String((req.body && req.body.id) || ''), p = PANEL.pend.get(id);
+    if (!p || Date.now() - p.creado > FOTO.espera) { PANEL.pend.delete(id); return res.status(410).json({ error: 'Ya pasaron 15 minutos. Toma la foto otra vez.' }); }
+    PANEL.pend.delete(id);
+    res.json({ texto: await fotoGuardar(panelDestino(), p.lineas, p.fecha) });
+  } catch (e) { console.error('⚠️ ticket-foto confirmar:', e.message); res.status(500).json({ error: 'No pude guardarlo ahora.' }); }
+});
 
 // ── WEBHOOK Telegram ───────────────────────────────────────────────────────
 app.post('/api/telegram-webhook', async (req, res) => {
