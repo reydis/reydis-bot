@@ -4522,6 +4522,105 @@ async function auditoriaProfundaGuardar(r) {
     await axios.post(sbAud(), { fecha: fechaRD(), sorteos: r.n, veredicto: r.fuera.length ? 'alerta' : 'ok', menor_p: r.menorP, detalle: { tipo: 'profunda', pruebas: r.tests.length, fuera: r.fuera.map(x => x.nombre), metodos: Object.fromEntries(r.metodos.map(m => [m.metodo, +m.z.toFixed(2)])) } }, { headers: { ...SB_HEADERS(), Prefer: 'return=minimal' }, timeout: 15000 });
   } catch (e) { console.error('⚠️ auditoria profunda guardar:', e.response ? JSON.stringify(e.response.data).slice(0, 200) : e.message); }
 }
+// ── 🔗 CRUCE ENTRE LOTERÍAS (/cruce) ─────────────────────────────────────────
+// Pregunta: ¿alguna lotería copia o depende de otra? Si cada sorteo es independiente,
+// dos loterías comparten número (o primer premio) solo por azar. Se mide cuántos días
+// pasa de verdad contra lo que da el azar, mezclando al azar los días de cada lotería.
+const CRUCE = { minDias: 30, simulaciones: 300, minLoterias: 4 };
+function cruceSerie(filas) {
+  const porClave = {}; // clave -> { nombre, dias: Map(fecha -> [n1,n2,n3]) }
+  for (const d of filas) {
+    if (!d || !d.sorteos || !/^\d{4}-\d{2}-\d{2}$/.test(d.fecha || '')) continue;
+    for (const [k, s] of Object.entries(d.sorteos)) {
+      if (!s || !Array.isArray(s.numeros) || s.numeros.length < 3) continue;
+      const n = s.numeros.slice(0, 3).map(x => parseInt(x, 10));
+      if (!n.every(x => Number.isInteger(x) && x >= 0 && x <= 99)) continue;
+      (porClave[k] = porClave[k] || { nombre: s.nombre || k, dias: new Map() }).dias.set(d.fecha, n);
+    }
+  }
+  return porClave;
+}
+function cruceCalcular(filas, opc = {}) {
+  const R = opc.simulaciones || CRUCE.simulaciones;
+  let seed = opc.seed || 12345;
+  const rnd = () => { seed |= 0; seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const ser = cruceSerie(filas);
+  const claves = Object.keys(ser).filter(k => ser[k].dias.size >= CRUCE.minDias).sort();
+  if (claves.length < CRUCE.minLoterias) return { ok: false, loterias: claves.length };
+  const idx = {}; claves.forEach((k, i) => idx[k] = i);
+  const fechas = [...new Set(claves.flatMap(k => [...ser[k].dias.keys()]))].sort();
+  // vals[i][d] = números de la lotería i el día d (o null)
+  const vals = claves.map(k => fechas.map(f => ser[k].dias.get(f) || null));
+  const pares = [];
+  for (let i = 0; i < claves.length; i++) for (let j = i + 1; j < claves.length; j++) {
+    const comunes = []; for (let d = 0; d < fechas.length; d++) if (vals[i][d] && vals[j][d]) comunes.push(d);
+    if (comunes.length >= CRUCE.minDias) pares.push({ i, j, comunes });
+  }
+  const comp = (a, b) => ({ comp: (a[0] === b[0] || a[0] === b[1] || a[0] === b[2] || a[1] === b[0] || a[1] === b[1] || a[1] === b[2] || a[2] === b[0] || a[2] === b[1] || a[2] === b[2]) ? 1 : 0, prim: a[0] === b[0] ? 1 : 0 });
+  const medir = (v) => { // v = vals (posiblemente mezclados) → por par {comp, prim}
+    const out = new Array(pares.length);
+    for (let p = 0; p < pares.length; p++) {
+      const { i, j, comunes } = pares[p]; let c = 0, f = 0;
+      for (const d of comunes) { const a = v[i][d], b = v[j][d]; const m = comp(a, b); c += m.comp; f += m.prim; }
+      out[p] = [c, f];
+    }
+    return out;
+  };
+  const obs = medir(vals);
+  // Nulo: mezclar los días de cada lotería por separado (conserva su frecuencia propia, rompe el vínculo)
+  const suma = pares.map(() => [0, 0]), sumaCuad = pares.map(() => [0, 0]);
+  const totC = [], totF = [];
+  const diasDe = vals.map(v => { const a = []; for (let d = 0; d < fechas.length; d++) if (v[d]) a.push(d); return a; });
+  for (let s = 0; s < R; s++) {
+    const mez = vals.map((v, i) => {
+      const dd = diasDe[i], perm = dd.slice();
+      for (let k = perm.length - 1; k > 0; k--) { const r = Math.floor(rnd() * (k + 1)); const t = perm[k]; perm[k] = perm[r]; perm[r] = t; }
+      const nuevo = new Array(fechas.length).fill(null);
+      dd.forEach((d, k) => { nuevo[d] = v[perm[k]]; });
+      return nuevo;
+    });
+    const m = medir(mez); let tc = 0, tf = 0;
+    for (let p = 0; p < pares.length; p++) { for (let q = 0; q < 2; q++) { suma[p][q] += m[p][q]; sumaCuad[p][q] += m[p][q] * m[p][q]; } tc += m[p][0]; tf += m[p][1]; }
+    totC.push(tc); totF.push(tf);
+  }
+  const binSup = (n, p, k) => { if (k <= 0) return 1; if (p <= 0) return 0; if (p >= 1) return 1; let pm = Math.pow(1 - p, n), tot = 0; for (let x = 0; x <= n; x++) { if (x >= k) tot += pm; pm *= (n - x) / (x + 1) * p / (1 - p); } return Math.min(1, tot); }; // P(X>=k), X~Binomial(n,p)
+  const normSup = z => 0.5 * audErfc(z / Math.SQRT2); // P(Z >= z)
+  const stats = (arr, obsT) => { const mu = arr.reduce((a, b) => a + b, 0) / arr.length; const v = arr.reduce((a, b) => a + (b - mu) * (b - mu), 0) / (arr.length - 1); const sd = Math.sqrt(v) || 1e-9; const z = (obsT - mu) / sd; return { obs: obsT, esperado: mu, z, p: normSup(z) }; };
+  const detalle = pares.map((pr, p) => {
+    const r = { a: ser[claves[pr.i]].nombre, b: ser[claves[pr.j]].nombre, n: pr.comunes.length };
+    [['comp', 0], ['prim', 1]].forEach(([nom, q]) => {
+      const mu = suma[p][q] / R, v = Math.max(sumaCuad[p][q] / R - mu * mu, 0) * R / (R - 1), sd = Math.sqrt(v) || 1e-9, z = (obs[p][q] - mu) / sd;
+      r[nom] = { obs: obs[p][q], esperado: mu, z, p: binSup(pr.comunes.length, Math.min(0.999, Math.max(mu / pr.comunes.length, 1e-6)), obs[p][q]) };
+    });
+    return r;
+  });
+  const alfa = 0.05 / (pares.length * 2);
+  const mejor = (nom) => [...detalle].sort((x, y) => x[nom].p - y[nom].p || y[nom].z - x[nom].z).slice(0, 3);
+  return { ok: true, loterias: claves.length, pares: pares.length, dias: fechas.length, alfa,
+    global: { comp: stats(totC, obs.reduce((a, b) => a + b[0], 0)), prim: stats(totF, obs.reduce((a, b) => a + b[1], 0)) },
+    mejorComp: mejor('comp'), mejorPrim: mejor('prim'),
+    fuera: detalle.filter(x => x.comp.p < alfa || x.prim.p < alfa).map(x => ({ a: x.a, b: x.b, comp: x.comp, prim: x.prim })) };
+}
+function cruceTexto(r) {
+  if (!r.ok) return `🔗 Hacen falta al menos ${CRUCE.minLoterias} loterías con ${CRUCE.minDias} días de datos y hay ${r.loterias}.`;
+  const pv = p => p < 0.001 ? '<0.001'.replace('<', '&lt;') : p.toFixed(3);
+  const lin = (x, nom) => `• ${x.a} + ${x.b}: ${x[nom].obs} días (azar ${x[nom].esperado.toFixed(1)} de ${x.n}) · p=${pv(x[nom].p)}`;
+  const g = r.global;
+  const e = (r.fuera.length) ? `⚠️ <b>Pareja(s) fuera del azar</b> (p&lt;${r.alfa.toFixed(5)}):\n${r.fuera.map(x => `• ${x.a} + ${x.b}`).join('\n')}\nConfírmalo con más días antes de creerlo.` : `✅ <b>Ninguna pareja se sale del azar</b> (umbral p&lt;${r.alfa.toFixed(5)}, ya corregido por mirar ${r.pares * 2} comparaciones).`;
+  return `🔗 <b>Cruce entre loterías</b>\n${r.loterias} loterías · ${r.pares} parejas · ${r.dias} días\n\n<b>En total</b>\n• Comparten algún número: ${g.comp.obs} veces (azar ${g.comp.esperado.toFixed(0)}) · p=${pv(g.comp.p)}\n• Mismo primer premio: ${g.prim.obs} veces (azar ${g.prim.esperado.toFixed(0)}) · p=${pv(g.prim.p)}\n\n${e}\n\n<b>Las 3 parejas que más comparten número</b>\n${r.mejorComp.map(x => lin(x, 'comp')).join('\n')}\n\n<b>Las 3 con más primeros premios iguales</b>\n${r.mejorPrim.map(x => lin(x, 'prim')).join('\n')}\n\n<i>Con tantas parejas, siempre habrá alguna que parezca rara por casualidad: por eso solo cuenta lo que pasa el umbral. Si hay copia entre dos loterías, aparece como p muy bajo y se repite en corridas siguientes.</i>`;
+}
+async function comandoCruce(chatId) {
+  if (!SUPABASE_ACTIVO) return 'No disponible en este momento.';
+  if (!TG_CHAT_IDS.includes(String(chatId)) && String(chatId) !== String(process.env.OJO_CHAT_ID || '')) return 'Este comando es personal.';
+  try {
+    await cargarHistTeoria();
+    const porFecha = {};
+    for (const d of histTeoria.filas) porFecha[d.fecha] = d;
+    for (const d of estado.historico) porFecha[d.fecha] = d;
+    return cruceTexto(cruceCalcular(Object.values(porFecha)));
+  } catch (e) { console.log('[CRUCE]', e.message); return 'No pude hacer el cruce ahora. Prueba en un rato.'; }
+}
+
 async function comandoAuditoria(chatId, arg) {
   if (!SUPABASE_ACTIVO) return 'No disponible en este momento.';
   if (!TG_CHAT_IDS.includes(String(chatId)) && String(chatId) !== String(process.env.OJO_CHAT_ID || '')) return 'Este comando es personal.';
@@ -4784,11 +4883,11 @@ app.post('/api/telegram-webhook', async (req, res) => {
       await axios.post(`https://api.telegram.org/bot${TG_TOKEN}/sendMessage`, { chat_id: chatId, text: `🇩🇴 <b>REYDIS RADAR PRO</b> 📡\n\nTu chat ID: <code>${chatId}</code>`, parse_mode: 'HTML' });
     } else if (comando === '/hoy') {
       await axios.post(`https://api.telegram.org/bot${TG_TOKEN}/sendMessage`, { chat_id: chatId, text: `🇩🇴 <b>RESULTADOS</b> — ${fechaRD()}\n\nConsulta la web para ver en tiempo real.`, parse_mode: 'HTML' });
-    } else if (['/ojo', '/kino', '/kinohistorial', '/auditoria', '/ok', '/cancelar', '/jugado', '/virtual'].includes(comando) && process.env.OJO_CHAT_ID && String(chatId) === String(process.env.OJO_CHAT_ID)) {
-      const resp = comando === '/ojo' ? await comandoOjo(chatId, argComando) : comando === '/auditoria' ? await comandoAuditoria(chatId, argComando) : ['/ok', '/cancelar', '/jugado', '/virtual'].includes(comando) ? await comandoFoto(chatId, comando, argComando) : await comandoKinoPersonal(chatId, comando, argComando); // el grupo privado OJO acepta /ojo y el Kino personal
+    } else if (['/ojo', '/kino', '/kinohistorial', '/auditoria', '/cruce', '/ok', '/cancelar', '/jugado', '/virtual'].includes(comando) && process.env.OJO_CHAT_ID && String(chatId) === String(process.env.OJO_CHAT_ID)) {
+      const resp = comando === '/ojo' ? await comandoOjo(chatId, argComando) : comando === '/auditoria' ? await comandoAuditoria(chatId, argComando) : comando === '/cruce' ? await comandoCruce(chatId) : ['/ok', '/cancelar', '/jugado', '/virtual'].includes(comando) ? await comandoFoto(chatId, comando, argComando) : await comandoKinoPersonal(chatId, comando, argComando); // el grupo privado OJO acepta /ojo y el Kino personal
       if (resp) await axios.post(`https://api.telegram.org/bot${TG_TOKEN}/sendMessage`, { chat_id: chatId, text: resp, parse_mode: 'HTML', disable_web_page_preview: true });
-    } else if (msg.chat.type === 'private' && ['/loterias', '/misavisos', '/avisar', '/parar', '/noavisar', '/ticket', '/mistickets', '/borrarticket', '/kino', '/kinohistorial', '/ojo', '/auditoria', '/ok', '/cancelar', '/jugado', '/virtual'].includes(comando)) {
-      const resp = comando === '/ojo' ? await comandoOjo(chatId, argComando) : comando === '/auditoria' ? await comandoAuditoria(chatId, argComando) : ['/ok', '/cancelar', '/jugado', '/virtual'].includes(comando) ? await comandoFoto(chatId, comando, argComando) : ['/kino', '/kinohistorial'].includes(comando) ? await comandoKinoPersonal(chatId, comando, argComando) : ['/ticket', '/mistickets', '/borrarticket'].includes(comando) ? await comandoTickets(chatId, comando, argComando) : await comandoAvisos(chatId, comando, argComando);
+    } else if (msg.chat.type === 'private' && ['/loterias', '/misavisos', '/avisar', '/parar', '/noavisar', '/ticket', '/mistickets', '/borrarticket', '/kino', '/kinohistorial', '/ojo', '/auditoria', '/cruce', '/ok', '/cancelar', '/jugado', '/virtual'].includes(comando)) {
+      const resp = comando === '/ojo' ? await comandoOjo(chatId, argComando) : comando === '/auditoria' ? await comandoAuditoria(chatId, argComando) : comando === '/cruce' ? await comandoCruce(chatId) : ['/ok', '/cancelar', '/jugado', '/virtual'].includes(comando) ? await comandoFoto(chatId, comando, argComando) : ['/kino', '/kinohistorial'].includes(comando) ? await comandoKinoPersonal(chatId, comando, argComando) : ['/ticket', '/mistickets', '/borrarticket'].includes(comando) ? await comandoTickets(chatId, comando, argComando) : await comandoAvisos(chatId, comando, argComando);
       if (resp) await axios.post(`https://api.telegram.org/bot${TG_TOKEN}/sendMessage`, { chat_id: chatId, text: resp, parse_mode: 'HTML', disable_web_page_preview: true });
     }
   } catch (e) {}
