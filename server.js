@@ -186,7 +186,7 @@ async function notificarNuevosSorteos() {
   );
   await enviarCanal(mensajeCanal(nuevos, fechaRD())); // 📢 canal público: solo resultados
   avisarSuscriptores(nuevos).catch(() => {}); // 🔔 avisos por lotería (suscriptores del bot)
-  revisarTicketsKino(nuevos).then(() => kinoPersonalPostSorteo(nuevos)).catch(() => {}); // 🎟️ revisa tickets y arma el Kino personal
+  revisarTicketsKino(nuevos).then(() => kinoPersonalPostSorteo(nuevos)).then(() => kinoVirtualPostSorteo(nuevos)).catch(() => {}); // 🎟️ revisa tickets y arma el Kino personal
   ojoPostSorteo(nuevos).catch(() => {}); // 👁 OJO: vigila tus 5 números del día
 }
 
@@ -3849,11 +3849,13 @@ async function revisarTicketsKino(nuevos) {
   if (!SUPABASE_ACTIVO || !TG_TOKEN || !kino || !kino.numeros || kino.numeros.length < 20) return;
   let tickets;
   try { const r = await axios.get(sbTickets(`?juego=eq.superkino&revisado=eq.false&fecha=lte.${fechaRD()}&select=id,chat_id,numeros,metodo,origen&order=id.asc`), { headers: SB_HEADERS(), timeout: 15000 }); tickets = r.data; } catch (e) { return; }
+  const salieron = new Set(kino.numeros.map(Number));
+  const virt = tickets.filter(t => t.origen === 'kino-virtual'); tickets = tickets.filter(t => t.origen !== 'kino-virtual');
+  for (const t of virt) { const h = t.numeros.split(',').map(Number).filter(n => salieron.has(n)).length; try { await axios.patch(sbTickets(`?id=eq.${t.id}`), { revisado: true, aciertos: h, pago: KINO_TICKET_PAGOS[h] || 0 }, { headers: { ...SB_HEADERS(), Prefer: 'return=minimal' }, timeout: 15000 }); } catch (x) {} } // 🧪 virtuales: en silencio, solo marcador
   if (!tickets.length) return;
   const f = x => String(x).padStart(2, '0');
-  const salieron = new Set(kino.numeros.map(Number));
   const porChat = {};
-  for (const t of tickets) { const k = t.origen === 'kino-personal' ? 'ojo' : String(t.chat_id); (porChat[k] = porChat[k] || []).push(t); } // el Kino personal se revisa en el grupo Ojo
+  for (const t of tickets) { const k = t.origen === 'kino-personal' ? 'ojo' : t.origen === 'kino-foto' ? 'ojofoto' : String(t.chat_id); (porChat[k] = porChat[k] || []).push(t); } // el Kino personal y tus tickets por foto se revisan en el grupo Ojo
   for (const [chatId, lista] of Object.entries(porChat)) {
     let jugado = 0, devuelto = 0, hayPersonal = false;
     const lineas = [], parches = [];
@@ -3861,18 +3863,18 @@ async function revisarTicketsKino(nuevos) {
       const mios = t.numeros.split(',').map(Number);
       const hits = mios.filter(n => salieron.has(n));
       const pago = KINO_TICKET_PAGOS[hits.length] || 0;
-      const personal = t.origen === 'kino-personal';
+      const personal = t.origen === 'kino-personal' || t.origen === 'kino-foto';
       if (personal) { hayPersonal = true; jugado += KINO_TICKET.precio; devuelto += pago; }
       const marcados = mios.map(n => salieron.has(n) ? `<b>${f(n)}</b>✅` : f(n)).join(' ');
-      lineas.push(`${personal ? `<b>Ticket ${i + 1}</b>${t.metodo ? ` · ${t.metodo}` : ''}` : '🎟️ <b>Tu ticket</b>'}\n${marcados}\n→ <b>${hits.length} aciertos</b>${pago > 0 ? ` · paga <b>${dinero(pago)}</b>${pago > 100000 ? ' <i>(antes de impuestos)</i>' : ''}` : ' · no pagó'}`);
+      lineas.push(`${chatId === 'ojofoto' ? `<b>Línea ${i + 1}</b>` : personal ? `<b>Ticket ${i + 1}</b>${t.metodo ? ` · ${t.metodo}` : ''}` : '🎟️ <b>Tu ticket</b>'}\n${marcados}\n→ <b>${hits.length} aciertos</b>${pago > 0 ? ` · paga <b>${dinero(pago)}</b>${pago > 100000 ? ' <i>(antes de impuestos)</i>' : ''}` : ' · no pagó'}`);
       parches.push({ id: t.id, hits: hits.length, pago });
     });
-    let texto = `🎟️ <b>${hayPersonal ? 'Rey, así les fue a tus tickets del Súper Kino' : 'Resultado de tu ticket del Súper Kino'}</b>\n\n${lineas.join('\n\n')}`;
+    let texto = `🎟️ <b>${chatId === 'ojofoto' ? '📷 Resultado de tu ticket jugado (Súper Kino)' : hayPersonal ? 'Rey, así les fue a tus tickets del Súper Kino' : 'Resultado de tu ticket del Súper Kino'}</b>\n\n${lineas.join('\n\n')}`;
     if (hayPersonal) texto += `\n\n💵 Jugado ${dinero(jugado)} · devuelto <b>${dinero(devuelto)}</b>\n<i>El azar devuelve en promedio ~56% de lo jugado.</i>`;
     texto += `\n\n<i>Salieron: ${[...salieron].sort((a, b) => a - b).map(f).join(' ')}</i>\n<i>Información solamente. Verifica siempre con tu ticket oficial.</i>`;
     try {
-      await axios.post(`https://api.telegram.org/bot${TG_TOKEN}/sendMessage`, { chat_id: chatId === 'ojo' ? Number(process.env.OJO_CHAT_ID || TG_CHAT_IDS[0]) : Number(chatId), text: texto, parse_mode: 'HTML', disable_web_page_preview: true }, { timeout: 8000 });
-    } catch (e) { if (e.response && [400, 403].includes(e.response.status)) { if (chatId === 'ojo') continue; try { await axios.delete(sbTickets(`?chat_id=eq.${chatId}`), { headers: SB_HEADERS(), timeout: 15000 }); } catch (x) {} continue; } }
+      await axios.post(`https://api.telegram.org/bot${TG_TOKEN}/sendMessage`, { chat_id: (chatId === 'ojo' || chatId === 'ojofoto') ? Number(process.env.OJO_CHAT_ID || TG_CHAT_IDS[0]) : Number(chatId), text: texto, parse_mode: 'HTML', disable_web_page_preview: true }, { timeout: 8000 });
+    } catch (e) { if (e.response && [400, 403].includes(e.response.status)) { if (chatId === 'ojo' || chatId === 'ojofoto') continue; try { await axios.delete(sbTickets(`?chat_id=eq.${chatId}`), { headers: SB_HEADERS(), timeout: 15000 }); } catch (x) {} continue; } }
     for (const q of parches) { try { await axios.patch(sbTickets(`?id=eq.${q.id}`), { revisado: true, aciertos: q.hits, pago: q.pago }, { headers: { ...SB_HEADERS(), Prefer: 'return=minimal' }, timeout: 15000 }); } catch (x) {} }
     await new Promise(r => setTimeout(r, 60));
   }
@@ -4546,12 +4548,151 @@ async function comandoAuditoria(chatId, arg) {
   } catch (e) { console.error('⚠️ auditoria:', e.message); return 'La auditoría falló. Intenta más tarde.'; }
 }
 
+// ── 📷 TICKET JUGADO (foto o /jugado) + 🧪 TICKETS VIRTUALES ────────────────
+// 📷 Mandas la foto de tu ticket del Súper Kino al grupo Ojo → el bot lee fecha y líneas → te dice qué leyó →
+//    confirmas con /ok → lo revisa por línea (cada línea cobra sola: 0 o 5+ aciertos). Si el sorteo ya salió, responde al instante.
+//    Sin clave de lectura (ANTHROPIC_API_KEY en Render) usa /jugado con tus números. Solo el dueño o el grupo Ojo.
+// 🧪 Después de cada Kino arma sin dinero un ticket por método (11) + 1 de azar, los revisa solo y lleva el marcador (/virtual).
+const FOTO = { espera: 15 * 60 * 1000, modelo: process.env.ANTHROPIC_MODEL || 'claude-sonnet-5-5' };
+const FOTO_PROMPT = 'Eres un lector de tickets de lotería dominicana. Del ticket de la foto extrae: el juego (SuperKinoTv = "superkino"), la fecha del sorteo (YYYY-MM-DD), la hora del sorteo (HH:MM) y, para CADA línea de juego, los 10 números en el orden impreso. Si un número no se ve con total certeza, escribe null en su lugar: nunca adivines. Responde SOLO con JSON: {"juego":"","fecha":"","hora":"","lineas":[[10 números],...]}';
+const fotoPend = new Map(); // chatId → { lineas, fecha, creado }
+const fotoPermitido = chatId => TG_CHAT_IDS.includes(String(chatId)) || (!!process.env.OJO_CHAT_ID && String(chatId) === String(process.env.OJO_CHAT_ID));
+const tgTexto = (chatId, texto) => axios.post(`https://api.telegram.org/bot${TG_TOKEN}/sendMessage`, { chat_id: chatId, text: texto, parse_mode: 'HTML', disable_web_page_preview: true }, { timeout: 8000 }).catch(() => {});
+function fotoValidarLineas(lineas) {
+  const ok = [], mal = [];
+  (Array.isArray(lineas) ? lineas : []).forEach((l, i) => {
+    const nums = (Array.isArray(l) ? l : []).map(Number);
+    const bien = nums.length === KINO_TICKET.pick && nums.every(n => Number.isInteger(n) && n >= KINO_TICKET.lo && n <= KINO_TICKET.hi) && new Set(nums).size === nums.length;
+    if (bien) ok.push({ n: i + 1, nums: [...nums].sort((a, b) => a - b) }); else mal.push(i + 1);
+  });
+  return { ok, mal };
+}
+async function fotoLeerTicket(msg) {
+  const key = process.env.ANTHROPIC_API_KEY;
+  if (!key) return { sinClave: true };
+  const fi = await axios.get(`https://api.telegram.org/bot${TG_TOKEN}/getFile`, { params: { file_id: msg.photo[msg.photo.length - 1].file_id }, timeout: 15000 });
+  const img = await axios.get(`https://api.telegram.org/file/bot${TG_TOKEN}/${fi.data.result.file_path}`, { responseType: 'arraybuffer', timeout: 30000 });
+  const r = await axios.post('https://api.anthropic.com/v1/messages', { model: FOTO.modelo, max_tokens: 900, messages: [{ role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: Buffer.from(img.data).toString('base64') } }, { type: 'text', text: FOTO_PROMPT }] }] }, { headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' }, timeout: 60000 });
+  const m = (r.data.content || []).map(c => c.text || '').join('').match(/\{[\s\S]*\}/);
+  if (!m) return { ilegible: true };
+  try { return { data: JSON.parse(m[0]) }; } catch (e) { return { ilegible: true }; }
+}
+async function manejarFotoTicket(msg) {
+  const chatId = msg.chat.id;
+  if (!TG_TOKEN || !fotoPermitido(chatId)) return;
+  let lec;
+  try { lec = await fotoLeerTicket(msg); } catch (e) { console.error('⚠️ foto-ticket:', e.response ? e.response.status : e.message); return tgTexto(chatId, '📷 No pude leer la foto ahora. Intenta de nuevo en un momento, o manda tus números con <code>/jugado 02 05 07 …</code>.'); }
+  if (lec.sinClave) return tgTexto(chatId, '📷 Para leer fotos falta activar la lectura (la clave ANTHROPIC_API_KEY en Render).\nMientras tanto manda tus líneas escritas: <code>/jugado 02 05 07 16 27 33 46 49 64 84 06 08 23 28 48 53 55 65 66 74</code> (cada 10 números es una línea).');
+  const d = lec.data || {};
+  if (lec.ilegible || (d.juego && !/kino/i.test(String(d.juego)))) return tgTexto(chatId, '📷 No pude leer un ticket del Súper Kino en esa foto. Mándala de frente, con buena luz y sin sombras, o usa <code>/jugado</code>.');
+  const { ok, mal } = fotoValidarLineas(d.lineas);
+  if (!ok.length) return tgTexto(chatId, '📷 No pude leer ninguna línea completa. Mándala otra vez más de frente y con buena luz, o usa <code>/jugado</code>.');
+  const fecha = /^\d{4}-\d{2}-\d{2}$/.test(String(d.fecha || '')) ? d.fecha : fechaSorteoTicket();
+  fotoPend.set(String(chatId), { lineas: ok, fecha, creado: Date.now() });
+  const f = x => String(x).padStart(2, '0'), hoy = new Date(fechaRD() + 'T12:00:00Z'), dif = Math.abs((new Date(fecha + 'T12:00:00Z') - hoy) / 86400000);
+  let t = `📷 <b>Leí tu ticket del Súper Kino</b> (sorteo ${fecha}${d.hora ? ' ' + d.hora : ''})\n\n` + ok.map(l => `<b>Línea ${l.n}</b>: ${l.nums.map(f).join(' ')}`).join('\n');
+  if (mal.length) t += `\n\n⚠️ No pude leer bien la${mal.length > 1 ? 's' : ''} línea${mal.length > 1 ? 's' : ''} ${mal.join(', ')} (no se guardará${mal.length > 1 ? 'n' : ''}).`;
+  if (dif > 3) t += `\n\n⚠️ La fecha leída (${fecha}) está lejos de hoy: revísala.`;
+  t += `\n\nSi está <b>todo bien</b> responde /ok · si algo está mal /cancelar y manda otra foto, o usa /jugado con tus números. (15 minutos)`;
+  return tgTexto(chatId, t);
+}
+async function fotoGuardar(chatId, lineas, fecha) { // lineas: [{n, nums}]
+  const f = x => String(x).padStart(2, '0');
+  const existentes = new Set();
+  for (const o of ['kino-personal', 'kino-foto']) {
+    try { (await axios.get(sbTickets(`?origen=eq.${o}&fecha=eq.${fecha}&select=numeros,metodo`), { headers: SB_HEADERS(), timeout: 15000 })).data.forEach(t => existentes.add(t.numeros)); } catch (e) {}
+  }
+  const nuevas = lineas.filter(l => !existentes.has(l.nums.join(','))), repes = lineas.filter(l => existentes.has(l.nums.join(',')));
+  const serie = kinoSerieEra().find(x => x.fecha === fecha);
+  const salieron = serie ? new Set(serie.nums) : null;
+  const filas = nuevas.map(l => {
+    const hits = salieron ? l.nums.filter(n => salieron.has(n)).length : 0;
+    return { chat_id: chatId, juego: 'superkino', numeros: l.nums.join(','), fecha, metodo: 'foto', origen: 'kino-foto', ...(salieron ? { revisado: true, aciertos: hits, pago: KINO_TICKET_PAGOS[hits] || 0 } : {}) };
+  });
+  if (filas.length) await axios.post(sbTickets(), filas, { headers: { ...SB_HEADERS(), Prefer: 'return=minimal' }, timeout: 15000 });
+  let t = '';
+  if (repes.length) t += `ℹ️ ${repes.length === 1 ? 'La línea' : 'Las líneas'} ${repes.map(l => l.n).join(', ')} ya estaba${repes.length > 1 ? 'n' : ''} registrada${repes.length > 1 ? 's' : ''} (la armó el bot o ya la habías confirmado), no la dupliqué.\n\n`;
+  if (!filas.length) return t + 'No quedó nada nuevo por guardar.';
+  if (!salieron) return t + `🎟️ Guardé ${filas.length} línea${filas.length > 1 ? 's' : ''} para el Súper Kino del <b>${fecha}</b>. Cuando salga el sorteo te digo cuántos acertó cada una.`;
+  let jugado = 0, devuelto = 0;
+  const lin = filas.map((r, i) => {
+    const mios = r.numeros.split(',').map(Number); jugado += KINO_TICKET.precio; devuelto += r.pago;
+    return `<b>Línea ${nuevas[i].n}</b>\n${mios.map(n => salieron.has(n) ? `<b>${f(n)}</b>✅` : f(n)).join(' ')}\n→ <b>${r.aciertos} aciertos</b>${r.pago > 0 ? ` · paga <b>${dinero(r.pago)}</b>${r.pago > 100000 ? ' <i>(antes de impuestos)</i>' : ''}` : ' · no pagó'}`;
+  });
+  return t + `📷 <b>Resultado de tu ticket (sorteo ${fecha})</b>\n\n${lin.join('\n\n')}\n\n💵 Jugado ${dinero(jugado)} · devuelto <b>${dinero(devuelto)}</b>\n<i>Cada línea cobra sola (0 o 5+ aciertos): los aciertos de una línea no se suman a otra. El azar devuelve ~56%. Verifica siempre con tu ticket oficial.</i>`;
+}
+// ── 🧪 virtuales ────────────────────────────────────────────────────────────
+async function kinoVirtualGenerar(fecha) {
+  if (!SUPABASE_ACTIVO) return { error: true };
+  const serie = kinoSerieEra();
+  if (serie.length < 11) return { pocos: true };
+  const ya = await axios.get(sbTickets(`?origen=eq.kino-virtual&fecha=eq.${fecha}&select=id&limit=1`), { headers: SB_HEADERS(), timeout: 15000 });
+  if (ya.data.length) return { ya: true };
+  const S = serie.map(x => x.nums), filas = [];
+  for (const m of Object.keys(KINO_METODOS)) { try { filas.push({ metodo: m, nums: audTicketMetodo(m, S).sort((a, b) => a - b) }); } catch (e) {} }
+  filas.push({ metodo: 'azar-virtual', nums: aleatorios(KINO_TICKET.pick, KINO_TICKET.lo, KINO_TICKET.hi).sort((a, b) => a - b) });
+  await axios.post(sbTickets(), filas.map(t => ({ chat_id: 0, juego: 'superkino', numeros: t.nums.join(','), fecha, metodo: t.metodo, origen: 'kino-virtual' })), { headers: { ...SB_HEADERS(), Prefer: 'return=minimal' }, timeout: 15000 });
+  return { n: filas.length };
+}
+async function kinoVirtualPostSorteo(nuevos) { // en silencio: sin mensajes, solo junta datos
+  const kino = (nuevos || []).find(n => n.clave === 'superkino');
+  if (!SUPABASE_ACTIVO || !kino || !kino.numeros || kino.numeros.length < 20) return;
+  try { await kinoVirtualGenerar(fechaSorteoTicket()); } catch (e) { console.error('⚠️ virtual:', e.response ? JSON.stringify(e.response.data).slice(0, 200) : e.message); }
+}
+function virtualVeredicto(n, hits) { // 12 comparaciones a la vez: hace falta z de 3 para que cuente
+  const media = KINO_TICKET.pick * 20 / 84, varT = KINO_TICKET.pick * (20 / 84) * (64 / 84) * ((84 - KINO_TICKET.pick) / 83);
+  if (n < 30) return { z: null, txt: `⚪ faltan ${30 - n} para juzgarlo` };
+  const z = (hits - n * media) / Math.sqrt(n * varT);
+  return { z, txt: z >= 3 ? `🟢 z=${z.toFixed(1)} sobre el azar (a confirmar)` : z <= -3 ? `🔴 z=${z.toFixed(1)} bajo el azar` : `🟡 z=${z.toFixed(1)} como el azar` };
+}
+async function virtualMarcador() {
+  const r = await axios.get(sbTickets('?origen=eq.kino-virtual&revisado=eq.true&select=metodo,aciertos,pago&limit=20000'), { headers: SB_HEADERS(), timeout: 20000 });
+  if (!r.data.length) return '🧪 Todavía no hay tickets virtuales revisados. Se arman después de cada Súper Kino (sin dinero) y se revisan solos en el siguiente sorteo. Para empezar hoy: <code>/virtual ahora</code>';
+  const por = {};
+  for (const t of r.data) { const m = (por[t.metodo] = por[t.metodo] || { n: 0, hits: 0, paga: 0 }); m.n++; m.hits += t.aciertos || 0; if ((t.pago || 0) > 0) m.paga++; }
+  const filas = Object.entries(por).map(([k, m]) => ({ k, ...m, v: virtualVeredicto(m.n, m.hits) })).sort((a, b) => (b.v.z ?? -99) - (a.v.z ?? -99) || b.n - a.n);
+  const dias = Math.max(...Object.values(por).map(m => m.n));
+  return `🧪 <b>Marcador virtual</b> (sin dinero · ${dias} día${dias > 1 ? 's' : ''})\nAzar: ${(KINO_TICKET.pick * 20 / 84).toFixed(2)} aciertos por línea · paga 10.8%\n\n` + filas.map(m => `• <b>${m.k}</b>: ${m.n} tickets · ${(m.hits / m.n).toFixed(2)} · paga ${(100 * m.paga / m.n).toFixed(0)}% · ${m.v.txt}`).join('\n') + `\n\n<i>Con 12 comparaciones a la vez hace falta z≥3 para que algo cuente, y aun así se confirma con más días. Para ver el pasado completo: /auditoria profunda</i>`;
+}
+async function comandoFoto(chatId, comando, arg) {
+  if (!SUPABASE_ACTIVO || !fotoPermitido(chatId)) return null;
+  const k = String(chatId);
+  try {
+    if (comando === '/cancelar') { const h = fotoPend.delete(k); return h ? '🗑️ Listo, descarté lo que leí. Manda otra foto o usa /jugado.' : 'No hay nada pendiente por confirmar.'; }
+    if (comando === '/ok') {
+      const p = fotoPend.get(k);
+      if (!p || Date.now() - p.creado > FOTO.espera) { fotoPend.delete(k); return 'No tengo ninguna lectura pendiente (o ya pasaron 15 minutos). Manda la foto otra vez o usa /jugado.'; }
+      fotoPend.delete(k);
+      return await fotoGuardar(chatId, p.lineas, p.fecha);
+    }
+    if (comando === '/jugado') {
+      const nums = (String(arg || '').match(/\d+/g) || []).map(Number);
+      if (!nums.length) return '🎟️ <b>Tu ticket jugado</b>\nEscribe los números de cada línea (10 por línea), todos seguidos:\n<code>/jugado 02 05 07 16 27 33 46 49 64 84 06 08 23 28 48 53 55 65 66 74</code>\nCada 10 números es una línea (hasta 12). La revisión llega sola cuando salga el sorteo.';
+      if (nums.length % KINO_TICKET.pick) return `El Kino lleva ${KINO_TICKET.pick} números por línea y mandaste ${nums.length}: no cuadra en grupos de ${KINO_TICKET.pick}. Revisa que no falte ninguno.`;
+      const lineas = []; for (let i = 0; i < nums.length; i += KINO_TICKET.pick) lineas.push(nums.slice(i, i + KINO_TICKET.pick));
+      if (lineas.length > 12) return 'Máximo 12 líneas por mensaje.';
+      const { ok, mal } = fotoValidarLineas(lineas);
+      if (mal.length) return `La línea ${mal.join(', ')} tiene números repetidos o fuera de 1–84. Revísala y manda de nuevo.`;
+      return await fotoGuardar(chatId, ok, fechaSorteoTicket());
+    }
+    if (comando === '/virtual') {
+      if (/^ahora/i.test(String(arg || '').trim())) {
+        const g = await kinoVirtualGenerar(fechaSorteoTicket());
+        return g.pocos ? '🧪 Todavía hay pocos sorteos de 84 bolas.' : g.ya ? `🧪 Los virtuales del ${fechaSorteoTicket()} ya estaban armados.` : g.error ? 'No disponible ahora.' : `🧪 Armé ${g.n} tickets virtuales (11 métodos + azar) para el Súper Kino del ${fechaSorteoTicket()}. Sin dinero: se revisan solos. /virtual para el marcador.`;
+      }
+      return await virtualMarcador();
+    }
+  } catch (e) { console.error('⚠️ comandoFoto:', e.response ? JSON.stringify(e.response.data).slice(0, 200) : e.message); return 'No pude hacerlo ahora. Intenta de nuevo en un momento.'; }
+  return null;
+}
+
 // ── WEBHOOK Telegram ───────────────────────────────────────────────────────
 app.post('/api/telegram-webhook', async (req, res) => {
   res.sendStatus(200); 
   try {
     const msg = req.body && req.body.message;
-    if (!msg || !msg.text) return;
+    if (!msg) return;
+    if (!msg.text) { if (msg.photo && msg.photo.length) await manejarFotoTicket(msg); return; } // 📷 foto de un ticket
     const chatId = msg.chat.id;
     const [cmd, ...resto] = msg.text.trim().split(/\s+/);
     const comando = cmd.toLowerCase().replace(/@\w+$/, '');
@@ -4561,11 +4702,11 @@ app.post('/api/telegram-webhook', async (req, res) => {
       await axios.post(`https://api.telegram.org/bot${TG_TOKEN}/sendMessage`, { chat_id: chatId, text: `🇩🇴 <b>REYDIS RADAR PRO</b> 📡\n\nTu chat ID: <code>${chatId}</code>`, parse_mode: 'HTML' });
     } else if (comando === '/hoy') {
       await axios.post(`https://api.telegram.org/bot${TG_TOKEN}/sendMessage`, { chat_id: chatId, text: `🇩🇴 <b>RESULTADOS</b> — ${fechaRD()}\n\nConsulta la web para ver en tiempo real.`, parse_mode: 'HTML' });
-    } else if (['/ojo', '/kino', '/kinohistorial', '/auditoria'].includes(comando) && process.env.OJO_CHAT_ID && String(chatId) === String(process.env.OJO_CHAT_ID)) {
-      const resp = comando === '/ojo' ? await comandoOjo(chatId, argComando) : comando === '/auditoria' ? await comandoAuditoria(chatId, argComando) : await comandoKinoPersonal(chatId, comando, argComando); // el grupo privado OJO acepta /ojo y el Kino personal
+    } else if (['/ojo', '/kino', '/kinohistorial', '/auditoria', '/ok', '/cancelar', '/jugado', '/virtual'].includes(comando) && process.env.OJO_CHAT_ID && String(chatId) === String(process.env.OJO_CHAT_ID)) {
+      const resp = comando === '/ojo' ? await comandoOjo(chatId, argComando) : comando === '/auditoria' ? await comandoAuditoria(chatId, argComando) : ['/ok', '/cancelar', '/jugado', '/virtual'].includes(comando) ? await comandoFoto(chatId, comando, argComando) : await comandoKinoPersonal(chatId, comando, argComando); // el grupo privado OJO acepta /ojo y el Kino personal
       if (resp) await axios.post(`https://api.telegram.org/bot${TG_TOKEN}/sendMessage`, { chat_id: chatId, text: resp, parse_mode: 'HTML', disable_web_page_preview: true });
-    } else if (msg.chat.type === 'private' && ['/loterias', '/misavisos', '/avisar', '/parar', '/noavisar', '/ticket', '/mistickets', '/borrarticket', '/kino', '/kinohistorial', '/ojo', '/auditoria'].includes(comando)) {
-      const resp = comando === '/ojo' ? await comandoOjo(chatId, argComando) : comando === '/auditoria' ? await comandoAuditoria(chatId, argComando) : ['/kino', '/kinohistorial'].includes(comando) ? await comandoKinoPersonal(chatId, comando, argComando) : ['/ticket', '/mistickets', '/borrarticket'].includes(comando) ? await comandoTickets(chatId, comando, argComando) : await comandoAvisos(chatId, comando, argComando);
+    } else if (msg.chat.type === 'private' && ['/loterias', '/misavisos', '/avisar', '/parar', '/noavisar', '/ticket', '/mistickets', '/borrarticket', '/kino', '/kinohistorial', '/ojo', '/auditoria', '/ok', '/cancelar', '/jugado', '/virtual'].includes(comando)) {
+      const resp = comando === '/ojo' ? await comandoOjo(chatId, argComando) : comando === '/auditoria' ? await comandoAuditoria(chatId, argComando) : ['/ok', '/cancelar', '/jugado', '/virtual'].includes(comando) ? await comandoFoto(chatId, comando, argComando) : ['/kino', '/kinohistorial'].includes(comando) ? await comandoKinoPersonal(chatId, comando, argComando) : ['/ticket', '/mistickets', '/borrarticket'].includes(comando) ? await comandoTickets(chatId, comando, argComando) : await comandoAvisos(chatId, comando, argComando);
       if (resp) await axios.post(`https://api.telegram.org/bot${TG_TOKEN}/sendMessage`, { chat_id: chatId, text: resp, parse_mode: 'HTML', disable_web_page_preview: true });
     }
   } catch (e) {}
