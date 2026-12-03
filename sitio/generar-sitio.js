@@ -1280,6 +1280,114 @@ ${ventanas.map(bloqueV).join('')}
 <script>window.KD=${datos};window.KP=${JSON.stringify(KINO_PAGOS)};window.KPRECIO=${KINO_PRECIO};window.KHI=${HI};window.KRTP=${rtp};</script><script>${JS_KINO}</script>`;
 }
 
+// ── Panel del Kino: auditoría del azar, métodos en prueba y verificador de ticket con la cámara ──
+// Los datos los pide la página al servidor (Render) cuando se abre; el verificador pide una clave que solo tiene el dueño.
+const API_BOT = process.env.API_BOT_URL || 'https://reydis-bot-service.onrender.com';
+const JS_KINO_PANEL = String.raw`(function(){
+var API=window.KPAPI,$=function(i){return document.getElementById(i)};
+function esc(t){return String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+function limpio(t){return esc(t).replace(/&lt;(\/?)(b|i)&gt;/g,'<$1$2>').replace(/\n/g,'<br>')}
+function z(v){return (v>=0?'+':'')+v.toFixed(1)}
+function pv(p){return p<0.001?p.toExponential(1):p.toFixed(3)}
+function pc(x){return (100*x).toFixed(1)+'%'}
+function tabla(cab,filas){return '<div class="tabla"><table><tr>'+cab.map(function(c){return '<th>'+c+'</th>'}).join('')+'</tr>'+filas.map(function(f){return '<tr>'+f.map(function(c){return '<td>'+c+'</td>'}).join('')+'</tr>'}).join('')+'</table></div>'}
+function guardarClave(v){try{localStorage.setItem('kp_clave',v)}catch(e){}}
+function leerClave(){try{return localStorage.getItem('kp_clave')||''}catch(e){return ''}}
+function pedir(ruta,cuerpo,cb){
+  var c=new AbortController(),t=setTimeout(function(){c.abort()},90000);
+  fetch(API+ruta,{method:'POST',headers:{'content-type':'application/json','x-panel-clave':($('kp-clave').value||'').trim()},body:JSON.stringify(cuerpo||{}),signal:c.signal})
+   .then(function(r){return r.json().then(function(j){return {ok:r.ok,j:j}})})
+   .then(function(x){clearTimeout(t);if(x.ok&&$('kp-clave').value)guardarClave($('kp-clave').value.trim());cb(x.ok?null:(x.j.error||'No se pudo.'),x.j)})
+   .catch(function(){clearTimeout(t);cb('No pude conectar con el servidor. Si estaba dormido, espera un minuto y vuelve a intentar.')});
+}
+function pintar(d){
+  var b=d.auditoria.basica,p=d.auditoria.profunda,ok=function(x){return x?'✅':'⚠️'};
+  if(!b){$('kp-aud').innerHTML='<p class="leyenda">Todavía no hay suficientes sorteos de 84 bolas para auditar.</p>';return}
+  var fuera=(b.fuera||[]).concat(p?p.fuera||[]:[]);
+  var filas=[
+   ['Las 84 bolas salen parejo',ok(b.unif.p>=b.alfa)+' χ² p='+pv(b.unif.p),'p entre 0 y 1, sin patrón'],
+   ['La bola más desviada (ya corregida por mirar 84)',ok(b.bola.p>=b.alfa)+' p='+pv(b.bola.p),'casi siempre alguna se ve rara'],
+   ['Repetidos del sorteo anterior',ok(b.rep.p>=b.alfa)+' '+b.rep.prom.toFixed(2),b.rep.azar.toFixed(2)],
+   ['Suma de los 20 números',ok(b.suma.p>=b.alfa)+' '+Math.round(b.suma.prom)+' (z='+z(b.suma.z)+')',String(Math.round(b.suma.azar))],
+   ['Pares por sorteo',ok(b.par.p>=b.alfa)+' '+b.par.prom.toFixed(2)+' (z='+z(b.par.z)+')','10'],
+   ['Altos (43–84) por sorteo',ok(b.alto.p>=b.alfa)+' '+b.alto.prom.toFixed(2)+' (z='+z(b.alto.z)+')','10']];
+  if(p){var r=p.rezago[p.rezago.length-1];
+   filas.push(['Bola que llevaba 10+ sorteos sin salir: ¿sale hoy?',(Math.abs(r.z)<3?'✅':'⚠️')+' '+pc(r.f)+' ('+r.o+' casos)',pc(d.azarSugerido>0?20/84:0)]);
+   filas.push(['Vecinos juntos (27 con 28) por sorteo',ok(Math.abs(p.vecinos.z)<3)+' '+p.vecinos.prom.toFixed(2),p.vecinos.azar.toFixed(2)])}
+  var h='<p><strong>'+(fuera.length?'⚠️ Algo se sale del azar: '+esc(fuera.map(function(x){return x.n||x.nombre}).join(', '))+'. Todavía no es un hecho: se confirma si se mantiene con más sorteos.':'✅ Todo dentro del azar.')+'</strong> '+d.sorteos+' sorteos de 84 bolas, hasta el '+esc(d.ultimo)+'.</p>';
+  h+=tabla(['Qué medimos','Lo que vemos','Lo que daría el azar'],filas);
+  if(p){h+='<details style="margin-top:10px"><summary>Backtest de 11 métodos de elegir números (cada día, usando solo el pasado)</summary>'+tabla(['Método','Aciertos por línea','Paga alguna vez','Veredicto'],p.metodos.map(function(m){return [esc(m.metodo),m.prom.toFixed(2)+' (azar 2.38)',pc(m.paga)+' (azar '+pc(p.pagaAzar)+')',(Math.abs(m.z)<3?'🟡 como el azar':'⚠️ revisar')+' z='+z(m.z)]}))+'</details>'}
+  h+='<p class="leyenda">Con '+(p?p.tests.length:6)+' pruebas a la vez, el umbral para sospechar es muy estricto (p&lt;'+(p?p.alfa:b.alfa).toFixed(4)+'). Lo normal por pura casualidad es ver algo suelto en 1 de cada 20 corridas. Se actualiza solo con cada sorteo nuevo. Esto audita el sorteo: no predice nada.</p>';
+  $('kp-aud').innerHTML=h;
+  var v=d.virtual||[];
+  $('kp-vir').innerHTML=v.length?tabla(['Método','Tickets','Aciertos/línea (azar 2.38)','Veredicto'],v.map(function(m){var e=String(m.txt||'');var ic=e.indexOf('🟢')>=0?'🟢':e.indexOf('🔴')>=0?'🔴':'🟡';return [esc(m.metodo),m.n,m.prom.toFixed(2)+' · z='+(m.z>=0?'+':'')+(+m.z).toFixed(1),ic+' '+(ic==='🟡'?'sin señal':ic==='🟢'?'por encima':'por debajo')]}))+'<p class="leyenda">Cada noche el bot arma un ticket por método y otro al azar, sin dinero, y los revisa solo. Hace falta z≥3 y 30 días para que algo cuente (son 12 comparaciones a la vez).</p>':'<p class="leyenda">Empiezan a juntar datos desde el sorteo de hoy; el primer veredicto llega con 30 días.</p>';
+  var hs=d.historial||[];
+  $('kp-his').innerHTML=hs.length?tabla(['Fecha','Sorteos','Resultado','Menor p'],hs.map(function(a){var t=(a.detalle&&a.detalle.tipo)==='profunda'?'profunda':'básica';return [esc(a.fecha)+'<br><small>'+t+'</small>',a.sorteos,a.veredicto==='ok'?'✅':'⚠️',a.menor_p!=null?pv(+a.menor_p):'—']}))+'<p class="leyenda">Si el sorteo es azar, el p debe subir y bajar entre 0 y 1 sin dirección. Un patrón sostenido sí valdría la pena mirarlo.</p>':'<p class="leyenda">Aún no hay corridas guardadas.</p>';
+}
+function cargar(){
+  var c=new AbortController(),t=setTimeout(function(){c.abort()},90000);
+  fetch(API+'/api/kino-panel',{signal:c.signal}).then(function(r){return r.json()}).then(function(d){clearTimeout(t);if(d.error)throw 0;pintar(d)})
+   .catch(function(){$('kp-aud').innerHTML='<p class="leyenda">No pude cargar la auditoría ahora (el servidor puede estar despertando). <a href="#" id="kp-reint">Reintentar</a></p>';var a=$('kp-reint');if(a)a.onclick=function(e){e.preventDefault();$('kp-aud').innerHTML='Cargando…';cargar()}});
+}
+function reducir(file,cb){
+  var img=new Image(),u=URL.createObjectURL(file);
+  img.onload=function(){var m=1600,k=Math.min(1,m/Math.max(img.width,img.height)),cv=document.createElement('canvas');cv.width=Math.round(img.width*k);cv.height=Math.round(img.height*k);cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);URL.revokeObjectURL(u);cb(cv.toDataURL('image/jpeg',0.88))};
+  img.onerror=function(){cb(null)};img.src=u;
+}
+function mostrarLeido(j){
+  var f2=function(n){return (n<10?'0':'')+n};
+  var h='<p><strong>Leí tu ticket del Súper Kino</strong> (sorteo '+esc(j.fecha)+(j.hora?' '+esc(j.hora):'')+'). Revisa que los números estén bien:</p>';
+  h+=j.lineas.map(function(l){return '<p><strong>Línea '+l.n+'</strong><br>'+l.nums.map(function(n){return '<span class="bola">'+f2(n)+'</span>'}).join(' ')+'</p>'}).join('');
+  if(j.mal&&j.mal.length)h+='<p class="leyenda">⚠️ No pude leer bien la(s) línea(s) '+j.mal.join(', ')+': no se guardarán.</p>';
+  h+='<p><button class="boton" id="kp-ok" type="button">✅ Está bien, revisar</button> &nbsp; <button class="boton" id="kp-no" type="button" style="background:transparent;border:1px solid var(--borde);color:var(--texto)">❌ Cancelar</button></p>';
+  $('kp-res').innerHTML=h;
+  $('kp-no').onclick=function(){$('kp-res').innerHTML='<p class="leyenda">Listo, no guardé nada. Toma otra foto cuando quieras.</p>'};
+  $('kp-ok').onclick=function(){$('kp-res').innerHTML='Revisando…';pedir('/api/ticket-foto/confirmar',{id:j.id},function(e,r){$('kp-res').innerHTML=e?'<p class="leyenda">⚠️ '+esc(e)+'</p>':'<p>'+limpio(r.texto)+'</p>'})};
+}
+function init(){
+  if(!$('kp-aud'))return;
+  cargar();
+  $('kp-clave').value=leerClave();
+  $('kp-foto').onchange=function(){
+    var f=this.files&&this.files[0];if(!f)return;
+    if(!($('kp-clave').value||'').trim()){$('kp-res').innerHTML='<p class="leyenda">Escribe tu clave primero (solo la primera vez; queda guardada en este teléfono).</p>';return}
+    $('kp-res').innerHTML='Leyendo tu ticket… (puede tardar unos segundos)';
+    reducir(f,function(data){
+      if(!data){$('kp-res').innerHTML='<p class="leyenda">No pude abrir esa foto. Prueba con otra.</p>';return}
+      pedir('/api/ticket-foto',{imagen:data},function(e,j){if(e)$('kp-res').innerHTML='<p class="leyenda">⚠️ '+esc(e)+'</p>';else mostrarLeido(j)});
+    });
+    this.value='';
+  };
+  $('kp-mis-b').onclick=function(){
+    if(!($('kp-clave').value||'').trim()){$('kp-mis').innerHTML='<p class="leyenda">Escribe tu clave primero.</p>';return}
+    $('kp-mis').innerHTML='Cargando…';
+    pedir('/api/kino-privado',{},function(e,j){
+      if(e){$('kp-mis').innerHTML='<p class="leyenda">⚠️ '+esc(e)+'</p>';return}
+      if(!j.tickets.length){$('kp-mis').innerHTML='<p class="leyenda">Todavía no hay tickets guardados.</p>';return}
+      var f2=function(n){return (n<10?'0':'')+n};
+      $('kp-mis').innerHTML=tabla(['Sorteo','Origen','Números','Aciertos','Pagó'],j.tickets.map(function(t){return [esc(t.fecha),t.origen==='kino-foto'?'📷 jugado':'🤖 '+esc(t.metodo||''),t.numeros.split(',').map(f2).join(' '),t.revisado?t.aciertos:'esperando',t.revisado?(t.pago?'RD$ '+Number(t.pago).toLocaleString('es-DO'):'—'):'']}))+'<p class="leyenda">Revisados: jugado RD$ '+j.jugado.toLocaleString('es-DO')+' · devuelto RD$ '+j.devuelto.toLocaleString('es-DO')+'. El azar devuelve ≈56%.</p>';
+    });
+  };
+}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
+})();`;
+function kinoPanel() {
+  const estiloIn = 'padding:10px;border-radius:10px;border:1px solid var(--borde);background:var(--panel2);color:var(--texto)';
+  return `<h2 id="auditoria">🔬 ¿El Kino se comporta como azar? Lo medimos</h2>
+<p class="leyenda">Auditoría automática con todos los sorteos de 84 bolas. Junto a cada dato va lo que daría el azar puro, para que veas si algo es raro de verdad. <strong>No predice nada</strong>: sirve para no creerle a quien promete números seguros.</p>
+<div id="kp-aud">Cargando la auditoría… (si el servidor estaba dormido puede tardar hasta un minuto)</div>
+<h3>🧪 Métodos de elegir números, en prueba</h3><div id="kp-vir"></div>
+<h3>📒 Historial de auditorías</h3><div id="kp-his"></div>
+<h2 id="verifica-ticket">📷 Verifica tu ticket con la cámara</h2>
+<p>Solo para el dueño de la página: toma una foto de tu ticket físico del Súper Kino y se revisa solo, línea por línea, sin escribir números. Pide una clave la primera vez.</p>
+<div class="gen-form"><label>Clave<input id="kp-clave" type="password" autocomplete="off" placeholder="Tu clave" style="${estiloIn}"></label>
+<label class="boton" for="kp-foto" style="cursor:pointer;display:inline-block;padding:14px 22px;border-radius:12px;background:#4f8cff;color:#fff;font-weight:700;margin:8px 0">📷 Tomar o elegir foto</label><input id="kp-foto" type="file" accept="image/*" capture="environment" style="display:none"></div>
+<div id="kp-res"></div>
+<p class="leyenda">Cada línea cobra sola (0 o 5+ aciertos): los aciertos de una línea no se suman a otra. Tapa el código de barras si compartes la foto: el ticket es al portador.</p>
+<h3>🎟️ Mis tickets</h3><p><button class="boton" id="kp-mis-b" type="button">Ver mis tickets</button></p><div id="kp-mis"></div>
+<style>#kp-vir .tabla,#kp-his .tabla,#kp-aud .tabla{padding:4px 6px}#kp-vir th,#kp-vir td,#kp-his th,#kp-his td,#kp-aud th,#kp-aud td{font-size:13px;padding:7px 5px;line-height:1.3}</style><script>window.KPAPI=${JSON.stringify(API_BOT)};</script><script>${JS_KINO_PANEL}</script>`;
+}
+
 function paginaJuego(j, todos, dias) {
   const hoy = fechaRD(), ult = j.sorteos[j.sorteos.length - 1], hoyS = ult.fecha === hoy;
   const reg = reglaDe(j.nombre), recientes = j.sorteos.slice(-60).reverse();
@@ -1302,7 +1410,7 @@ function paginaJuego(j, todos, dias) {
 <p class="sub">${esc([j.empresa, j.hora].filter(Boolean).join(' · '))}${reg ? ' · ' + esc(reg.nota) : ''}</p>
 <div class="tarjeta${hoyS ? ' hoy' : ''}"><h3>${hoyS ? 'Resultado de hoy <span class="insignia">HOY</span>' : 'Hoy: pendiente'}</h3>${hoyS ? '' : `<div class="hora">Último resultado: ${esc(fechaLarga(ult.fecha))}</div>`}<p>${hoyS ? numerosJuegoHoy(ult.o) : numerosJuego(ult.o)}</p></div>
 <h2>Últimos sorteos</h2><div class="tabla"><table><tr><th>Día</th><th>Números</th></tr>${filas}</table></div>
-${jugada}${frec}${reg && /kino/i.test(j.nombre) ? kinoExtra(validos, reg) : ''}${aviso}
+${jugada}${frec}${reg && /kino/i.test(j.nombre) ? kinoExtra(validos, reg) + kinoPanel() : ''}${aviso}
 <p><a href="${url('/juegos/')}">← Todos los juegos</a> · <a class="boton" href="${url('/generador/')}#${slugJuego(j.nombre)}">🎟️ Generador de tickets</a></p>${ctaTelegram()}${avisoHonesto()}`;
   return pagina({ ruta: '/juegos/' + j.slug + '/', titulo: `${j.nombre} hoy: resultados y últimos sorteos | ${NOMBRE_SITIO}`, descripcion: `Resultado de ${j.nombre} de hoy y de los últimos sorteos, con los números que más han salido.`, cuerpo });
 }
