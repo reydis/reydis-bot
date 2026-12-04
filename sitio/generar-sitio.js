@@ -293,6 +293,7 @@ a.boton{transition:transform .15s,filter .15s,box-shadow .15s}a.boton:hover{tran
 .hr-pie{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 14px;align-items:center;margin:10px 0 0;font-size:.78rem;color:var(--suave)}.hr-pie a{font-weight:700;font-size:.9rem}
 .hr-pales{margin-top:12px;padding-top:12px;border-top:1px solid rgba(255,255,255,.1);font-size:.9rem}.hr-pales .pales{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;justify-items:stretch}.hr-pales .pal{justify-content:center;flex-wrap:wrap;gap:5px;padding:5px 6px}.hr-pales .pal small{flex-basis:100%;text-align:center;font-size:.64rem;line-height:1.1}@media(min-width:700px){.hr-pales .pales{grid-template-columns:repeat(5,minmax(0,1fr))}}.hr-pales .leyenda{text-align:center;margin:6px 0 0}
 .tarjeta .ult{display:block;margin-top:6px;font-size:.74rem;color:var(--suave);font-variant-numeric:tabular-nums}
+.tarjeta .viejo{display:block;margin-top:4px;opacity:.8}
 @media(max-width:560px){.heroR{padding-top:16px}.heroR h1{font-size:1.18rem;margin:.4em 0 .5em}.heroR .vivo{font-size:.74rem;padding:4px 10px}}
 @media(min-width:900px){.hr-panel{padding:26px 34px 20px}.hr-bolas{max-width:820px;margin:0 auto}.hr-cab strong{font-size:1.3rem}}
 .dtabs{display:flex;gap:8px;margin:18px 0 12px;flex-wrap:wrap}.dtabs button{font:inherit;font-weight:700;cursor:pointer;color:var(--suave);background:var(--panel2);border:1px solid var(--borde);border-radius:999px;padding:8px 18px;transition:all .15s}.dtabs button:hover{color:#fff;border-color:#4a6fc0}.dtabs button.on{color:#03150e;background:linear-gradient(135deg,#6ee7b7,#22d3ee);border-color:transparent;box-shadow:0 6px 18px -6px rgba(34,211,238,.6)}.dpan[hidden]{display:none}
@@ -754,28 +755,30 @@ function paginaInicio(dias, series) {
   const repsDe = (rep, cuando, marc = new Set()) => rep.length ? `<h2>⚡ Repetidos en varias loterías ${cuando}</h2><div class="tabla"><table><tr><th>Número</th><th>Salió en</th></tr>${rep.map(([n, ks]) => `<tr><td><a href="${url(`/numeros/${f2(n)}/`)}">${bola(f2(n), (marc.has(+n) ? ' ya' : '') + ' rep')}</a></td><td>${ks.map(k => esc(nombre(k))).join(', ')}</td></tr>`).join('')}</table></div>` : '';
 
   const conteo = conteoDe(dia);
-  const kinoClave = (() => { for (let i = dias.length - 1; i >= 0; i--) { const o = dias[i].otros.find(x => /kino/i.test(x.nombre)); if (o) return o; } return null; })();
-  const tarjetaKino = kinoClave ? (() => {
-    const hoyK = dia && dia.otros.find(x => x.clave === kinoClave.clave);
-    return `<div class="tarjeta alta" style="grid-row:span __SPAN__"><h3><a href="${url('/juegos/' + slugJuego(kinoClave.clave) + '/')}">${esc(kinoClave.nombre)}</a></h3><div class="hora">${esc([kinoClave.empresa, kinoClave.hora || '8:55 PM'].filter(Boolean).join(' · '))}</div><p>${hoyK ? numerosJuegoHoy(hoyK) : '<span class="pend">Pendiente</span>'}</p></div>`;
-  })() : '';
-    const esKino = o => /kino/i.test(o.nombre);
-  const otros = (() => {
-    const hechos = new Set(dia ? dia.otros.map(o => o.clave) : []);
-    const otrosHoy = dia ? dia.otros.filter(o => !esKino(o)) : [];
-    const desde = dias.slice(-14), vistos = new Map();
-    desde.forEach(d => d.otros.forEach(o => { if (!esKino(o) && !hechos.has(o.clave) && !vistos.has(o.clave)) vistos.set(o.clave, o); }));
-    const hechas = otrosHoy.map(o => `<div class="tarjeta"><h3><a href="${url('/juegos/' + slugJuego(o.clave) + '/')}">${esc(o.nombre)}</a></h3><div class="hora">${esc([o.empresa, o.hora].filter(Boolean).join(' · '))}</div><p>${numerosJuego(o)}</p></div>`);
-    const pend = [...vistos.values()].map(o => `<div class="tarjeta"><h3><a href="${url('/juegos/' + slugJuego(o.clave) + '/')}">${esc(o.nombre)}</a></h3><div class="hora">${esc([o.empresa, o.hora].filter(Boolean).join(' · '))}</div><p><span class="pend">Pendiente</span></p></div>`);
-    const todas = hechas.concat(pend);
-    return todas;
-  })();
   const tarjetas = tarjetasDe(dia, conteo);
   const herr = (ico, t, d, r) => `<a class="tarjeta herr" href="${url(r)}"><h3>${ico} ${esc(t)}</h3><p class="hora">${esc(d)}</p></a>`;
-  const seccionEspeciales = (tarjetaKino || otros.length) ? `<h2>🎰 Kino y juegos especiales</h2>
-<p class="leyenda">Super Kino TV, Loto, Pega 3 Más y los demás juegos de bolillas, con las herramientas para armar tus tickets.</p>
-<div class="rejilla">${tarjetaKino.replace('__SPAN__', Math.min(3, Math.ceil((otros.length + 5) / 4)))}${otros.join('')}${herr('🎯', 'Jugadas de Kino y Loto 5', 'Los números calientes de cada juego, con su récord real contra el azar.', '/jugadas-especiales/')}${herr('🎟️', 'Generador de tickets', 'Combinaciones al azar, calientes o atrasadas, ya con el rango de cada juego.', '/generador/')}${herr('🔬', '¿Le ganan al azar?', 'El laboratorio prueba cada juego contra el azar puro, sin promesas.', '/laboratorio/')}${herr('📚', 'Todos los juegos', 'Historial y últimos sorteos de Kino, Loto, Loto 5, Pega 3 y las cuartetas.', '/juegos/')}<a class="tarjeta herr" href="https://t.me/reydis_resultados" target="_blank" rel="noopener"><h3>📲 Canal de Telegram</h3><p class="hora">Recibe los resultados apenas salen. Gratis, solo información.</p></a></div>
-` : '';
+  const herramientasEsp = `${herr('🎯', 'Jugadas de Kino y Loto 5', 'Los números calientes de cada juego, con su récord real contra el azar.', '/jugadas-especiales/')}${herr('🎟️', 'Generador de tickets', 'Combinaciones al azar, calientes o atrasadas, ya con el rango de cada juego.', '/generador/')}${herr('🔬', '¿Le ganan al azar?', 'El laboratorio prueba cada juego contra el azar puro, sin promesas.', '/laboratorio/')}${herr('📚', 'Todos los juegos', 'Historial y últimos sorteos de Kino, Loto, Loto 5, Pega 3 y las cuartetas.', '/juegos/')}<a class="tarjeta herr" href="https://t.me/reydis_resultados" target="_blank" rel="noopener"><h3>📲 Canal de Telegram</h3><p class="hora">Recibe los resultados apenas salen. Gratis, solo información.</p></a>`;
+
+  // 🎰 Juegos especiales (Kino, Loto, Pega 3…): cambian con el selector Hoy / Ayer / Anteayer,
+  // y si el sorteo de hoy todavía no sale, la tarjeta muestra el ÚLTIMO sorteo (para revisar el ticket al otro día).
+  const esKino = o => /kino/i.test(o.nombre);
+  const juegosEsp = (() => { const m = new Map(); dias.slice(-14).forEach(d => d.otros.forEach(o => m.set(o.clave, o))); return [...m.values()]; })();
+  const ultimoEsp = (clave, antesDe) => { for (let i = dias.length - 1; i >= 0; i--) { const d = dias[i]; if (d.fecha >= antesDe) continue; const o = d.otros.find(x => x.clave === clave); if (o) return { o, fecha: d.fecha }; } return null; };
+  const tarjetaEsp = (o, cont, alta) => `<div class="tarjeta${alta ? ' alta' : ''}"${alta ? ' style="grid-row:span __SPAN__"' : ''}><h3><a href="${url('/juegos/' + slugJuego(o.clave) + '/')}">${esc(o.nombre)}</a></h3><div class="hora">${esc([o.empresa, o.hora || (esKino(o) ? '8:55 PM' : '')].filter(Boolean).join(' · '))}</div><p>${cont}</p></div>`;
+  const pendConUltimo = o => { const u = ultimoEsp(o.clave, hoy); return `<span class="pend">Pendiente</span>` + (u ? `<span class="ult">Último sorteo · ${esc(fechaCorta(u.fecha))}</span><span class="viejo">${numerosJuego(u.o)}</span>` : ''); };
+  const especialesDe = (d, esHoyPanel) => {
+    const hechos = d ? d.otros : [];
+    const lista = juegosEsp.map(j => ({ j, r: hechos.find(x => x.clave === j.clave) }));
+    hechos.forEach(o => { if (!lista.some(x => x.j.clave === o.clave)) lista.push({ j: o, r: o }); });
+    const kino = lista.filter(x => esKino(x.j)), resto = lista.filter(x => !esKino(x.j));
+    const tarjK = kino.map(x => x.r ? tarjetaEsp(x.r, numerosJuego(x.r), true)
+      : tarjetaEsp(x.j, esHoyPanel ? pendConUltimo(x.j) : '<span class="pend">Sin resultado guardado ese día</span>', true));
+    const conR = resto.filter(x => x.r).map(x => tarjetaEsp(x.r, numerosJuego(x.r)));
+    const sinR = esHoyPanel ? resto.filter(x => !x.r).map(x => tarjetaEsp(x.j, pendConUltimo(x.j))) : [];
+    const n = conR.length + sinR.length;
+    if (!tarjK.length && !n) return '';
+    return `<div class="rejilla">${tarjK.join('').replace(/__SPAN__/g, Math.min(3, Math.ceil((n + 5) / 4)))}${conR.join('')}${sinR.join('')}${herramientasEsp}</div>`;
+  };
   const reps = repsDe(repetidosDe(conteo), 'hoy', marcadosRadar(hoy));
 
   let previo = '';
@@ -795,8 +798,13 @@ function paginaInicio(dias, series) {
     .concat(anteriores.map((d, i) => { const c = conteoDe(d); return { r: rotuloDia(d, i), html: `<p class="leyenda">Resultados del ${esc(fechaLarga(d.fecha))}.</p><div class="rejilla">${tarjetasDe(d, c)}</div>${repsDe(repetidosDe(c), 'ese día', marcadosRadar(d.fecha))}` }; }));
   const selectorDias = paneles.length > 1
     ? `<div class="dtabs" role="tablist" aria-label="Día">${paneles.map((x, i) => `<button type="button" role="tab" class="${i ? '' : 'on'}" data-t="${i}">${esc(x.r)}</button>`).join('')}</div>` + paneles.map((x, i) => `<div class="dpan" data-p="${i}"${i ? ' hidden' : ''}>${x.html}</div>`).join('') +
-      `<script>(function(){var b=document.querySelectorAll('.dtabs button'),p=document.querySelectorAll('.dpan');b.forEach(function(x){x.addEventListener('click',function(){var t=x.getAttribute('data-t');b.forEach(function(y){y.classList.toggle('on',y===x)});p.forEach(function(q){q.hidden=q.getAttribute('data-p')!==t})})})})();</script>`
+      `<script>(function(){var b=document.querySelectorAll('.dtabs button');b.forEach(function(x){x.addEventListener('click',function(){var t=x.getAttribute('data-t');b.forEach(function(y){y.classList.toggle('on',y===x)});document.querySelectorAll('.dpan').forEach(function(q){q.hidden=q.getAttribute('data-p')!==t})})})})();</script>`
     : paneles[0].html;
+  const panelesEsp = [especialesDe(dia, true)].concat(anteriores.map(d => { const h = especialesDe(d, false); return h ? `<p class="leyenda">Juegos especiales del ${esc(fechaLarga(d.fecha))}.</p>${h}` : `<p class="leyenda">No hay juegos especiales guardados del ${esc(fechaLarga(d.fecha))}.</p>`; }));
+  const seccionEspeciales = (juegosEsp.length) ? `<h2>🎰 Kino y juegos especiales</h2>
+<p class="leyenda">Super Kino TV, Loto, Pega 3 Más y los demás juegos de bolillas, con las herramientas para armar tus tickets. Usa Hoy / Ayer / Anteayer de arriba para ver los de otro día.</p>
+${paneles.length > 1 ? panelesEsp.map((h, i) => `<div class="dpan" data-p="${i}"${i ? ' hidden' : ''}>${h || `<div class="rejilla">${herramientasEsp}</div>`}</div>`).join('') : (panelesEsp[0] || `<div class="rejilla">${herramientasEsp}</div>`)}
+` : '';
   const favScript = `<script>(function(){var K='reydis_fav',f=[];try{f=JSON.parse(localStorage.getItem(K)||'[]')}catch(e){}
 var bar=document.querySelector('.dtabs');if(!bar){var g=document.querySelector('.tarjeta[data-k]');if(!g)return;bar=document.createElement('div');bar.className='dtabs';g.parentNode.parentNode.insertBefore(bar,g.parentNode)}
 var solo=false,fb=document.createElement('button');fb.type='button';fb.className='dfav';fb.textContent='★ Mis favoritas';fb.hidden=true;bar.appendChild(fb);
