@@ -4156,6 +4156,13 @@ function ojoPool() { // cualquier número: tras su primera salida del día, ¿vu
   }
   const v = casos ? { casos, reps, esp } : null; ojoPoolCache = { fecha: hoy, v }; return v;
 }
+function ojoBinSup(n, p, k) { // P(X >= k), X ~ Binomial(n, p)
+  if (k <= 0) return 1; if (!(p > 0)) return 0; if (p >= 1) return 1;
+  let pm = Math.pow(1 - p, n), tot = 0;
+  for (let x = 0; x <= n; x++) { if (x >= k) tot += pm; pm *= (n - x) / (x + 1) * p / (1 - p); }
+  return Math.min(1, tot);
+}
+const ojoPtxt = p => p < 0.01 ? '&lt;0.01' : p.toFixed(2);
 function ojoAnalisis(n, pend) {
   const horas = ojoHoras(), porLot = {}; let M = 0, R = 0, E = 0, dias = 0;
   for (const d of ojoDiasHist()) {
@@ -4167,11 +4174,13 @@ function ojoAnalisis(n, pend) {
     M++; if (lista.slice(i + 1).some(x => x.hit)) R++; E += 1 - Math.pow(1 - OJO_PL, desp);
   }
   const f = f2o, lin = [];
-  if (M >= 3) lin.push(`📈 El <b>${f(n)}</b>: las ${M} veces que salió con sorteos por delante (últimos ${dias} días), volvió a salir ese mismo día <b>${R}</b> (el azar daba ≈ ${E.toFixed(1)}).`);
+  if (M >= 3) { const pR = ojoBinSup(M, Math.min(0.999, E / M), R); lin.push(`📈 El <b>${f(n)}</b>: las ${M} veces que salió con sorteos por delante (últimos ${dias} días), volvió a salir ese mismo día <b>${R}</b> (el azar daba ≈ ${E.toFixed(1)} · p=${ojoPtxt(pR)}${pR > 0.05 ? ' → como el azar' : ''}).`); }
   const P = ojoPool();
   if (P) lin.push(`📊 Con cualquier número (${P.casos} casos): volvió a salir ese día en <b>${(100 * P.reps / P.casos).toFixed(0)}%</b> (el azar daba ${(100 * P.esp / P.casos).toFixed(0)}%).`);
-  const top = pend.map(p => { const o = porLot[p.clave]; return o ? { p, hits: o.hits, n: o.n, exp: o.n * OJO_PL } : null; }).filter(x => x && x.hits >= 1 && x.hits > x.exp).sort((a, b) => (b.hits - b.exp) - (a.hits - a.exp)).slice(0, 3);
-  lin.push(top.length ? `🔎 De las que faltan, donde más ha salido el ${f(n)}: ` + top.map(x => `${x.p.nombre} <b>${x.hits} de ${x.n}</b> (azar ≈ ${x.exp.toFixed(1)})`).join(' · ') : `🔎 Ninguna de las loterías que faltan se destaca para el ${f(n)} frente al azar.`);
+  const K = Math.max(1, pend.length);
+  const top = pend.map(p => { const o = porLot[p.clave]; if (!o) return null; const pr = ojoBinSup(o.n, OJO_PL, o.hits); return { p, hits: o.hits, n: o.n, exp: o.n * OJO_PL, pr, padj: 1 - Math.pow(1 - pr, K) }; }).filter(x => x && x.hits >= 1 && x.hits > x.exp).sort((a, b) => a.padj - b.padj).slice(0, 3);
+  const pasa = top.some(x => x.padj < 0.05);
+  lin.push(top.length ? `🔎 De las que faltan, donde más ha salido el ${f(n)}: ` + top.map(x => `${x.p.nombre} <b>${x.hits} de ${x.n}</b> (azar ≈ ${x.exp.toFixed(1)} · p ajustado=${ojoPtxt(x.padj)})`).join(' · ') + (pasa ? '\n⚠️ Esa pasa el filtro estricto: míralo en los próximos días antes de creerlo.' : `\n↳ Ninguna pasa el filtro: al mirar ${K} loterías, la que más sale casi siempre se ve así por casualidad.`) : `🔎 Ninguna de las loterías que faltan se destaca para el ${f(n)} frente al azar.`);
   return lin.join('\n');
 }
 
@@ -4271,7 +4280,9 @@ async function ojoTick() {
       await marcarEnviado(prox.map(p => `ojo-pre|${p.clave}`));
       const lin = [];
       if (calientes.length) lin.push('🔥 Calientes hoy: ' + calientes.map(n => `<b>${f2o(n)}</b> (${sal[n].length}×: ${ojoDonde(sal[n])})`).join(' · '));
-      if (palesSep.length) lin.push('🎲 Palés con los dos ya salidos (separados): ' + palesSep.map(p => `<b>${f2o(p.a)}-${f2o(p.b)}</b>`).join(', '));
+      if (palesSep.length) lin.push('🎲 Palés con los dos ya salidos (separados): ' + palesSep.map(p => `<b>${f2o(p.a)}-${f2o(p.b)}</b>`).join(', ') + ' — solo pagan si caen juntos en un mismo sorteo (≈0.06% por sorteo)');
+      const faltan = vig.todos.filter(n => !(sal[n] || []).length);
+      if (faltan.length) { const q = 1 - (() => { let c = 1; for (let i = 0; i < 3; i++) c *= (100 - faltan.length - i) / (100 - i); return c; })(); const pAlguno = 1 - Math.pow(1 - q, prox.length); lin.push(`⏳ Te faltan por salir: <b>${faltan.map(f2o).join(' · ')}</b> — ≈${(100 * pAlguno).toFixed(0)}% de que salga alguno en ${prox.length > 1 ? 'esos ' + prox.length + ' sorteos' : 'este sorteo'}`); }
       await ojoEnviar(`⏰ <b>OJO — próximo${prox.length > 1 ? 's' : ''} sorteo${prox.length > 1 ? 's' : ''}</b>: ${prox.map(p => `${p.nombre} (${p.hora}, en ${p.m - ahora} min)`).join(', ')}\n\n${lin.join('\n')}\n\n<i>Información, no una predicción: cada número tiene ≈3% por sorteo.</i>`);
     }
   }
