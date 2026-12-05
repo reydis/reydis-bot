@@ -215,7 +215,7 @@ h3{font-size:1.02rem;margin:0 0 .15em;font-weight:700}h3 a{color:var(--texto)}
 .tarjeta{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--borde);border-radius:var(--r);padding:18px 16px;min-height:128px;transition:transform .18s,border-color .18s,box-shadow .18s}
 .tarjeta:hover{transform:translateY(-3px);border-color:#36507f;box-shadow:0 12px 30px -14px rgba(34,211,238,.35)}
 .tarjeta p{margin:.8em 0 0}.tarjeta .hora{color:var(--suave);font-size:.82rem}
-.bolas{display:inline-flex;flex-wrap:wrap;gap:7px}
+.bolas{display:inline-flex;flex-wrap:wrap;gap:7px}.kbolas{display:grid;grid-template-columns:repeat(10,1fr);gap:4px;max-width:30em}.kbolas .bola.rep::after{content:none}.kbolas .bola{min-width:0;width:100%;height:auto;aspect-ratio:1;padding:0;font-size:.74rem}.mas-sorteos{margin:12px 0}.mas-sorteos summary{cursor:pointer;color:var(--ojo,#38bdf8);font-weight:700;padding:10px 0}
 .bola{display:inline-grid;place-items:center;min-width:2.45em;height:2.45em;padding:0 .35em;border-radius:999px;background:radial-gradient(circle at 32% 28%,#2c4270,#16223d);border:1px solid #35508a;font-weight:800;font-variant-numeric:tabular-nums;box-shadow:0 2px 8px rgba(0,0,0,.35)}
 .bola.rep{border-color:var(--ojo);color:#1a1200;background:radial-gradient(circle at 32% 28%,#fde68a,#f59e0b);box-shadow:0 0 14px rgba(251,191,36,.45)}
 .pend{color:var(--suave);font-style:italic;font-size:.92rem}
@@ -1402,7 +1402,15 @@ function paginaJuego(j, todos, dias) {
   const hoy = fechaRD(), ult = j.sorteos[j.sorteos.length - 1], hoyS = ult.fecha === hoy;
   const reg = reglaDe(j.nombre), recientes = j.sorteos.slice(-60).reverse();
   const fuera = reg ? j.sorteos.filter(x => x.numeros.some(n => n < reg.lo || n > reg.hi)).length : 0;
-  const filas = recientes.map(x => { const h = x.fecha === hoy; return `<tr${h ? ' class="fila-hoy"' : ''}><td><a href="${url('/resultados/' + x.fecha + '/')}">${esc(fechaCorta(x.fecha))}</a>${h ? '<span class="insignia">HOY</span>' : ''}</td><td>${h ? numerosJuegoHoy(x.o) : numerosJuego(x.o)}</td></tr>`; }).join('');
+  const esK = !!(reg && /kino/i.test(j.nombre) && ult.o.numeros.length === 20);
+  const anioHoy = hoy.slice(0, 4);
+  const fechaKino = f => new Intl.DateTimeFormat('es-DO', { timeZone: 'UTC', day: 'numeric', month: 'short', ...(f.slice(0, 4) !== anioHoy ? { year: 'numeric' } : {}) }).format(dUTC(f));
+  const kBolas = (x, i) => { const ant = new Set(((i + 1 < recientes.length ? recientes[i + 1] : null) || { o: { numeros: [] } }).o.numeros.map(Number)); return `<span class="kbolas">${[...x.o.numeros].map(Number).sort((a, b) => a - b).map(n => bola(f2(n), ant.has(n) ? ' rep' : '')).join('')}</span>`; };
+  const filaK = (x, i) => { const h = x.fecha === hoy; return `<tr${h ? ' class="fila-hoy"' : ''}><td><a href="${url('/resultados/' + x.fecha + '/')}">${esc(fechaKino(x.fecha))}</a>${h ? '<span class="insignia">HOY</span>' : ''}</td><td>${kBolas(x, i)}</td></tr>`; };
+  const filas = esK ? '' : recientes.map(x => { const h = x.fecha === hoy; return `<tr${h ? ' class="fila-hoy"' : ''}><td><a href="${url('/resultados/' + x.fecha + '/')}">${esc(fechaCorta(x.fecha))}</a>${h ? '<span class="insignia">HOY</span>' : ''}</td><td>${h ? numerosJuegoHoy(x.o) : numerosJuego(x.o)}</td></tr>`; }).join('');
+  const tablaSorteos = esK
+    ? `<div class="tabla"><table><tr><th>Día</th><th>Números</th></tr>${recientes.slice(0, 10).map((x, i) => filaK(x, i)).join('')}</table></div><details class="mas-sorteos"><summary>Ver ${recientes.length - 10} sorteos más</summary><div class="tabla"><table><tr><th>Día</th><th>Números</th></tr>${recientes.slice(10).map((x, i) => filaK(x, i + 10)).join('')}</table></div></details><p class="leyenda"><span class="bola rep" style="min-width:1.6em;height:1.6em;font-size:.7rem">00</span> = el número también salió en el sorteo anterior. Es solo una marca para mirar: no dice nada del próximo sorteo.</p>`
+    : `<div class="tabla"><table><tr><th>Día</th><th>Números</th></tr>${filas}</table></div>`;
   // Frecuencia honesta en los últimos 30 sorteos válidos
   const validos = j.sorteos.map(x => ({ ...x, numeros: principalesDe(reg, x.numeros) })).filter(x => enRegla(reg, x));
   const val = validos.slice(-30);
@@ -1418,8 +1426,8 @@ function paginaJuego(j, todos, dias) {
   const aviso = avisoDesde + (fuera ? `<p class="leyenda">Nota: ${fuera} sorteo${fuera > 1 ? 's' : ''} de este juego traen números fuera del rango oficial (${reg.lo}–${reg.hi}); se muestran tal como llegaron, pero no se usan en las estadísticas.</p>` : '');
   const cuerpo = `<h1>${esc(j.nombre)}: resultados y últimos sorteos</h1>
 <p class="sub">${esc([j.empresa, j.hora].filter(Boolean).join(' · '))}${reg ? ' · ' + esc(reg.nota) : ''}</p>
-<div class="tarjeta${hoyS ? ' hoy' : ''}"><h3>${hoyS ? 'Resultado de hoy <span class="insignia">HOY</span>' : 'Hoy: pendiente'}</h3>${hoyS ? '' : `<div class="hora">Último resultado: ${esc(fechaLarga(ult.fecha))}</div>`}<p>${hoyS ? numerosJuegoHoy(ult.o) : numerosJuego(ult.o)}</p></div>
-<h2>Últimos sorteos</h2><div class="tabla"><table><tr><th>Día</th><th>Números</th></tr>${filas}</table></div>
+<div class="tarjeta${hoyS ? ' hoy' : ''}"><h3>${hoyS ? 'Resultado de hoy <span class="insignia">HOY</span>' : 'Hoy: pendiente'}</h3>${hoyS ? '' : `<div class="hora">Último resultado: ${esc(fechaLarga(ult.fecha))}</div>`}<p>${esK ? kBolas(recientes[0], 0) : hoyS ? numerosJuegoHoy(ult.o) : numerosJuego(ult.o)}</p></div>
+<h2>Últimos sorteos</h2>${tablaSorteos}
 ${jugada}${frec}${reg && /kino/i.test(j.nombre) ? kinoExtra(validos, reg) + kinoPanel() : ''}${aviso}
 <p><a href="${url('/juegos/')}">← Todos los juegos</a> · <a class="boton" href="${url('/generador/')}#${slugJuego(j.nombre)}">🎟️ Generador de tickets</a></p>${ctaTelegram()}${avisoHonesto()}`;
   return pagina({ ruta: '/juegos/' + j.slug + '/', titulo: `${j.nombre} hoy: resultados y últimos sorteos | ${NOMBRE_SITIO}`, descripcion: `Resultado de ${j.nombre} de hoy y de los últimos sorteos, con los números que más han salido.`, cuerpo });
