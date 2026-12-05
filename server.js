@@ -4635,6 +4635,64 @@ function cruceTexto(r) {
   const e = (r.fuera.length) ? `⚠️ <b>Pareja(s) fuera del azar</b> (p&lt;${r.alfa.toFixed(5)}):\n${r.fuera.map(x => `• ${x.a} + ${x.b}`).join('\n')}\nConfírmalo con más días antes de creerlo.` : `✅ <b>Ninguna pareja se sale del azar</b> (umbral p&lt;${r.alfa.toFixed(5)}, ya corregido por mirar ${r.pares * 2} comparaciones).`;
   return `🔗 <b>Cruce entre loterías</b>\n${r.loterias} loterías · ${r.pares} parejas · ${r.dias} días\n\n<b>En total</b>\n• Comparten algún número: ${g.comp.obs} veces (azar ${g.comp.esperado.toFixed(0)}) · p=${pv(g.comp.p)}\n• Mismo primer premio: ${g.prim.obs} veces (azar ${g.prim.esperado.toFixed(0)}) · p=${pv(g.prim.p)}\n\n${e}\n\n<b>Las 3 parejas que más comparten número</b>\n${r.mejorComp.map(x => lin(x, 'comp')).join('\n')}\n\n<b>Las 3 con más primeros premios iguales</b>\n${r.mejorPrim.map(x => lin(x, 'prim')).join('\n')}\n\n<i>Con tantas parejas, siempre habrá alguna que parezca rara por casualidad: por eso solo cuenta lo que pasa el umbral. Si hay copia entre dos loterías, aparece como p muy bajo y se repite en corridas siguientes.</i>`;
 }
+// ── /donde: en qué loterías le ha salido más a tus números (solo historial) ──
+function dondeSeries() { // { clave: { nombre, dias: [[n1,n2,n3], ...] } } con todo el historial de quinielas
+  const por = {};
+  for (const d of [...estado.historico].sort((a, b) => (a.fecha < b.fecha ? -1 : 1))) {
+    for (const [k, s] of Object.entries(d.sorteos || {})) {
+      const n = s && Array.isArray(s.numeros) && s.numeros.length >= 3 ? s.numeros.slice(0, 3).map(x => parseInt(x, 10)) : null;
+      if (!n || !n.every(x => Number.isInteger(x) && x >= 0 && x <= 99)) continue;
+      (por[k] = por[k] || { nombre: s.nombre || k, dias: [] }).dias.push(n);
+    }
+  }
+  return por;
+}
+async function comandoDonde(chatId, arg) {
+  if (!TG_CHAT_IDS.includes(String(chatId)) && String(chatId) !== String(process.env.OJO_CHAT_ID || '')) return 'Este comando es personal.';
+  const t = String(arg || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+  const tipo = /super/.test(t) ? 'super' : /pale/.test(t) ? 'pale' : /quin/.test(t) ? 'quiniela' : null;
+  if (!tipo) return '📍 <b>/donde</b> te dice en qué loterías le ha salido más a tus números:\n<code>/donde quiniela</code> · <code>/donde pale</code> · <code>/donde super pale</code>';
+  const vig = await ojoVigilados();
+  const nums = vig.todos;
+  if (!nums.length) return '📍 Todavía no tengo suficiente historial para elegir tus números del día.';
+  const S = dondeSeries(), claves = Object.keys(S).filter(k => S[k].dias.length >= 30);
+  if (!claves.length) return '📍 Todavía no hay historial suficiente (30 días por lotería).';
+  const pct = (k, n) => (n ? (100 * k / n).toFixed(1) : '0') + '%';
+  const pie = '\n\n<i>Es solo el historial: no dice dónde saldrá hoy.</i>';
+  if (tipo === 'quiniela') {
+    const lin = nums.map(x => {
+      const r = claves.map(k => ({ k, n: S[k].dias.length, h: S[k].dias.filter(d => d.includes(x)).length })).sort((a, b) => b.h / b.n - a.h / a.n || b.h - a.h).slice(0, 3);
+      return `<b>${f2o(x)}</b>: ` + r.map(y => `${S[y.k].nombre} (${y.h} de ${y.n} · ${pct(y.h, y.n)})`).join(' · ');
+    });
+    return `📍 <b>Dónde sale más cada número</b> (entre las 3 primeras)\n\n${lin.join('\n')}${pie}`;
+  }
+  if (tipo === 'pale') {
+    const lin = [];
+    for (let i = 0; i < nums.length; i++) for (let j = i + 1; j < nums.length; j++) {
+      const a = nums[i], b = nums[j];
+      const r = claves.map(k => ({ k, n: S[k].dias.length, h: S[k].dias.filter(d => d.includes(a) && d.includes(b)).length })).filter(y => y.h > 0).sort((x, y) => y.h - x.h || y.n - x.n).slice(0, 3);
+      lin.push(`<b>${f2o(a)}-${f2o(b)}</b>: ` + (r.length ? r.map(y => `${S[y.k].nombre} (${y.h}×)`).join(' · ') : 'nunca salieron juntos'));
+    }
+    return `📍 <b>Dónde han salido juntos tus palés</b> (en la misma lotería, el mismo día)\n\n${lin.join('\n')}${pie}`;
+  }
+  const nom = k => (S[k] && S[k].nombre) || k;
+  const lin = [];
+  for (const [A, B] of OJO_SUPER) {
+    if (!S[A] || !S[B]) continue;
+    const dA = estado.historico.filter(d => d.sorteos && d.sorteos[A] && Array.isArray(d.sorteos[A].numeros) && d.sorteos[A].numeros.length >= 3 && d.sorteos[B] && Array.isArray(d.sorteos[B].numeros) && d.sorteos[B].numeros.length >= 3).map(d => [parseInt(d.sorteos[A].numeros[0], 10), parseInt(d.sorteos[B].numeros[0], 10)]);
+    let tot = 0; const hits = [];
+    for (let i = 0; i < nums.length; i++) for (let j = i + 1; j < nums.length; j++) {
+      const a = nums[i], b = nums[j], h = dA.filter(([x, y]) => (x === a && y === b) || (x === b && y === a)).length;
+      tot += h; if (h) hits.push(`${f2o(a)}-${f2o(b)} (${h}×)`);
+    }
+    lin.push(`<b>${nom(A)} + ${nom(B)}</b> (${dA.length} días juntos): ` + (hits.length ? hits.join(' · ') : 'ninguna pareja tuya salió en las dos 1ras'));
+  }
+  const prim = nums.map(x => {
+    const r = claves.map(k => ({ k, n: S[k].dias.length, h: S[k].dias.filter(d => d[0] === x).length })).sort((a, b) => b.h / b.n - a.h / a.n || b.h - a.h).slice(0, 2);
+    return `<b>${f2o(x)}</b> en 1ra: ` + r.map(y => `${S[y.k].nombre} (${y.h} de ${y.n})`).join(' · ');
+  });
+  return `📍 <b>Súper Palé</b> (1ra de dos loterías)\n\n${lin.join('\n')}\n\n<b>Dónde sale más cada número en 1ra</b>\n${prim.join('\n')}${pie}`;
+}
 async function comandoCruce(chatId) {
   if (!SUPABASE_ACTIVO) return 'No disponible en este momento.';
   if (!TG_CHAT_IDS.includes(String(chatId)) && String(chatId) !== String(process.env.OJO_CHAT_ID || '')) return 'Este comando es personal.';
@@ -4909,11 +4967,11 @@ app.post('/api/telegram-webhook', async (req, res) => {
       await axios.post(`https://api.telegram.org/bot${TG_TOKEN}/sendMessage`, { chat_id: chatId, text: `🇩🇴 <b>REYDIS RADAR PRO</b> 📡\n\nTu chat ID: <code>${chatId}</code>`, parse_mode: 'HTML' });
     } else if (comando === '/hoy') {
       await axios.post(`https://api.telegram.org/bot${TG_TOKEN}/sendMessage`, { chat_id: chatId, text: `🇩🇴 <b>RESULTADOS</b> — ${fechaRD()}\n\nConsulta la web para ver en tiempo real.`, parse_mode: 'HTML' });
-    } else if (['/ojo', '/kino', '/kinohistorial', '/auditoria', '/cruce', '/ok', '/cancelar', '/jugado', '/virtual'].includes(comando) && process.env.OJO_CHAT_ID && String(chatId) === String(process.env.OJO_CHAT_ID)) {
-      const resp = comando === '/ojo' ? await comandoOjo(chatId, argComando) : comando === '/auditoria' ? await comandoAuditoria(chatId, argComando) : comando === '/cruce' ? await comandoCruce(chatId) : ['/ok', '/cancelar', '/jugado', '/virtual'].includes(comando) ? await comandoFoto(chatId, comando, argComando) : await comandoKinoPersonal(chatId, comando, argComando); // el grupo privado OJO acepta /ojo y el Kino personal
+    } else if (['/ojo', '/kino', '/kinohistorial', '/auditoria', '/cruce', '/donde', '/ok', '/cancelar', '/jugado', '/virtual'].includes(comando) && process.env.OJO_CHAT_ID && String(chatId) === String(process.env.OJO_CHAT_ID)) {
+      const resp = comando === '/ojo' ? await comandoOjo(chatId, argComando) : comando === '/auditoria' ? await comandoAuditoria(chatId, argComando) : comando === '/cruce' ? await comandoCruce(chatId) : comando === '/donde' ? await comandoDonde(chatId, argComando) : ['/ok', '/cancelar', '/jugado', '/virtual'].includes(comando) ? await comandoFoto(chatId, comando, argComando) : await comandoKinoPersonal(chatId, comando, argComando); // el grupo privado OJO acepta /ojo y el Kino personal
       if (resp) await axios.post(`https://api.telegram.org/bot${TG_TOKEN}/sendMessage`, { chat_id: chatId, text: resp, parse_mode: 'HTML', disable_web_page_preview: true });
-    } else if (msg.chat.type === 'private' && ['/loterias', '/misavisos', '/avisar', '/parar', '/noavisar', '/ticket', '/mistickets', '/borrarticket', '/kino', '/kinohistorial', '/ojo', '/auditoria', '/cruce', '/ok', '/cancelar', '/jugado', '/virtual'].includes(comando)) {
-      const resp = comando === '/ojo' ? await comandoOjo(chatId, argComando) : comando === '/auditoria' ? await comandoAuditoria(chatId, argComando) : comando === '/cruce' ? await comandoCruce(chatId) : ['/ok', '/cancelar', '/jugado', '/virtual'].includes(comando) ? await comandoFoto(chatId, comando, argComando) : ['/kino', '/kinohistorial'].includes(comando) ? await comandoKinoPersonal(chatId, comando, argComando) : ['/ticket', '/mistickets', '/borrarticket'].includes(comando) ? await comandoTickets(chatId, comando, argComando) : await comandoAvisos(chatId, comando, argComando);
+    } else if (msg.chat.type === 'private' && ['/loterias', '/misavisos', '/avisar', '/parar', '/noavisar', '/ticket', '/mistickets', '/borrarticket', '/kino', '/kinohistorial', '/ojo', '/auditoria', '/cruce', '/donde', '/ok', '/cancelar', '/jugado', '/virtual'].includes(comando)) {
+      const resp = comando === '/ojo' ? await comandoOjo(chatId, argComando) : comando === '/auditoria' ? await comandoAuditoria(chatId, argComando) : comando === '/cruce' ? await comandoCruce(chatId) : comando === '/donde' ? await comandoDonde(chatId, argComando) : ['/ok', '/cancelar', '/jugado', '/virtual'].includes(comando) ? await comandoFoto(chatId, comando, argComando) : ['/kino', '/kinohistorial'].includes(comando) ? await comandoKinoPersonal(chatId, comando, argComando) : ['/ticket', '/mistickets', '/borrarticket'].includes(comando) ? await comandoTickets(chatId, comando, argComando) : await comandoAvisos(chatId, comando, argComando);
       if (resp) await axios.post(`https://api.telegram.org/bot${TG_TOKEN}/sendMessage`, { chat_id: chatId, text: resp, parse_mode: 'HTML', disable_web_page_preview: true });
     }
   } catch (e) {}
