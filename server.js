@@ -4666,32 +4666,40 @@ async function comandoDonde(chatId, arg) {
     });
     return `📍 <b>Dónde sale más cada número</b> (entre las 3 primeras)\n\n${lin.join('\n')}${pie}`;
   }
+  const fechaCorta2 = f => { const m = String(f || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? `${+m[3]}/${+m[2]}` : ''; };
+  const ordenFecha = [...estado.historico].sort((a, b) => (a.fecha < b.fecha ? -1 : 1));
+  const nombreDe = k => (S[k] && S[k].nombre) || k;
+  const nuevoDia = d => { const t = {}; for (const [k, s] of Object.entries(d.sorteos || {})) { const n = s && Array.isArray(s.numeros) && s.numeros.length >= 3 ? s.numeros.slice(0, 3).map(x => parseInt(x, 10)) : null; if (n && n.every(x => Number.isInteger(x) && x >= 0 && x <= 99)) t[k] = n; } return t; };
   if (tipo === 'pale') {
-    const lin = [];
+    const lin = []; let sin = 0;
     for (let i = 0; i < nums.length; i++) for (let j = i + 1; j < nums.length; j++) {
-      const a = nums[i], b = nums[j];
-      const r = claves.map(k => ({ k, n: S[k].dias.length, h: S[k].dias.filter(d => d.includes(a) && d.includes(b)).length })).filter(y => y.h > 0).sort((x, y) => y.h - x.h || y.n - x.n).slice(0, 3);
-      lin.push(`<b>${f2o(a)}-${f2o(b)}</b>: ` + (r.length ? r.map(y => `${S[y.k].nombre} (${y.h}×)`).join(' · ') : 'nunca salieron juntos'));
+      const a = nums[i], b = nums[j], por = {};
+      for (const d of ordenFecha) for (const [k, n] of Object.entries(nuevoDia(d))) if (n.includes(a) && n.includes(b)) { const o = (por[k] = por[k] || { h: 0, ult: d.fecha }); o.h++; o.ult = d.fecha; }
+      const r = Object.entries(por).sort((x, y) => y[1].h - x[1].h).slice(0, 3);
+      if (!r.length) { sin++; continue; }
+      lin.push(`<b>${f2o(a)}-${f2o(b)}</b>: ` + r.map(([k, o]) => `${nombreDe(k)} (${o.h}× · última ${fechaCorta2(o.ult)})`).join(' · '));
     }
-    return `📍 <b>Dónde han salido juntos tus palés</b> (en la misma lotería, el mismo día)\n\n${lin.join('\n')}${pie}`;
+    return `📍 <b>Dónde SÍ han salido juntos tus palés</b> (misma lotería, mismo día)\n\n${lin.length ? lin.join('\n') : 'Ninguna de tus parejas ha salido junta en el historial.'}${sin && lin.length ? `\n\n<i>Otras ${sin} parejas no han salido juntas nunca.</i>` : ''}${pie}`;
   }
-  const nom = k => (S[k] && S[k].nombre) || k;
-  const lin = [];
-  for (const [A, B] of OJO_SUPER) {
-    if (!S[A] || !S[B]) continue;
-    const dA = estado.historico.filter(d => d.sorteos && d.sorteos[A] && Array.isArray(d.sorteos[A].numeros) && d.sorteos[A].numeros.length >= 3 && d.sorteos[B] && Array.isArray(d.sorteos[B].numeros) && d.sorteos[B].numeros.length >= 3).map(d => [parseInt(d.sorteos[A].numeros[0], 10), parseInt(d.sorteos[B].numeros[0], 10)]);
-    let tot = 0; const hits = [];
-    for (let i = 0; i < nums.length; i++) for (let j = i + 1; j < nums.length; j++) {
-      const a = nums[i], b = nums[j], h = dA.filter(([x, y]) => (x === a && y === b) || (x === b && y === a)).length;
-      tot += h; if (h) hits.push(`${f2o(a)}-${f2o(b)} (${h}×)`);
+  // Súper Palé: la 1ra de una lotería + la 1ra de otra, el mismo día (cualquier combinación de dos loterías)
+  const combos = {};
+  for (const d of ordenFecha) {
+    const dia = nuevoDia(d), prim = Object.entries(dia).map(([k, n]) => [k, n[0]]);
+    for (let x = 0; x < nums.length; x++) for (let y = x + 1; y < nums.length; y++) {
+      const a = nums[x], b = nums[y], LA = prim.filter(([, n]) => n === a).map(([k]) => k), LB = prim.filter(([, n]) => n === b).map(([k]) => k);
+      for (const la of LA) for (const lb of LB) {
+        if (la === lb) continue;
+        const key = `${a}-${b}|${[la, lb].sort().join('|')}`, o = (combos[key] = combos[key] || { a, b, la, lb, h: 0, ult: d.fecha }); o.h++; o.ult = d.fecha;
+      }
     }
-    lin.push(`<b>${nom(A)} + ${nom(B)}</b> (${dA.length} días juntos): ` + (hits.length ? hits.join(' · ') : 'ninguna pareja tuya salió en las dos 1ras'));
   }
+  const lista = Object.values(combos).sort((x, y) => y.h - x.h || (y.ult > x.ult ? 1 : -1)).slice(0, 8);
+  const hits = lista.length ? lista.map(c => `<b>${f2o(c.a)}-${f2o(c.b)}</b>: ${f2o(c.a)} en 1ra de ${nombreDe(c.la)} + ${f2o(c.b)} en 1ra de ${nombreDe(c.lb)} (${c.h}× · última ${fechaCorta2(c.ult)})`).join('\n') : 'Ninguna de tus parejas coincidió en la 1ra de dos loterías el mismo día.';
   const prim = nums.map(x => {
-    const r = claves.map(k => ({ k, n: S[k].dias.length, h: S[k].dias.filter(d => d[0] === x).length })).sort((a, b) => b.h / b.n - a.h / a.n || b.h - a.h).slice(0, 2);
-    return `<b>${f2o(x)}</b> en 1ra: ` + r.map(y => `${S[y.k].nombre} (${y.h} de ${y.n})`).join(' · ');
+    const r = claves.map(k => ({ k, n: S[k].dias.length, h: S[k].dias.filter(d => d[0] === x).length })).filter(y => y.h > 0).sort((a, b) => b.h / b.n - a.h / a.n || b.h - a.h).slice(0, 3);
+    return `<b>${f2o(x)}</b>: ` + (r.length ? r.map(y => `${nombreDe(y.k)} (${y.h} de ${y.n})`).join(' · ') : 'no ha salido en 1ra');
   });
-  return `📍 <b>Súper Palé</b> (1ra de dos loterías)\n\n${lin.join('\n')}\n\n<b>Dónde sale más cada número en 1ra</b>\n${prim.join('\n')}${pie}`;
+  return `📍 <b>Dónde SÍ han coincidido en 1ra</b> (Súper Palé: dos loterías, el mismo día)\n\n${hits}\n\n<b>Dónde ha salido cada número en 1ra</b>\n${prim.join('\n')}${pie}`;
 }
 async function comandoCruce(chatId) {
   if (!SUPABASE_ACTIVO) return 'No disponible en este momento.';
