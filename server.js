@@ -4658,7 +4658,7 @@ async function comandoDonde(chatId, arg) {
   const S = dondeSeries(), claves = Object.keys(S).filter(k => S[k].dias.length >= 30);
   if (!claves.length) return '📍 Todavía no hay historial suficiente (30 días por lotería).';
   const pct = (k, n) => (n ? (100 * k / n).toFixed(1) : '0') + '%';
-  const pie = '\n\n<i>Es solo el historial: no dice dónde saldrá hoy.</i>';
+  const pie = '';
   if (tipo === 'quiniela') {
     const lin = nums.map(x => {
       const r = claves.map(k => ({ k, n: S[k].dias.length, h: S[k].dias.filter(d => d.includes(x)).length })).sort((a, b) => b.h / b.n - a.h / a.n || b.h - a.h).slice(0, 3);
