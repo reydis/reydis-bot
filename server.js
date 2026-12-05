@@ -4308,6 +4308,11 @@ async function ojoTick() {
     let av = ''; try { const f = await ojoLeer(`?fecha=eq.${hoy}&evaluado=eq.true&select=salio,esperado`); if (f.length) av = `\n👁 Avisos de hoy: <b>${f.filter(x => x.salio).length} de ${f.length}</b> salieron después (azar ≈ ${f.reduce((s, x) => s + Number(x.esperado || 0), 0).toFixed(1)})`; } catch (e) {}
     await ojoEnviar(`🌙 <b>OJO — cierre del día</b> ${hoy}\n\n${lin.join('\n')}\n\nSalieron <b>${salieron.length} de ${vig.todos.length}</b>\n🎲 Palés completos: ${palesOk.length ? palesOk.map(p => `<b>${f2o(p.a)}-${f2o(p.b)}</b> en ${p.juntos.map(x => x.nombre).join(', ')}`).join(' · ') : 'ninguno'}`);
   }
+  // 4) Domingo, después del cierre: marcador semanal de las pruebas virtuales (sin dinero)
+  if (diaSemanaRD() === 'Sun' && hechos >= 8 && yaEnviado('ojo-cierre') && !yaEnviado('ojo-semana')) {
+    await marcarEnviado('ojo-semana');
+    try { await ojoEnviar('📅 <b>Resumen de la semana</b>\n\n' + await virtualMarcador()); } catch (e) { console.error('⚠️ resumen semanal:', e.message); }
+  }
 }
 
 // Comando /ojo (solo dueño): estado, agregar números, quitar, récord
