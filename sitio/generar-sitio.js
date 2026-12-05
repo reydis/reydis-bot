@@ -1386,6 +1386,7 @@ function kinoPanel() {
 <div id="kp-aud">Cargando la auditoría… (si el servidor estaba dormido puede tardar hasta un minuto)</div>
 <h3>🧪 Métodos de elegir números, en prueba</h3><div id="kp-vir"></div>
 <h3>📒 Historial de auditorías</h3><div id="kp-his"></div>
+<div id="kp-privado" hidden>
 <h2 id="verifica-ticket">📷 Verifica tu ticket con la cámara</h2>
 <p>Solo para el dueño de la página: toma una foto de tu ticket físico del Súper Kino y se revisa solo, línea por línea, sin escribir números. Pide una clave la primera vez.</p>
 <div class="gen-form"><label>Clave<input id="kp-clave" type="password" autocomplete="off" placeholder="Tu clave" style="${estiloIn}"></label>
@@ -1393,6 +1394,7 @@ function kinoPanel() {
 <div id="kp-res"></div>
 <p class="leyenda">Cada línea cobra sola (0 o 5+ aciertos): los aciertos de una línea no se suman a otra. Tapa el código de barras si compartes la foto: el ticket es al portador.</p>
 <h3>🎟️ Mis tickets</h3><p><button class="boton" id="kp-mis-b" type="button">Ver mis tickets</button></p><div id="kp-mis"></div>
+</div>
 <style>#kp-vir .tabla,#kp-his .tabla,#kp-aud .tabla{padding:4px 6px}#kp-vir th,#kp-vir td,#kp-his th,#kp-his td,#kp-aud th,#kp-aud td{font-size:13px;padding:7px 5px;line-height:1.3}</style><script>window.KPAPI=${JSON.stringify(API_BOT)};</script><script>${JS_KINO_PANEL}</script>`;
 }
 
