@@ -2065,6 +2065,34 @@ function carteraPales(dias) {
 <p class="leyenda">${pasa ? `🚨 ${pasa} lotería(s) pasa(n) la regla estricta (umbral ${alfa.toExponential(1)} por mirar ${filas.length} loterías).` : `Ninguna lotería pasa la regla estricta (umbral ${alfa.toExponential(1)} por mirar ${filas.length} loterías): las diferencias son las que da la suerte.`} Los palés pagan mucho pero salen poco; no hay forma de saber en cuál lotería saldrán.</p>`;
 }
 
+// 📜 Historial de las parejas de hoy: en qué loterías y en qué fechas ya salieron juntas (palé) o en 1ra de dos loterías (súper palé)
+function historialPalesSuper(dias, pales) {
+  if (!pales || !pales.length) return '';
+  const orden = [...dias].sort((a, b) => (a.fecha < b.fecha ? -1 : 1));
+  const filasP = [], filasS = [];
+  let conP = 0, conS = 0;
+  for (const x of pales) {
+    const [a, b] = x.p, ev = [], evS = [];
+    for (const d of orden) {
+      const q = Object.entries(d.quinielas || {});
+      for (const [k, nums] of q) if (nums.includes(a) && nums.includes(b)) ev.push({ f: d.fecha, k });
+      const LA = q.filter(([, n]) => n[0] === a).map(([k]) => k), LB = q.filter(([, n]) => n[0] === b).map(([k]) => k);
+      for (const la of LA) for (const lb of LB) if (la !== lb) evS.push({ f: d.fecha, la, lb });
+    }
+    const par = bola(f2(a)) + bola(f2(b));
+    if (ev.length) { conP++; filasP.push(`<tr><td>${par}</td><td><strong>${ev.length}×</strong></td><td><small>${ev.slice(-4).reverse().map(e => `${esc(fechaMini(e.f))} · ${esc(nombreLoteria(e.k))}`).join('<br>')}</small></td></tr>`); }
+    if (evS.length) { conS++; filasS.push(`<tr><td>${par}</td><td><strong>${evS.length}×</strong></td><td><small>${evS.slice(-4).reverse().map(e => `${esc(fechaMini(e.f))} · ${f2(a)} en ${esc(nombreLoteria(e.la))} + ${f2(b)} en ${esc(nombreLoteria(e.lb))}`).join('<br>')}</small></td></tr>`); }
+  }
+  const tabla = (f, vacio) => f.length ? `<div class="tabla" style="overflow-x:auto"><table><tr><th>Pareja</th><th>Veces</th><th>Cuándo y dónde (las 4 más recientes)</th></tr>${f.join('')}</table></div>` : `<p class="leyenda">${vacio}</p>`;
+  return `<h2>📜 Dónde y cuándo ya salieron los palés de hoy</h2>
+<p>Estas son las 10 parejas de hoy. Aquí ves las que <strong>ya han salido juntas</strong> en el historial, con la lotería y la fecha, para orientarte.</p>
+<h3>Palé: los dos números en la misma lotería</h3>
+${tabla(filasP, 'Ninguna de las parejas de hoy ha salido junta en el historial.')}
+<h3>Súper Palé: la 1ra de una lotería + la 1ra de otra, el mismo día</h3>
+${tabla(filasS, 'Ninguna de las parejas de hoy ha coincidido en la 1ra de dos loterías en el historial.')}
+<p class="leyenda">${conP} de ${pales.length} parejas han salido juntas en alguna lotería; ${conS} han coincidido en la 1ra de dos loterías. Es solo historial: sirve para ver cómo se ha comportado cada pareja, no dice cuál sale hoy. Que una pareja haya salido antes no la hace más probable ahora.</p>`;
+}
+
 // 🎲 Página de palés: los 10 palés del día, dónde salió cada número, aciertos recientes y récord contra el azar
 function paginaPales(dias) {
   const r = calcularRadar(dias);
@@ -2088,6 +2116,7 @@ function paginaPales(dias) {
 ${r.pales.length ? `<div class="tarjeta compacta"><h2>Hoy: ${acert} de 10 palés acertados</h2><div class="tabla" style="overflow-x:auto"><table><tr><th>Palé</th><th>Dónde salió cada número</th><th>Estado</th></tr>${filasHoy}</table></div>${palLeyenda}</div>` : '<div class="tarjeta compacta"><p>Todavía no hay datos suficientes para armar los palés de hoy.</p></div>'}
 <h2>Palés acertados, últimos 14 días</h2>
 <div class="tabla" style="overflow-x:auto"><table><tr><th>Día</th><th>Palés que salieron juntos</th></tr>${filasRec || '<tr><td colspan="2">Sin datos todavía.</td></tr>'}</table></div>
+${historialPalesSuper(dias, r.pales)}
 ${carteraPales(dias)}
 <h2>Récord contra el azar (${r.dias} días)</h2>
 <div class="tarjeta compacta"><p>Palés acertados: <strong>${r.palesHits}</strong>. Lo esperado si los números fueran al azar: <strong>${r.palesEsp.toFixed(1)}</strong>. Resultado real / azar: <strong>${veces}</strong>.</p><p class="leyenda">Cerca de 1.00× significa que el método no hace nada distinto al azar. Un palé es difícil: cada sorteo trae solo 3 de las 4,950 parejas posibles.</p></div>
