@@ -3866,7 +3866,7 @@ async function revisarTicketsKino(nuevos) {
       const personal = t.origen === 'kino-personal' || t.origen === 'kino-foto';
       if (personal) { hayPersonal = true; jugado += KINO_TICKET.precio; devuelto += pago; }
       const marcados = mios.map(n => salieron.has(n) ? `<b>${f(n)}</b>✅` : f(n)).join(' ');
-      lineas.push(`${chatId === 'ojofoto' ? `<b>Línea ${i + 1}</b>` : personal ? `<b>Ticket ${i + 1}</b>${t.metodo ? ` · ${t.metodo}` : ''}` : '🎟️ <b>Tu ticket</b>'}\n${marcados}\n→ <b>${hits.length} aciertos</b>${pago > 0 ? ` · paga <b>${dinero(pago)}</b>${pago > 100000 ? ' <i>(antes de impuestos)</i>' : ''}` : ' · no pagó'}`);
+      lineas.push(`${chatId === 'ojofoto' ? `<b>Línea ${i + 1}</b>` : personal ? `<b>Ticket ${i + 1}</b>${t.metodo ? ` · ${t.metodo}` : ''}` : '🎟️ <b>Tu ticket</b>'}\n${marcados}\n→ <b>${hits.length} ${hits.length === 1 ? 'acierto' : 'aciertos'}</b>${pago > 0 ? ` · paga <b>${dinero(pago)}</b>${pago > 100000 ? ' <i>(antes de impuestos)</i>' : ''}` : ' · no pagó'}`);
       parches.push({ id: t.id, hits: hits.length, pago });
     });
     let texto = `🎟️ <b>${chatId === 'ojofoto' ? '📷 Resultado de tu ticket jugado (Súper Kino)' : hayPersonal ? 'Rey, así les fue a tus tickets del Súper Kino' : 'Resultado de tu ticket del Súper Kino'}</b>\n\n${lineas.join('\n\n')}`;
@@ -3939,6 +3939,26 @@ async function kinoUsos() { // cuántos tickets lleva cada método (para rotar)
     const u = {}; r.data.forEach(t => { u[t.metodo] = (u[t.metodo] || 0) + 1; }); return u;
   } catch (e) { return {}; }
 }
+// Que los 4 tickets no se parezcan entre sí: máx. KINO_MAX_TRASLAPE números repetidos entre dos tickets.
+// No cambia lo que se espera acertar (2.4 por línea) pero sube un poco la chance de que alguna línea pague.
+const KINO_MAX_TRASLAPE = 3;
+function kinoDiversificar(tickets, rank, lo, hi) {
+  const pos = n => { const i = rank.indexOf(n); return i < 0 ? 999 : i; };
+  const todos = () => new Set(tickets.flatMap(t => t.numeros));
+  for (let i = 1; i < tickets.length; i++) for (let j = 0; j < i; j++) {
+    let guarda = 0;
+    while (guarda++ < 20) {
+      const comunes = tickets[i].numeros.filter(n => tickets[j].numeros.includes(n));
+      if (comunes.length <= KINO_MAX_TRASLAPE) break;
+      const quitar = comunes.sort((a, b) => pos(b) - pos(a))[0], usados = todos();
+      let nuevo = rank.find(n => !usados.has(n));
+      if (nuevo === undefined) for (let n = lo; n <= hi; n++) if (!usados.has(n)) { nuevo = n; break; }
+      if (nuevo === undefined) break;
+      tickets[i].numeros = tickets[i].numeros.map(n => n === quitar ? nuevo : n).sort((x, y) => x - y);
+    }
+  }
+  return tickets;
+}
 function kinoGenerar4(serieNums, usos = {}) {
   const { lo, hi, pick } = KINO_TICKET;
   const ord = a => [...a].sort((x, y) => x - y);
@@ -3954,7 +3974,7 @@ function kinoGenerar4(serieNums, usos = {}) {
     while (vistos.has(t.numeros.join(',')) && extra < rank.length) { t.numeros = ord([...t.numeros.slice(0, -1), rank[extra++]].filter((x, i, a) => a.indexOf(x) === i)); if (t.numeros.length < pick) t.numeros = ord(aleatorios(pick, lo, hi)); }
     vistos.add(t.numeros.join(','));
   }
-  return tickets;
+  return kinoDiversificar(tickets, rank, lo, hi);
 }
 // Veredicto honesto de un método: aciertos totales contra lo que daría el azar (hipergeométrica: 10 de 84, salen 20)
 function kinoVeredicto(n, hits) {
@@ -4721,7 +4741,7 @@ async function fotoGuardar(chatId, lineas, fecha) { // lineas: [{n, nums}]
   let jugado = 0, devuelto = 0;
   const lin = filas.map((r, i) => {
     const mios = r.numeros.split(',').map(Number); jugado += KINO_TICKET.precio; devuelto += r.pago;
-    return `<b>Línea ${nuevas[i].n}</b>\n${mios.map(n => salieron.has(n) ? `<b>${f(n)}</b>✅` : f(n)).join(' ')}\n→ <b>${r.aciertos} aciertos</b>${r.pago > 0 ? ` · paga <b>${dinero(r.pago)}</b>${r.pago > 100000 ? ' <i>(antes de impuestos)</i>' : ''}` : ' · no pagó'}`;
+    return `<b>Línea ${nuevas[i].n}</b>\n${mios.map(n => salieron.has(n) ? `<b>${f(n)}</b>✅` : f(n)).join(' ')}\n→ <b>${r.aciertos} ${r.aciertos === 1 ? 'acierto' : 'aciertos'}</b>${r.pago > 0 ? ` · paga <b>${dinero(r.pago)}</b>${r.pago > 100000 ? ' <i>(antes de impuestos)</i>' : ''}` : ' · no pagó'}`;
   });
   return t + `📷 <b>Resultado de tu ticket (sorteo ${fecha})</b>\n\n${lin.join('\n\n')}\n\n💵 Jugado ${dinero(jugado)} · devuelto <b>${dinero(devuelto)}</b>\n<i>Cada línea cobra sola (0 o 5+ aciertos): los aciertos de una línea no se suman a otra. El azar devuelve ~56%. Verifica siempre con tu ticket oficial.</i>`;
 }
