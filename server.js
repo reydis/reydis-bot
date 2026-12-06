@@ -4275,6 +4275,8 @@ async function ojoTick() {
   if (!vig.todos.length) return;
   const sal = ojoSalidasHoy(), pend = ojoPendientes();
   const nSorteos = Object.keys(estado.sorteos).length;
+  // 0) Demo del Palé (dinero ficticio): cierra lo que ya salió y arma el ticket del día
+  try { await paleDemoLiquidar(); await paleDemoArmar(vig.radar); } catch (e) { console.error('⚠️ pale-demo:', e.response ? JSON.stringify(e.response.data).slice(0, 200) : e.message); }
 
   // 1) Resumen de la mañana
   if (ahora >= OJO.minManana && ahora <= OJO.maxManana && !yaEnviado('ojo-manana') && pend.length) {
@@ -4311,11 +4313,97 @@ async function ojoTick() {
     let av = ''; try { const f = await ojoLeer(`?fecha=eq.${hoy}&evaluado=eq.true&select=salio,esperado`); if (f.length) av = `\n👁 Avisos de hoy: <b>${f.filter(x => x.salio).length} de ${f.length}</b> salieron después (azar ≈ ${f.reduce((s, x) => s + Number(x.esperado || 0), 0).toFixed(1)})`; } catch (e) {}
     await ojoEnviar(`🌙 <b>OJO — cierre del día</b> ${hoy}\n\n${lin.join('\n')}\n\nSalieron <b>${salieron.length} de ${vig.todos.length}</b>\n🎲 Palés completos: ${palesOk.length ? palesOk.map(p => `<b>${f2o(p.a)}-${f2o(p.b)}</b> en ${p.juntos.map(x => x.nombre).join(', ')}`).join(' · ') : 'ninguno'}`);
   }
+  try { await paleDemoCierre(); } catch (e) { console.error('⚠️ demo-cierre:', e.message); }
   // 4) Domingo, después del cierre: marcador semanal de las pruebas virtuales (sin dinero)
   if (diaSemanaRD() === 'Sun' && hechos >= 8 && yaEnviado('ojo-cierre') && !yaEnviado('ojo-semana')) {
     await marcarEnviado('ojo-semana');
-    try { await ojoEnviar('📅 <b>Resumen de la semana</b>\n\n' + await virtualMarcador()); } catch (e) { console.error('⚠️ resumen semanal:', e.message); }
+    try { await ojoEnviar('📅 <b>Resumen de la semana</b>\n\n' + await virtualMarcador() + '\n\n' + await paleDemoResumen()); } catch (e) { console.error('⚠️ resumen semanal:', e.message); }
   }
+}
+
+// ── 💵 PALÉ DEMO: dinero ficticio (banca RD$1,000). Cada día juega las 10 parejas de los 5 números en cada lotería que falta ──
+// Paga por RD$1: 1ra+2da o 1ra+3ra → RD$1,000 · 2da+3ra → RD$100. Se guarda en la tabla tickets (origen 'pale-demo', una fila por lotería).
+const PALE_DEMO = { banca: 1000, apuesta: 1, pagos: { '1-2': 1000, '1-3': 1000, '2-3': 100 }, etiqueta: { '1-2': '1ra y 2da', '1-3': '1ra y 3ra', '2-3': '2da y 3ra' } };
+const PALE_DEMO_FILA = 10 * PALE_DEMO.apuesta; // 10 parejas por lotería
+const signoRD = n => (n >= 0 ? '+' : '−') + dinero(Math.abs(n));
+function paleDemoPares(nums) { const o = []; for (let i = 0; i < nums.length; i++) for (let j = i + 1; j < nums.length; j++) o.push([nums[i], nums[j]]); return o; }
+function paleDemoPago(nums5, salio) { // salio = [1ra, 2da, 3ra]
+  const pos = {}; salio.slice(0, 3).map(Number).forEach((n, i) => { if (pos[n] === undefined) pos[n] = i + 1; });
+  const hits = []; let pago = 0;
+  for (const [a, b] of paleDemoPares(nums5)) {
+    if (pos[a] === undefined || pos[b] === undefined) continue;
+    const k = [pos[a], pos[b]].sort((x, y) => x - y).join('-'), p = (PALE_DEMO.pagos[k] || 0) * PALE_DEMO.apuesta;
+    hits.push({ a, b, k, pago: p }); pago += p;
+  }
+  return { pago, hits };
+}
+async function paleDemoSaldo() {
+  const r = await axios.get(sbTickets('?origen=eq.pale-demo&select=id,fecha,metodo,numeros,revisado,aciertos,pago&order=id.asc&limit=20000'), { headers: SB_HEADERS(), timeout: 15000 });
+  const filas = r.data, jugado = filas.length * PALE_DEMO_FILA, cobrado = filas.reduce((s, x) => s + (Number(x.pago) || 0), 0);
+  return { filas, jugado, cobrado, saldo: PALE_DEMO.banca - jugado + cobrado };
+}
+async function paleDemoArmar(radar) { // una vez al día: juega las loterías que todavía no han sorteado
+  const hoy = fechaRD();
+  if (minutosActualesRD() < OJO.minManana || yaEnviado('pale-demo-ticket') || radar.length < 5) return;
+  const pend = ojoPendientes(); if (!pend.length) return;
+  const sd = await paleDemoSaldo();
+  const yaHoy = new Set(sd.filas.filter(x => x.fecha === hoy).map(x => x.metodo));
+  let saldo = sd.saldo; const jug = [];
+  for (const p of pend) { if (yaHoy.has(p.clave)) continue; if (saldo < PALE_DEMO_FILA) break; jug.push(p); saldo -= PALE_DEMO_FILA; }
+  if (!jug.length) { await marcarEnviado('pale-demo-ticket'); return; }
+  try {
+    await axios.post(sbTickets(), jug.map(p => ({ chat_id: 0, juego: 'pale', numeros: radar.join(','), fecha: hoy, metodo: p.clave, origen: 'pale-demo' })), { headers: { ...SB_HEADERS(), Prefer: 'return=minimal' }, timeout: 15000 });
+  } catch (e) {
+    console.error('⚠️ pale-demo:', e.response ? JSON.stringify(e.response.data).slice(0, 200) : e.message);
+    if (!yaEnviado('pale-demo-error')) { await marcarEnviado('pale-demo-error'); await ojoEnviar('⚠️ No pude guardar el ticket demo del Palé. Aviso a Claude para revisarlo.'); }
+    return;
+  }
+  await marcarEnviado('pale-demo-ticket');
+  const costo = jug.length * PALE_DEMO_FILA, parcial = jug.length < pend.filter(p => !yaHoy.has(p.clave)).length;
+  await ojoEnviar(`🧾 <b>Ticket de práctica · Palé</b> (dinero demo)\n\nNúmeros: <b>${radar.map(f2o).join(' · ')}</b>\n🎲 Parejas (RD$${PALE_DEMO.apuesta} cada una): ${paleDemoPares(radar).map(([a, b]) => `${f2o(a)}-${f2o(b)}`).join(', ')}\n\n📍 En ${jug.length} lotería${jug.length > 1 ? 's' : ''}${parcial ? ' (con lo que queda de banca)' : ' que faltan hoy'}:\n${jug.map(p => `• ${p.nombre} ${p.hora}`).join('\n')}\n\n💵 Juega <b>${dinero(costo)}</b> (${jug.length} × 10 parejas)\n🏦 Banca: ${dinero(sd.saldo)} → <b>${dinero(saldo)}</b>\n💰 Paga por RD$1: 1ra+2da o 1ra+3ra ${dinero(PALE_DEMO.pagos['1-2'])} · 2da+3ra ${dinero(PALE_DEMO.pagos['2-3'])}`);
+}
+async function paleDemoLiquidar() { // revisa los tickets con resultado; solo avisa cuando sale un palé
+  const sd = await paleDemoSaldo(), hoy = fechaRD(), pend = sd.filas.filter(x => !x.revisado);
+  if (!pend.length) return;
+  const lin = []; let cerrados = 0;
+  for (const f of pend) {
+    const fuente = f.fecha === hoy ? estado.sorteos : ((estado.historico.find(d => d.fecha === f.fecha) || {}).sorteos);
+    if (!fuente) continue;
+    const s = fuente[f.metodo], hayRes = s && s.numeros && s.numeros.length >= 3;
+    if (!hayRes && f.fecha >= hoy) continue; // todavía no sortea
+    const r = hayRes ? paleDemoPago(String(f.numeros).split(',').map(Number), s.numeros) : { pago: 0, hits: [] };
+    await axios.patch(sbTickets(`?id=eq.${f.id}`), { revisado: true, aciertos: r.hits.length, pago: r.pago }, { headers: { ...SB_HEADERS(), Prefer: 'return=minimal' }, timeout: 15000 });
+    cerrados++;
+    if (r.hits.length) lin.push(`💰 <b>PALÉ DEMO</b> en ${s.nombre}: ${r.hits.map(h => `<b>${f2o(h.a)}-${f2o(h.b)}</b> (${PALE_DEMO.etiqueta[h.k]}) cobra ${dinero(h.pago)}`).join(' · ')}`);
+  }
+  if (!cerrados) return;
+  const nuevo = await paleDemoSaldo();
+  if (lin.length) await ojoEnviar(`${lin.join('\n')}\n🏦 Banca: <b>${dinero(nuevo.saldo)}</b>`);
+  if (nuevo.saldo < PALE_DEMO_FILA && nuevo.filas.every(x => x.revisado)) await ojoEnviar(`🏁 <b>Se acabó la banca demo del Palé</b>\n${paleDemoTexto(nuevo)}`);
+}
+function paleDemoTexto(sd) {
+  const por = {}; for (const f of sd.filas) { const d = (por[f.fecha] = por[f.fecha] || { jug: 0, cob: 0, hits: 0, pend: 0 }); d.jug += PALE_DEMO_FILA; d.cob += Number(f.pago) || 0; d.hits += f.aciertos || 0; if (!f.revisado) d.pend++; }
+  const dias = Object.entries(por).sort((a, b) => (a[0] < b[0] ? 1 : -1)).slice(0, 7);
+  const neto = sd.cobrado - sd.jugado, hits = sd.filas.reduce((s, x) => s + (x.aciertos || 0), 0);
+  return `Jugado ${dinero(sd.jugado)} · cobrado ${dinero(sd.cobrado)} → <b>${signoRD(neto)}</b>\n🏦 Banca: <b>${dinero(sd.saldo)}</b> (empezó con ${dinero(PALE_DEMO.banca)})\n🎲 Palés que salieron: <b>${hits}</b> en ${sd.filas.length} sorteos jugados\n\n` + dias.map(([f, d]) => `• ${f}: jugó ${dinero(d.jug)} · cobró ${dinero(d.cob)}${d.pend ? ` · ${d.pend} sin resultado` : ''}`).join('\n');
+}
+async function paleDemoResumen() {
+  const sd = await paleDemoSaldo();
+  if (!sd.filas.length) return '💵 La banca demo del Palé todavía no ha jugado.';
+  return `💵 <b>Banca demo del Palé</b>\n${paleDemoTexto(sd)}`;
+}
+async function paleDemoCierre() { // después del cierre del día: lo jugado, lo cobrado y la banca
+  if (!yaEnviado('ojo-cierre') || yaEnviado('ojo-demo-cierre')) return;
+  const hoy = fechaRD(), sd = await paleDemoSaldo(), h = sd.filas.filter(x => x.fecha === hoy);
+  if (!h.length) return;
+  await marcarEnviado('ojo-demo-cierre');
+  const jug = h.length * PALE_DEMO_FILA, cob = h.reduce((s, x) => s + (Number(x.pago) || 0), 0), hits = h.reduce((s, x) => s + (x.aciertos || 0), 0), sinRes = h.filter(x => !x.revisado).length;
+  await ojoEnviar(`💵 <b>Demo Palé — cierre de hoy</b>\n\nJugó ${dinero(jug)} en ${h.length} loterías · cobró ${dinero(cob)} → <b>${signoRD(cob - jug)}</b>\n🎲 Palés que salieron hoy: <b>${hits}</b>${sinRes ? `\n(${sinRes} sorteo${sinRes > 1 ? 's' : ''} sin resultado)` : ''}\n\n🏦 Banca: <b>${dinero(sd.saldo)}</b> · acumulado ${signoRD(sd.cobrado - sd.jugado)}`);
+}
+async function comandoDemo(chatId) {
+  if (!TG_CHAT_IDS.includes(String(chatId)) && String(chatId) !== String(process.env.OJO_CHAT_ID || '')) return 'Este comando es personal.';
+  if (!SUPABASE_ACTIVO) return 'No disponible en este momento.';
+  try { return await paleDemoResumen(); } catch (e) { console.error('⚠️ demo:', e.message); return 'No pude leer la banca demo ahora. Intenta en un momento.'; }
 }
 
 // Comando /ojo (solo dueño): estado, agregar números, quitar, récord
@@ -4978,11 +5066,11 @@ app.post('/api/telegram-webhook', async (req, res) => {
       await axios.post(`https://api.telegram.org/bot${TG_TOKEN}/sendMessage`, { chat_id: chatId, text: `🇩🇴 <b>REYDIS RADAR PRO</b> 📡\n\nTu chat ID: <code>${chatId}</code>`, parse_mode: 'HTML' });
     } else if (comando === '/hoy') {
       await axios.post(`https://api.telegram.org/bot${TG_TOKEN}/sendMessage`, { chat_id: chatId, text: `🇩🇴 <b>RESULTADOS</b> — ${fechaRD()}\n\nConsulta la web para ver en tiempo real.`, parse_mode: 'HTML' });
-    } else if (['/ojo', '/kino', '/kinohistorial', '/auditoria', '/cruce', '/donde', '/ok', '/cancelar', '/jugado', '/virtual'].includes(comando) && process.env.OJO_CHAT_ID && String(chatId) === String(process.env.OJO_CHAT_ID)) {
-      const resp = comando === '/ojo' ? await comandoOjo(chatId, argComando) : comando === '/auditoria' ? await comandoAuditoria(chatId, argComando) : comando === '/cruce' ? await comandoCruce(chatId) : comando === '/donde' ? await comandoDonde(chatId, argComando) : ['/ok', '/cancelar', '/jugado', '/virtual'].includes(comando) ? await comandoFoto(chatId, comando, argComando) : await comandoKinoPersonal(chatId, comando, argComando); // el grupo privado OJO acepta /ojo y el Kino personal
+    } else if (['/ojo', '/kino', '/kinohistorial', '/auditoria', '/cruce', '/donde', '/demo', '/ok', '/cancelar', '/jugado', '/virtual'].includes(comando) && process.env.OJO_CHAT_ID && String(chatId) === String(process.env.OJO_CHAT_ID)) {
+      const resp = comando === '/ojo' ? await comandoOjo(chatId, argComando) : comando === '/auditoria' ? await comandoAuditoria(chatId, argComando) : comando === '/cruce' ? await comandoCruce(chatId) : comando === '/donde' ? await comandoDonde(chatId, argComando) : comando === '/demo' ? await comandoDemo(chatId) : ['/ok', '/cancelar', '/jugado', '/virtual'].includes(comando) ? await comandoFoto(chatId, comando, argComando) : await comandoKinoPersonal(chatId, comando, argComando); // el grupo privado OJO acepta /ojo y el Kino personal
       if (resp) await axios.post(`https://api.telegram.org/bot${TG_TOKEN}/sendMessage`, { chat_id: chatId, text: resp, parse_mode: 'HTML', disable_web_page_preview: true });
-    } else if (msg.chat.type === 'private' && ['/loterias', '/misavisos', '/avisar', '/parar', '/noavisar', '/ticket', '/mistickets', '/borrarticket', '/kino', '/kinohistorial', '/ojo', '/auditoria', '/cruce', '/donde', '/ok', '/cancelar', '/jugado', '/virtual'].includes(comando)) {
-      const resp = comando === '/ojo' ? await comandoOjo(chatId, argComando) : comando === '/auditoria' ? await comandoAuditoria(chatId, argComando) : comando === '/cruce' ? await comandoCruce(chatId) : comando === '/donde' ? await comandoDonde(chatId, argComando) : ['/ok', '/cancelar', '/jugado', '/virtual'].includes(comando) ? await comandoFoto(chatId, comando, argComando) : ['/kino', '/kinohistorial'].includes(comando) ? await comandoKinoPersonal(chatId, comando, argComando) : ['/ticket', '/mistickets', '/borrarticket'].includes(comando) ? await comandoTickets(chatId, comando, argComando) : await comandoAvisos(chatId, comando, argComando);
+    } else if (msg.chat.type === 'private' && ['/loterias', '/misavisos', '/avisar', '/parar', '/noavisar', '/ticket', '/mistickets', '/borrarticket', '/kino', '/kinohistorial', '/ojo', '/auditoria', '/cruce', '/donde', '/demo', '/ok', '/cancelar', '/jugado', '/virtual'].includes(comando)) {
+      const resp = comando === '/ojo' ? await comandoOjo(chatId, argComando) : comando === '/auditoria' ? await comandoAuditoria(chatId, argComando) : comando === '/cruce' ? await comandoCruce(chatId) : comando === '/donde' ? await comandoDonde(chatId, argComando) : comando === '/demo' ? await comandoDemo(chatId) : ['/ok', '/cancelar', '/jugado', '/virtual'].includes(comando) ? await comandoFoto(chatId, comando, argComando) : ['/kino', '/kinohistorial'].includes(comando) ? await comandoKinoPersonal(chatId, comando, argComando) : ['/ticket', '/mistickets', '/borrarticket'].includes(comando) ? await comandoTickets(chatId, comando, argComando) : await comandoAvisos(chatId, comando, argComando);
       if (resp) await axios.post(`https://api.telegram.org/bot${TG_TOKEN}/sendMessage`, { chat_id: chatId, text: resp, parse_mode: 'HTML', disable_web_page_preview: true });
     }
   } catch (e) {}
