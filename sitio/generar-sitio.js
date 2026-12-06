@@ -346,14 +346,20 @@ const nombreLoteria = k => (LOTERIAS.find(l => l.clave === k) || { nombre: k }).
 // 🎲 Palés: todas las parejas entre los 5 números del día (10 parejas). Un palé sale si los dos números caen en el mismo sorteo.
 const PARES_PROB = 3 / 4950; // en un sorteo salen 3 números = 3 parejas posibles de las 4,950 que existen
 const paresDe = a => { const o = []; for (let i = 0; i < a.length; i++) for (let j = i + 1; j < a.length; j++) o.push([a[i], a[j]]); return o; };
-// 🔗 Súper Palé: el 1.er premio de dos sorteos que se juegan juntos (Leidsa + Nacional; Real + Gana Más). Gana si la pareja de números coincide, en cualquier orden.
-const SUPER_PARES = [['leidsa', 'nacional'], ['real_t', 'gana_mas']];
+// 🔗 Súper Palé: el 1.er premio de dos loterías DISTINTAS el mismo día (cualquier combinación de quinielas; los juegos especiales no entran).
+// Un boleto es una pareja de números + una pareja de loterías. Gana si los dos números salen en 1ra, cada uno en una de las dos loterías, en cualquier orden.
 const PAGO_SUPER = 3000; // pago de referencia por cada RD$1 (confirmar con la banca)
-const SUPER_PROB = 2 / 10000; // una pareja concreta (cualquier orden) entre los 100×100 posibles
-const superDe = (top, quin) => SUPER_PARES.map(([a, b]) => {
-  const x = quin[a] && quin[a][0], y = quin[b] && quin[b][0];
-  return { a, b, x, y, n: (x !== undefined && top.includes(x) ? 1 : 0) + (y !== undefined && top.includes(y) ? 1 : 0), ok: x !== undefined && y !== undefined, gano: x !== undefined && y !== undefined && x !== y && top.includes(x) && top.includes(y) };
-});
+const SUPER_PROB = 2 / 10000; // una pareja concreta de números (cualquier orden) en las 1ras de dos loterías concretas
+const primeraDe = quin => Object.keys(quin).filter(k => Array.isArray(quin[k]) && quin[k].length).map(k => [k, quin[k][0]]);
+const superDe = (top, quin) => { // todas las combinaciones que ya salieron
+  const f = primeraDe(quin), out = [];
+  for (let i = 0; i < f.length; i++) for (let j = i + 1; j < f.length; j++) {
+    const x = f[i][1], y = f[j][1];
+    if (x !== y && top.includes(x) && top.includes(y)) out.push({ a: f[i][0], b: f[j][0], x, y, ok: true, gano: true, n: 2 });
+  }
+  return out;
+};
+const superBoletos = quin => { const L = primeraDe(quin).length; return 10 * L * (L - 1) / 2; };
 const parSalio = (par, quin) => Object.entries(quin).filter(([, nums]) => nums.includes(par[0]) && nums.includes(par[1])).map(([k]) => nombreLoteria(k));
 
 const TOP_RADAR = new Map(); // fecha → Set de los números del día del Radar (para marcarlos en verde donde salgan)
@@ -368,6 +374,7 @@ function calcularRadar(dias) {
   const picks = hoyNums.map(n => ({ n, yaSalio: yaSalio(n) }));
   const pales = paresDe(hoyNums).map(p => ({ p, salio: diaHoy ? parSalio(p, diaHoy.quinielas) : [] }));
   const spHoy = hoyNums.length ? superDe(hoyNums, diaHoy ? diaHoy.quinielas : {}) : [];
+  const spPrimeros = diaHoy ? primeraDe(diaHoy.quinielas).filter(([, n]) => hoyNums.includes(n)).map(([k, n]) => ({ k, n })) : [];
   const detalle = [];
   let sumHits = 0, sumEsp = 0, palesHits = 0, palesEsp = 0, spHits = 0, spEsp = 0, spBoletos = 0; const spLista = [];
   for (let i = Math.max(10, fin - DIAS_MARCADOR); i < fin; i++) {
@@ -379,10 +386,10 @@ function calcularRadar(dias) {
     const esp = K_RADAR * (1 - Math.pow(1 - PL, L));
     sumHits += hits.length; sumEsp += esp;
     const prs = paresDe(top); palesHits += prs.filter(p => parSalio(p, dias[i].quinielas).length).length; palesEsp += prs.length * (1 - Math.pow(1 - PARES_PROB, L));
-    const sp = superDe(top, dias[i].quinielas), spOk = sp.filter(z => z.ok); spBoletos += spOk.length * 10; spEsp += spOk.length * 10 * SUPER_PROB; spHits += spOk.filter(z => z.gano).length; spOk.filter(z => z.gano).forEach(z => spLista.push({ fecha: dias[i].fecha, x: z.x, y: z.y, a: z.a, b: z.b }));
-    detalle.push({ fecha: dias[i].fecha, top, hits, esp, sp: spOk.filter(z => z.gano), spTodo: sp, pales: prs.map(p => ({ p, salio: parSalio(p, dias[i].quinielas) })).filter(x => x.salio.length) });
+    const sp = superDe(top, dias[i].quinielas), nBol = superBoletos(dias[i].quinielas); spBoletos += nBol; spEsp += nBol * SUPER_PROB; spHits += sp.length; sp.forEach(z => spLista.push({ fecha: dias[i].fecha, x: z.x, y: z.y, a: z.a, b: z.b }));
+    detalle.push({ fecha: dias[i].fecha, top, hits, esp, sp, pales: prs.map(p => ({ p, salio: parSalio(p, dias[i].quinielas) })).filter(x => x.salio.length) });
   }
-  return { hoy: picks, pales, spHoy, spLista, palesHits, palesEsp, spHits, spEsp, spBoletos, dias: detalle.length, sumHits, sumEsp, detalle };
+  return { hoy: picks, pales, spHoy, spPrimeros, spLista, palesHits, palesEsp, spHits, spEsp, spBoletos, dias: detalle.length, sumHits, sumEsp, detalle };
 }
 
 function calcularJaladeras(series) {
@@ -400,16 +407,11 @@ function calcularJaladeras(series) {
 
 // 🔗 Súper Palé de hoy en versión compacta (portada y página de palés)
 function superHoyHtml(r) {
-  if (!r.spHoy || !r.spHoy.length) return '';
-  const filas = r.spHoy.map(z => {
-    const nom = esc(nombreLoteria(z.a).replace(/ \(.*\)/, '')) + ' + ' + esc(nombreLoteria(z.b));
-    const num = (v) => v !== undefined ? '<strong>' + f2(v) + '</strong>' : '<span class="leyenda">…</span>';
-    const est = z.ok ? (z.gano ? '<strong style="color:#34d399">✅ ¡Salió!</strong>' : `<span class="leyenda">${z.n} de 2</span>`) : '<span class="leyenda">esperando</span>';
-    return `<div class="sp-fila"><span>${nom}</span><span>${num(z.x)} · ${num(z.y)}</span><span>${est}</span></div>`;
-  }).join('');
-  const ganados = r.spHoy.filter(z => z.gano);
-  const pie = ganados.length ? '' : '<small class="leyenda">Gana si los dos primeros premios son dos de los 5 números del día.</small>';
-  return `<div class="hr-super"><strong>🔗 Súper Palé de hoy</strong>${filas}${pie}</div>`;
+  if (!r.hoy || !r.hoy.length) return '';
+  const ganados = r.spHoy || [], prim = r.spPrimeros || [];
+  const gan = ganados.length ? ganados.map(z => `<div class="sp-fila"><span><strong style="color:#34d399">✅ ${f2(z.x)} · ${f2(z.y)}</strong></span><span>${f2(z.x)} en 1ra de ${esc(nombreLoteria(z.a).replace(/ \(.*\)/, ''))} + ${f2(z.y)} en 1ra de ${esc(nombreLoteria(z.b))}</span></div>`).join('') : '<div class="sp-fila"><span class="leyenda">Todavía no ha salido ningún Súper Palé hoy.</span></div>';
+  const pri = prim.length ? `<small class="leyenda">Números del día que ya salieron en 1ra: ${prim.map(x => `<strong>${f2(x.n)}</strong> (${esc(nombreLoteria(x.k).replace(/ \(.*\)/, ''))})`).join(' · ')}. Si dos números distintos del día salen en 1ra de dos loterías distintas, eso es un Súper Palé.</small>` : '<small class="leyenda">Ningún número del día ha salido todavía en 1ra. Un Súper Palé es la 1ra de dos loterías distintas, con dos números del día.</small>';
+  return `<div class="hr-super"><strong>🔗 Súper Palé de hoy</strong>${gan}${pri}</div>`;
 }
 
 const palFichas = (pales, picks) => {
@@ -652,7 +654,7 @@ function paginaJugadas(dias, series) {
     : Math.abs(prom - esp) < 0.2 ? 'Prácticamente igual que el azar.'
     : prom > esp ? 'Un poco por encima del azar, aunque con tan pocos días puede ser casualidad.'
     : 'Un poco por debajo del azar.';
-  const filasDia = [...r.detalle].reverse().slice(0, 14).map(d => `<tr><td>${esc(fechaMini(d.fecha))}</td><td><span class="bolas">${d.top.map(n => bola(f2(n), d.hits.includes(n) ? ' ya' : '')).join('')}</span></td><td>${d.hits.length}</td><td>${d.esp.toFixed(1)}</td><td>${d.pales.length ? d.pales.map(x => `<strong style="color:#34d399;white-space:nowrap">${f2(x.p[0])}-${f2(x.p[1])} ✅</strong>`).join(', ') : '<span class="leyenda">ninguno</span>'}</td><td>${d.spTodo.filter(z => z.ok).map(z => `<div style="white-space:nowrap"><small class="leyenda">${esc(nombreLoteria(z.a).replace(/ \(.*\)/, ''))} + ${esc(nombreLoteria(z.b))}</small><br><strong${z.gano ? ' style="color:#34d399"' : ''}>${f2(z.x)} · ${f2(z.y)}</strong> ${z.gano ? '✅ ¡Salió!' : `<span class="leyenda">${z.n} de 2</span>`}</div>`).join('') || '<span class="leyenda">sin datos</span>'}</td></tr>`).join('');
+  const filasDia = [...r.detalle].reverse().slice(0, 14).map(d => `<tr><td>${esc(fechaMini(d.fecha))}</td><td><span class="bolas">${d.top.map(n => bola(f2(n), d.hits.includes(n) ? ' ya' : '')).join('')}</span></td><td>${d.hits.length}</td><td>${d.esp.toFixed(1)}</td><td>${d.pales.length ? d.pales.map(x => `<strong style="color:#34d399;white-space:nowrap">${f2(x.p[0])}-${f2(x.p[1])} ✅</strong>`).join(', ') : '<span class="leyenda">ninguno</span>'}</td><td>${d.sp.length ? d.sp.slice(0, 3).map(z => `<div style="white-space:nowrap"><strong style="color:#34d399">${f2(z.x)} · ${f2(z.y)} ✅</strong><br><small class="leyenda">${esc(nombreLoteria(z.a).replace(/ \(.*\)/, ''))} + ${esc(nombreLoteria(z.b))}</small></div>`).join('') + (d.sp.length > 3 ? `<small class="leyenda">+${d.sp.length - 3} más</small>` : '') : '<span class="leyenda">ninguno</span>'}</td></tr>`).join('');
   const filasJal = jal.map(j => `<tr><td>${bola(f2(j.a))}</td><td><span class="bolas">${j.top.map(t => `${bola(f2(t.b))}<small class="leyenda">${t.c}×</small>`).join(' ')}</span></td><td>${j.M}</td></tr>`).join('');
   const cuerpo = `<section class="hero"><h1>Números del día y jaladeras</h1>
 <p class="sub">Lo que dicen las estadísticas del Radar para hoy, sin dividir por lotería. Es información y entretenimiento: <strong>no es una ventaja</strong>, y abajo te mostramos cuánto le ha ido contra el azar.</p></section>
@@ -662,14 +664,12 @@ ${r.pales.length ? `<h2>🎲 Palés con los números del día</h2>
 <p>Un palé son dos números que salen juntos en el mismo sorteo. Con los 5 números del día se arman 10 parejas. </p>
 ${palFichas(r.pales, r.hoy)}${palLeyenda}
 <p class="leyenda">${r.pales.some(x => x.salio.length) ? `Ya salió hoy: ${r.pales.filter(x => x.salio.length).map(x => `<strong>${f2(x.p[0])}-${f2(x.p[1])}</strong> en ${x.salio.map(esc).join(', ')}`).join(' · ')}. ` : 'Todavía no ha salido ninguna pareja hoy. '}Por azar, una pareja concreta sale en un sorteo concreto 1 de cada 1,650 veces: paga mucho cuando sale, pero sale muy pocas veces.</p>
-<h3>🔗 Súper palé de hoy</h3>
-<p class="leyenda">El 1.er premio de dos sorteos que van juntos. Gana si los dos números que salen son dos de los 5 del Radar.</p>
-<div class="tabla"><table><tr><th>Sorteos</th><th>1.er premio de cada uno</th><th>Estado</th></tr>${r.spHoy.map(z => `<tr><td>${esc(nombreLoteria(z.a).replace(/ \(.*\)/, ''))} + ${esc(nombreLoteria(z.b))}</td><td>${z.x !== undefined ? '<strong>' + f2(z.x) + '</strong>' : '<span class="leyenda">pendiente</span>'} · ${z.y !== undefined ? '<strong>' + f2(z.y) + '</strong>' : '<span class="leyenda">pendiente</span>'}</td><td>${z.ok ? (z.gano ? '<strong style="color:#34d399">✅ ¡Salió!</strong>' : z.n + ' de 2 · no cuenta') : 'esperando sorteos'}</td></tr>`).join('')}</table></div>` : ''}
+${superHoyHtml(r)}` : ''}
 <h2>¿Qué tan bien le ha ido?</h2>
 <p>${r.dias ? `En los últimos <strong>${r.dias}</strong> días completos, los 5 números del Radar salieron en promedio <strong>${prom.toFixed(2)}</strong> por día. El azar esperaba <strong>${esp.toFixed(2)}</strong>. ${veredicto}` : veredicto}</p>
 ${r.dias ? `<p>Con los palés pasa igual: de <strong>${r.dias * 10}</strong> parejas armadas en esos días, salieron <strong>${r.palesHits}</strong> veces y el azar esperaba <strong>${r.palesEsp.toFixed(1)}</strong>.</p>
-<p>🔗 <strong>Súper palé</strong> (el 1.er premio de Leidsa + Nacional, y de Real + Gana Más): de <strong>${r.spBoletos}</strong> combinaciones armadas con los números del Radar, salieron <strong>${r.spHits}</strong> y el azar esperaba <strong>${r.spEsp.toFixed(2)}</strong>. Acertar sale 1 de cada 5,000. Con un pago de referencia de ${PAGO_SUPER.toLocaleString('en-US')} por 1 (el real depende de tu banca), devuelve más o menos ${Math.round(100 * PAGO_SUPER * SUPER_PROB)} centavos por peso, parecido al palé. Si cada combinación fuera de RD$1, en estos ${r.dias} días se habrían jugado <strong>RD$${r.spBoletos.toLocaleString('en-US')}</strong> y habrían devuelto <strong>RD$${(r.spHits * PAGO_SUPER).toLocaleString('en-US')}</strong> (cartera de papel, sin dinero real).</p>
-${r.spLista.length ? `<p>✅ <strong>${r.spLista.length === 1 ? 'El Súper palé que salió' : 'Los Súper palés que salieron'}:</strong> ${r.spLista.map(z => `${esc(fechaMini(z.fecha))}: <strong style="color:#34d399">${f2(z.x)} · ${f2(z.y)}</strong> <small class="leyenda">(${esc(nombreLoteria(z.a).replace(/ \(.*\)/, ''))} + ${esc(nombreLoteria(z.b))})</small>`).join(' · ')}. <small class="leyenda">Con ${r.spEsp.toFixed(2)} esperados por azar en ${r.dias} días, uno que otro es normal.</small></p>` : ''}` : ''}
+<p>🔗 <strong>Súper palé</strong> (el 1.er premio de dos loterías distintas el mismo día): de <strong>${r.spBoletos}</strong> combinaciones armadas con los números del Radar, salieron <strong>${r.spHits}</strong> y el azar esperaba <strong>${r.spEsp.toFixed(2)}</strong>. Acertar sale 1 de cada 5,000. Con un pago de referencia de ${PAGO_SUPER.toLocaleString('en-US')} por 1 (el real depende de tu banca), devuelve más o menos ${Math.round(100 * PAGO_SUPER * SUPER_PROB)} centavos por peso, parecido al palé. Si cada combinación fuera de RD$1, en estos ${r.dias} días se habrían jugado <strong>RD$${r.spBoletos.toLocaleString('en-US')}</strong> y habrían devuelto <strong>RD$${(r.spHits * PAGO_SUPER).toLocaleString('en-US')}</strong> (cartera de papel, sin dinero real).</p>
+${r.spLista.length ? `<p>✅ <strong>${r.spLista.length === 1 ? 'El Súper palé que salió' : 'Los Súper palés que salieron'}:</strong> ${r.spLista.slice(-6).map(z => `${esc(fechaMini(z.fecha))}: <strong style="color:#34d399">${f2(z.x)} · ${f2(z.y)}</strong> <small class="leyenda">(${esc(nombreLoteria(z.a).replace(/ \(.*\)/, ''))} + ${esc(nombreLoteria(z.b))})</small>`).join(' · ')}. <small class="leyenda">Con ${r.spEsp.toFixed(2)} esperados por azar en ${r.dias} días, uno que otro es normal.${r.spLista.length > 6 ? ` Aquí van los 6 más recientes de ${r.spLista.length}.` : ''}</small></p>` : ''}` : ''}
 <p class="leyenda">Con unas 20 loterías al día, cualquier número sale en alguna casi la mitad de los días solo por azar. Por eso el marcador compara contra eso y no contra cero. Cada día se calcula usando solo los días anteriores.</p>
 ${r.dias ? `<div class="tabla"><table><tr><th>Día</th><th>Números del Radar</th><th>Salieron</th><th>Azar esperaba</th><th>Palés salidos</th><th>Súper palé</th></tr>${filasDia}</table></div>` : ''}
 <h2>🔗 Jaladeras</h2>
@@ -1537,7 +1537,7 @@ function paginaGuiaJugar() {
 <h2>La tripleta</h2>
 <p>Apuestas a <strong>tres números</strong> y tienen que salir los tres. Es la jugada más difícil de las tres, y por eso suele ser la que más paga.</p>
 <h2>Súper palé</h2>
-<p>Según Leidsa, el Súper Palé consiste en acertar el primer número del sorteo de Quiniela Palé Electrónico y el primer número del sorteo de la Lotería Nacional. Revisa siempre las reglas vigentes con la lotería.</p>
+<p>El Súper Palé combina el <strong>primer premio de dos loterías distintas</strong> el mismo día: aciertas si tus dos números salen, uno en la 1ra de cada lotería, en cualquier orden. Cada lotería tiene sus propias reglas y pagos, así que confirma las condiciones con tu banca. Los juegos especiales (Kino, Loto, etc.) no cuentan.</p>
 <h2>¿Qué tan probable es cada una?</h2>
 <p>En cada sorteo salen tres números del 00 al 99. Haciendo la cuenta:</p>
 <div class="tabla"><table><tr><th>Jugada</th><th>Probabilidad aproximada</th></tr>
@@ -2086,7 +2086,7 @@ function historialPredicciones(r) {
   const filas = dias.map(d => {
     const bolas = '<span class="bolas" style="gap:3px;flex-wrap:nowrap">' + d.top.map(n => bola(f2(n), d.hits.includes(n) ? ' ya' : '').replace('class="bola', 'style="min-width:1.9em;height:1.9em;font-size:.68rem;padding:0" class="bola')).join('') + '</span>';
     const pal = d.pales.length ? d.pales.map(x => `<strong>${f2(x.p[0])}-${f2(x.p[1])}</strong> en ${x.salio.map(esc).join(', ')}`).join('<br>') : '<span class="leyenda">ningún palé</span>';
-    const sup = d.sp.length ? d.sp.map(z => `<strong style="color:var(--bien)">${f2(z.x)}-${f2(z.y)}</strong> en ${esc(nombreLoteria(z.a))} + ${esc(nombreLoteria(z.b))}`).join('<br>') : '<span class="leyenda">ninguno</span>';
+    const sup = d.sp.length ? d.sp.slice(0, 3).map(z => `<strong style="color:var(--bien)">${f2(z.x)}-${f2(z.y)}</strong> en ${esc(nombreLoteria(z.a))} + ${esc(nombreLoteria(z.b))}`).join('<br>') + (d.sp.length > 3 ? `<br><span class="leyenda">+${d.sp.length - 3} más</span>` : '') : '<span class="leyenda">ninguno</span>';
     return `<tr><td><strong>${esc(fechaMini(d.fecha))}</strong><br>${bolas}</td><td><small>${pal}</small></td><td><small>${sup}</small></td></tr>`;
   }).join('');
   const nP = dias.filter(d => d.pales.length).length, nS = dias.filter(d => d.sp.length).length;
