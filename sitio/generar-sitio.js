@@ -291,7 +291,7 @@ a.boton{transition:transform .15s,filter .15s,box-shadow .15s}a.boton:hover{tran
 .hr-prog{display:flex;justify-content:center;gap:8px;margin:14px 0 6px}.hr-prog i{width:28px;height:6px;border-radius:99px;background:rgba(255,255,255,.14)}.hr-prog i.on{background:#34d399;box-shadow:0 0 10px rgba(52,211,153,.8)}
 .hr-next{text-align:center;margin:10px 0 4px;font-size:.95rem}.hr-next b{color:var(--ojo)}.hr-pal{text-align:center;margin:8px 0 2px;font-size:.92rem}
 .hr-pie{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 14px;align-items:center;margin:10px 0 0;font-size:.78rem;color:var(--suave)}.hr-pie a{font-weight:700;font-size:.9rem}
-.hr-pales{margin-top:12px;padding-top:12px;border-top:1px solid rgba(255,255,255,.1);font-size:.9rem}.hr-pales .pales{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;justify-items:stretch}.hr-pales .pal{justify-content:center;flex-wrap:wrap;gap:5px;padding:5px 6px}.hr-pales .pal small{flex-basis:100%;text-align:center;font-size:.64rem;line-height:1.1}@media(min-width:700px){.hr-pales .pales{grid-template-columns:repeat(5,minmax(0,1fr))}}.hr-pales .leyenda{text-align:center;margin:6px 0 0}
+.hr-super{margin-top:12px;padding-top:12px;border-top:1px solid rgba(255,255,255,.1);font-size:.9rem}.sp-fila{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid rgba(255,255,255,.06);flex-wrap:wrap}.sp-fila:last-of-type{border-bottom:0}.hr-pales{margin-top:12px;padding-top:12px;border-top:1px solid rgba(255,255,255,.1);font-size:.9rem}.hr-pales .pales{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;justify-items:stretch}.hr-pales .pal{justify-content:center;flex-wrap:wrap;gap:5px;padding:5px 6px}.hr-pales .pal small{flex-basis:100%;text-align:center;font-size:.64rem;line-height:1.1}@media(min-width:700px){.hr-pales .pales{grid-template-columns:repeat(5,minmax(0,1fr))}}.hr-pales .leyenda{text-align:center;margin:6px 0 0}
 .tarjeta .ult{display:block;margin-top:6px;font-size:.74rem;color:var(--suave);font-variant-numeric:tabular-nums}
 .tarjeta .viejo{display:block;margin-top:4px;opacity:.8}
 @media(max-width:560px){.heroR{padding-top:16px}.heroR h1{font-size:1.18rem;margin:.4em 0 .5em}.heroR .vivo{font-size:.74rem;padding:4px 10px}}
@@ -396,6 +396,20 @@ function calcularJaladeras(series) {
     }
   }
   return Array.from({ length: 100 }, (_, a) => ({ a, M: M[a], top: sig[a].map((c, b) => ({ b, c })).sort((x, y) => y.c - x.c || x.b - y.b).slice(0, 3) }));
+}
+
+// 🔗 Súper Palé de hoy en versión compacta (portada y página de palés)
+function superHoyHtml(r) {
+  if (!r.spHoy || !r.spHoy.length) return '';
+  const filas = r.spHoy.map(z => {
+    const nom = esc(nombreLoteria(z.a).replace(/ \(.*\)/, '')) + ' + ' + esc(nombreLoteria(z.b));
+    const num = (v) => v !== undefined ? '<strong>' + f2(v) + '</strong>' : '<span class="leyenda">…</span>';
+    const est = z.ok ? (z.gano ? '<strong style="color:#34d399">✅ ¡Salió!</strong>' : `<span class="leyenda">${z.n} de 2</span>`) : '<span class="leyenda">esperando</span>';
+    return `<div class="sp-fila"><span>${nom}</span><span>${num(z.x)} · ${num(z.y)}</span><span>${est}</span></div>`;
+  }).join('');
+  const ganados = r.spHoy.filter(z => z.gano);
+  const pie = ganados.length ? '' : '<small class="leyenda">Gana si los dos primeros premios son dos de los 5 números del día.</small>';
+  return `<div class="hr-super"><strong>🔗 Súper Palé de hoy</strong>${filas}${pie}</div>`;
 }
 
 const palFichas = (pales, picks) => {
@@ -720,7 +734,7 @@ function heroRadar(dias, dia, titulo) {
   const lista = pend.map(l => [l.nombre, minLoteria(horaHoy(l)), horaHoy(l)]).filter(x => x[1] > 0).sort((a, b) => a[1] - b[1]);
   const pal = r.pales.filter(x => x.salio.length);
   const palTxt = pal.length ? `<p class="hr-pal">🎲 <strong>${pal.length === 1 ? 'Palé acertado' : 'Palés acertados'}:</strong> ${pal.map(x => `<strong>${f2(x.p[0])}-${f2(x.p[1])}</strong> en ${x.salio.map(esc).join(', ')}`).join(' · ')}</p>` : '';
-  const palesHtml = r.pales.length ? `<div class="hr-pales"><strong>🎲 Palés del día</strong>${palFichas(r.pales, r.hoy)}${palLeyenda}</div>` : '';
+  const palesHtml = r.pales.length ? `<div class="hr-pales"><strong>🎲 Palés del día</strong>${palFichas(r.pales, r.hoy)}${palLeyenda}</div>${superHoyHtml(r)}` : '';
   return `<section class="heroR"><span class="vivo">En vivo · se actualiza minutos después de cada sorteo</span>
 <h1>${esc(titulo)}</h1>
 <div class="hr-panel"><div class="hr-cab"><strong>🎯 Números del día</strong><span class="hr-cuenta${salidos ? ' ok' : ''}">${cuenta}</span></div>
@@ -2103,6 +2117,7 @@ function paginaPales(dias) {
   const cuerpo = `<h1>🎲 Palés del día</h1>
 <p>Un palé es una pareja de números que sale <strong>junta en el mismo sorteo</strong>. Aquí se arman las 10 parejas posibles entre los 5 números del día y se sigue dónde sale cada uno.</p>
 ${r.pales.length ? `<div class="tarjeta compacta"><h2>Hoy: ${acert} de 10 palés acertados</h2><div class="tabla" style="overflow-x:auto"><table><tr><th>Palé</th><th>Dónde salió cada número</th><th>Estado</th></tr>${filasHoy}</table></div>${palLeyenda}</div>` : '<div class="tarjeta compacta"><p>Todavía no hay datos suficientes para armar los palés de hoy.</p></div>'}
+${superHoyHtml(r)}
 <h2>Palés acertados, últimos 14 días</h2>
 <div class="tabla" style="overflow-x:auto"><table><tr><th>Día</th><th>Palés que salieron juntos</th></tr>${filasRec || '<tr><td colspan="2">Sin datos todavía.</td></tr>'}</table></div>
 ${historialPredicciones(r)}
