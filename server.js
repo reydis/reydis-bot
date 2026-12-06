@@ -4248,13 +4248,16 @@ async function ojoPostSorteo(nuevos) {
   }
   if (palLin.length) partes.push(palLin.join('\n'));
 
-  // 🔗 Súper palé (1.er premio de dos sorteos que van juntos)
+  // 🔗 Súper palé: el 1.er premio de dos loterías distintas el mismo día, con dos de tus números (cualquier combinación de quinielas)
   const supLin = [];
-  for (const [ka, kb] of OJO_SUPER) {
-    if (!nuevasClaves.has(ka) && !nuevasClaves.has(kb)) continue;
-    const A = estado.sorteos[ka], B = estado.sorteos[kb]; if (!A || !B) continue;
-    const x = A.numeros && A.numeros.length >= 3 ? +A.numeros[0] : null, y = B.numeros && B.numeros.length >= 3 ? +B.numeros[0] : null;
-    if (x !== null && y !== null && x !== y && vig.todos.includes(x) && vig.todos.includes(y)) supLin.push(`🔗✅ <b>SÚPER PALÉ ${f2o(x)}-${f2o(y)}</b>: 1ra de ${A.nombre} + 1ra de ${B.nombre}`);
+  const prim1 = k => { const S = estado.sorteos[k]; return S && S.numeros && S.numeros.length >= 3 ? +S.numeros[0] : null; };
+  for (const ka of nuevasClaves) {
+    const x = prim1(ka); if (x === null || !vig.todos.includes(x)) continue;
+    for (const kb of Object.keys(estado.sorteos)) {
+      if (kb === ka || (nuevasClaves.has(kb) && kb < ka)) continue; // si las dos son nuevas, se avisa una sola vez
+      const y = prim1(kb);
+      if (y !== null && y !== x && vig.todos.includes(y)) supLin.push(`🔗✅ <b>SÚPER PALÉ ${f2o(x)}-${f2o(y)}</b>: 1ra de ${estado.sorteos[ka].nombre} + 1ra de ${estado.sorteos[kb].nombre}`);
+    }
   }
   if (supLin.length) partes.push(supLin.join('\n'));
 
