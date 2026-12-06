@@ -2453,6 +2453,21 @@ async function main() {
   const filas = DEMO ? datosDemo() : await leerSupabase();
   const { dias, series } = preparar(filas);
   if (!dias.length) throw new Error('No hay días con resultados válidos en historico.');
+  if (!DEMO) { // diagnóstico del historial (solo se imprime en el registro de la ejecución)
+    try {
+      const ms = f => Date.parse(f + 'T12:00:00Z'), fm = m => new Date(m).toISOString().slice(0, 10), tiene = new Set(dias.map(d => d.fecha)), huecos = []; let ini = null;
+      for (let t = ms(dias[0].fecha); t <= ms(dias[dias.length - 1].fecha); t += 86400000) { const f = fm(t); if (!tiene.has(f)) { if (!ini) ini = f; } else if (ini) { huecos.push(ini + '→' + fm(t - 86400000)); ini = null; } }
+      const firma = d => Object.entries(d.quinielas).map(([k, n]) => k + ':' + n.join('-')).sort().join('|'), gr = {};
+      for (const d of dias) (gr[firma(d)] = gr[firma(d)] || []).push(d.fecha);
+      const rep = Object.values(gr).filter(a => a.length > 1);
+      console.log(`[DIAG] ${dias.length} días ${dias[0].fecha}→${dias[dias.length - 1].fecha} · huecos: ${huecos.join(', ') || 'ninguno'}`);
+      console.log(`[DIAG] días idénticos a otro: ${rep.reduce((x, a) => x + a.length, 0)} en ${rep.length} grupos` + rep.slice(0, 8).map(a => ' [' + a.slice(0, 5).join(' = ') + (a.length > 5 ? ' …' + a.length : '') + ']').join(''));
+      let ig = 0, tot = 0; const por = {};
+      for (let i = 1; i < dias.length; i++) for (const [k, n] of Object.entries(dias[i].quinielas)) { const q = dias[i - 1].quinielas[k]; if (!q) continue; tot++; if (q.join() === n.join()) { ig++; por[k] = (por[k] || 0) + 1; } }
+      console.log(`[DIAG] misma lotería, igual que el día anterior: ${ig} de ${tot}` + Object.entries(por).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k, v]) => ` ${k}=${v}`).join(''));
+      for (const k of ['leidsa', 'nacional']) console.log(`[DIAG] ${k}: ` + [0, 100, 200, 300, dias.length - 3, dias.length - 2, dias.length - 1].filter(i => dias[i]).map(i => `${dias[i].fecha.slice(2)} ${(dias[i].quinielas[k] || ['—']).join('-')}`).join(' · '));
+    } catch (e) { console.log('[DIAG] error', e.message); }
+  }
 
   fs.rmSync(SALIDA, { recursive: true, force: true });
   fs.mkdirSync(SALIDA, { recursive: true });
