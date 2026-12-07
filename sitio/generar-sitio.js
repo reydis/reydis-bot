@@ -89,8 +89,10 @@ async function leerSupabase() {
   if (!SUPABASE_URL || !SUPABASE_KEY) throw new Error('Faltan SUPABASE_URL y SUPABASE_KEY (o use --demo).');
   const headers = { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` };
   const filas = [];
+  let cols = 'fecha,sorteos,cuartetas,especiales,anguilas'; // 'anguilas' = Anguila de cada hora (columna nueva; si no existe se lee sin ella)
   for (let off = 0; ; off += 1000) {
-    const r = await fetch(`${SUPABASE_URL}/rest/v1/historico?select=fecha,sorteos,cuartetas,especiales&order=fecha.asc&limit=1000&offset=${off}`, { headers });
+    let r = await fetch(`${SUPABASE_URL}/rest/v1/historico?select=${cols}&order=fecha.asc&limit=1000&offset=${off}`, { headers });
+    if (!r.ok && cols.includes('anguilas')) { cols = 'fecha,sorteos,cuartetas,especiales'; r = await fetch(`${SUPABASE_URL}/rest/v1/historico?select=${cols}&order=fecha.asc&limit=1000&offset=${off}`, { headers }); }
     if (!r.ok) throw new Error(`Supabase respondió ${r.status}: ${(await r.text()).slice(0, 300)}`);
     const lote = await r.json();
     filas.push(...lote);
@@ -156,7 +158,9 @@ function preparar(filas) {
         otros.push({ clave: k, nombre: j.nombre || k, empresa: j.empresa || '', hora: horaReal, horaBase, tipo: j.tipo || grupo, numeros: nums });
       }
     }
-    if (Object.keys(quinielas).length || otros.length) dias.push({ fecha: f.fecha, quinielas, otros });
+    const qps = { ...quinielas }; // quinielas + Anguila por hora, para palé y súper palé
+    for (const k of Object.keys(ANGUILAS_PS)) { const nums = numsValidos(f.anguilas && f.anguilas[k] && f.anguilas[k].numeros); if (nums) qps[k] = nums; }
+    if (Object.keys(quinielas).length || otros.length) dias.push({ fecha: f.fecha, quinielas, qps, otros });
   }
   dias.sort((a, b) => a.fecha.localeCompare(b.fecha));
   const series = {};
@@ -344,7 +348,9 @@ function puntajes(dias, hasta) {
   return pts;
 }
 const topN = (pts, k = K_RADAR) => pts.map((p, n) => ({ n, p })).sort((a, b) => b.p - a.p || a.n - b.n).slice(0, k).map(x => x.n);
-const nombreLoteria = k => (LOTERIAS.find(l => l.clave === k) || { nombre: k }).nombre;
+// Anguila de cada hora que Loteka vende en palé y súper palé (mismas claves que server.js: ANGUILAS_PALE). Se suman a las 20 quinielas SOLO en palé y súper palé.
+const ANGUILAS_PS = { ang_16: 'Anguila 4:00 PM', ang_17: 'Anguila 5:00 PM', ang_19: 'Anguila 7:00 PM', ang_20: 'Anguila 8:00 PM', ang_22: 'Anguila 10:00 PM' };
+const nombreLoteria = k => ANGUILAS_PS[k] || (LOTERIAS.find(l => l.clave === k) || { nombre: k }).nombre;
 // 🎲 Palés: todas las parejas entre los 5 números del día (10 parejas). Un palé sale si los dos números caen en el mismo sorteo.
 const PARES_PROB = 3 / 4950; // en un sorteo salen 3 números = 3 parejas posibles de las 4,950 que existen
 const paresDe = a => { const o = []; for (let i = 0; i < a.length; i++) for (let j = i + 1; j < a.length; j++) o.push([a[i], a[j]]); return o; };
@@ -374,9 +380,9 @@ function calcularRadar(dias) {
   const hoyNums = fin >= 10 ? topN(puntajes(dias, fin)) : [];
   const yaSalio = n => diaHoy ? Object.entries(diaHoy.quinielas).filter(([, nums]) => nums.includes(n)).map(([k]) => nombreLoteria(k)) : [];
   const picks = hoyNums.map(n => ({ n, yaSalio: yaSalio(n) }));
-  const pales = paresDe(hoyNums).map(p => ({ p, salio: diaHoy ? parSalio(p, diaHoy.quinielas) : [] }));
-  const spHoy = hoyNums.length ? superDe(hoyNums, diaHoy ? diaHoy.quinielas : {}) : [];
-  const spPrimeros = diaHoy ? primeraDe(diaHoy.quinielas).filter(([, n]) => hoyNums.includes(n)).map(([k, n]) => ({ k, n })) : [];
+  const pales = paresDe(hoyNums).map(p => ({ p, salio: diaHoy ? parSalio(p, diaHoy.qps) : [] }));
+  const spHoy = hoyNums.length ? superDe(hoyNums, diaHoy ? diaHoy.qps : {}) : [];
+  const spPrimeros = diaHoy ? primeraDe(diaHoy.qps).filter(([, n]) => hoyNums.includes(n)).map(([k, n]) => ({ k, n })) : [];
   const detalle = [];
   let sumHits = 0, sumEsp = 0, palesHits = 0, palesEsp = 0, spHits = 0, spEsp = 0, spBoletos = 0; const spLista = [];
   for (let i = Math.max(10, fin - DIAS_MARCADOR); i < fin; i++) {
@@ -387,9 +393,10 @@ function calcularRadar(dias) {
     const hits = top.filter(n => salidos.has(n));
     const esp = K_RADAR * (1 - Math.pow(1 - PL, L));
     sumHits += hits.length; sumEsp += esp;
-    const prs = paresDe(top); palesHits += prs.filter(p => parSalio(p, dias[i].quinielas).length).length; palesEsp += prs.length * (1 - Math.pow(1 - PARES_PROB, L));
-    const sp = superDe(top, dias[i].quinielas), nBol = superBoletos(dias[i].quinielas); spBoletos += nBol; spEsp += nBol * SUPER_PROB; spHits += sp.length; sp.forEach(z => spLista.push({ fecha: dias[i].fecha, x: z.x, y: z.y, a: z.a, b: z.b }));
-    detalle.push({ fecha: dias[i].fecha, top, hits, esp, sp, pales: prs.map(p => ({ p, salio: parSalio(p, dias[i].quinielas) })).filter(x => x.salio.length) });
+    const LP = Object.keys(dias[i].qps).length; // loterías de palé/súper ese día (quinielas + Anguila por hora si hay datos)
+    const prs = paresDe(top); palesHits += prs.filter(p => parSalio(p, dias[i].qps).length).length; palesEsp += prs.length * (1 - Math.pow(1 - PARES_PROB, LP));
+    const sp = superDe(top, dias[i].qps), nBol = superBoletos(dias[i].qps); spBoletos += nBol; spEsp += nBol * SUPER_PROB; spHits += sp.length; sp.forEach(z => spLista.push({ fecha: dias[i].fecha, x: z.x, y: z.y, a: z.a, b: z.b }));
+    detalle.push({ fecha: dias[i].fecha, top, hits, esp, sp, pales: prs.map(p => ({ p, salio: parSalio(p, dias[i].qps) })).filter(x => x.salio.length) });
   }
   return { hoy: picks, pales, spHoy, spPrimeros, spLista, palesHits, palesEsp, spHits, spEsp, spBoletos, dias: detalle.length, sumHits, sumEsp, detalle };
 }
@@ -2104,7 +2111,7 @@ function paginaPales(dias) {
   const r = calcularRadar(dias);
   const hoy = fechaRD();
   const diaHoy = dias.find(d => d.fecha === hoy);
-  const dondeNum = n => diaHoy ? Object.entries(diaHoy.quinielas).filter(([, nums]) => nums.includes(n)).map(([k]) => nombreLoteria(k)) : [];
+  const dondeNum = n => diaHoy ? Object.entries(diaHoy.qps).filter(([, nums]) => nums.includes(n)).map(([k]) => nombreLoteria(k)) : [];
   const filasHoy = r.pales.map(x => {
     const [a, b] = x.p, la = dondeNum(a), lb = dondeNum(b);
     const est = x.salio.length ? `<strong style="color:var(--bien)">✅ Acertado</strong> en ${x.salio.map(esc).join(', ')}` : (la.length && lb.length ? 'Salieron los dos, pero en loterías distintas' : (la.length || lb.length ? 'Ha salido uno solo' : 'Todavía no sale'));
@@ -2470,6 +2477,7 @@ async function main() {
       console.log(`[DIAG] misma lotería, igual que el día anterior: ${ig} de ${tot}` + Object.entries(por).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k, v]) => ` ${k}=${v}`).join(''));
       for (const k of ['leidsa', 'nacional']) console.log(`[DIAG] ${k}: ` + [0, 100, 200, 300, dias.length - 3, dias.length - 2, dias.length - 1].filter(i => dias[i]).map(i => `${dias[i].fecha.slice(2)} ${(dias[i].quinielas[k] || ['—']).join('-')}`).join(' · '));
     } catch (e) { console.log('[DIAG] error', e.message); }
+    try { const cA = dias.filter(d => Object.keys(d.qps).length > Object.keys(d.quinielas).length); console.log(`[ANGUILAS] días con Anguila por hora: ${cA.length} de ${dias.length}` + (cA.length ? ` (primero ${cA[0].fecha}, último ${cA[cA.length - 1].fecha}; hoy: ${Object.keys((dias.find(d => d.fecha === fechaRD()) || { qps: {}, quinielas: {} }).qps).filter(k => ANGUILAS_PS[k]).join(',') || 'ninguna'})` : '')); } catch (e) {}
     try { const hd = dias.find(d => d.fecha === fechaRD()); if (hd) console.log('[HOY] ' + hd.fecha + ' ' + Object.entries(hd.quinielas).map(([k, n]) => k + '=' + n.join('-')).join(' ')); } catch (e) { /* solo diagnóstico */ }
     try { // ¿un palé / súper palé que sale hoy vuelve a salir 1 o 2 días después? (todas las parejas, comparado con el azar)
       const ms = f => Date.parse(f + 'T12:00:00Z'), fm = m => new Date(m).toISOString().slice(0, 10);

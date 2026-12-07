@@ -4093,9 +4093,26 @@ async function ojoVigilados() {
   const extra = (await ojoExtras()).filter(n => !radar.includes(n));
   return { radar, extra, todos: [...radar, ...extra] };
 }
+// Anguila de cada hora que Loteka vende en palé y súper palé. El bot ya las guarda aparte (estado.anguilas);
+// aquí se suman a las 20 quinielas SOLO para el Ojo y las demos de palé/súper. No cambian el radar ni las estadísticas de las 20.
+// Para sumar otra hora basta agregar su clave (ang_08, ang_09, ang_11, ang_12, ang_14, ang_15 son las de la mañana/tarde temprana).
+const ANGUILAS_PALE = ['ang_16', 'ang_17', 'ang_19', 'ang_20', 'ang_22'];
+function sorteosOjo() {
+  const o = { ...estado.sorteos };
+  for (const k of ANGUILAS_PALE) { const a = (estado.anguilas || {})[k]; if (a) o[k] = a; }
+  return o;
+}
+function sorteosOjoDia(fecha) { // sorteos de un día (hoy en vivo o del historial) con las Anguilas por hora
+  if (fecha === fechaRD()) return sorteosOjo();
+  const d = estado.historico.find(x => x.fecha === fecha);
+  if (!d || !d.sorteos) return null;
+  const o = { ...d.sorteos };
+  for (const k of ANGUILAS_PALE) { const a = (d.anguilas || {})[k]; if (a) o[k] = a; }
+  return o;
+}
 function ojoSalidasHoy() { // { numero: [{ clave, nombre, pos }] } con lo que ya salió hoy en las quinielas
   const o = {};
-  for (const [k, s] of Object.entries(estado.sorteos)) {
+  for (const [k, s] of Object.entries(sorteosOjo())) {
     if (!s.numeros || s.numeros.length < 3) continue;
     s.numeros.slice(0, 3).map(Number).forEach((n, i) => { const a = (o[n] = o[n] || []); if (!a.some(x => x.clave === k)) a.push({ clave: k, nombre: s.nombre, pos: i + 1 }); });
   }
@@ -4103,7 +4120,7 @@ function ojoSalidasHoy() { // { numero: [{ clave, nombre, pos }] } con lo que ya
 }
 function ojoPendientes() { // loterías que todavía no tienen resultado (o que acaban de jugarse y aún no se leen)
   const ahora = minutosActualesRD(), out = [];
-  for (const [k, s] of Object.entries(estado.sorteos)) {
+  for (const [k, s] of Object.entries(sorteosOjo())) {
     if (s.numeros && s.numeros.length >= 3) continue;
     const hora = horaDeHoy(k, s.hora), m = horaTextoAMinutos(hora);
     if (m === null || m < ahora - 15) continue;
@@ -4150,7 +4167,7 @@ async function ojoEvaluar() {
   const r = await axios.get(sbOjo('ojo_avisos', '?evaluado=eq.false&select=id,fecha,numero,pendientes&limit=500'), { headers: SB_HEADERS(), timeout: 15000 });
   for (const row of r.data) {
     const claves = String(row.pendientes || '').split(',').filter(Boolean);
-    const fuente = row.fecha === hoy ? estado.sorteos : ((estado.historico.find(d => d.fecha === row.fecha) || {}).sorteos);
+    const fuente = sorteosOjoDia(row.fecha);
     if (!fuente) continue;
     let conRes = 0, salio = false;
     for (const k of claves) {
@@ -4165,7 +4182,7 @@ async function ojoEvaluar() {
 
 // 🔎 Análisis con el historial: ¿qué pasó otras veces cuando un número salió y todavía quedaban sorteos?
 // Siempre contra el azar. Con ~20 loterías y 100 números, alguna combinación se verá "alta" por pura casualidad.
-const ojoHoras = () => { const h = {}; for (const [k, s] of Object.entries(estado.sorteos)) { const m = horaTextoAMinutos(s.hora); if (m !== null) h[k] = m; } return h; };
+const ojoHoras = () => { const h = {}; for (const [k, s] of Object.entries(sorteosOjo())) { const m = horaTextoAMinutos(s.hora); if (m !== null) h[k] = m; } return h; };
 const ojoDiasHist = () => { const hoy = fechaRD(); return estado.historico.filter(d => d.fecha < hoy && d.sorteos); };
 let ojoPoolCache = { fecha: null, v: null };
 function ojoPool() { // cualquier número: tras su primera salida del día, ¿vuelve a salir después ese mismo día?
@@ -4253,13 +4270,13 @@ async function ojoPostSorteo(nuevos) {
 
   // 🔗 Súper palé: el 1.er premio de dos loterías distintas el mismo día, con dos de tus números (cualquier combinación de quinielas)
   const supLin = [];
-  const prim1 = k => { const S = estado.sorteos[k]; return S && S.numeros && S.numeros.length >= 3 ? +S.numeros[0] : null; };
+  const prim1 = k => { const S = sorteosOjo()[k]; return S && S.numeros && S.numeros.length >= 3 ? +S.numeros[0] : null; };
   for (const ka of nuevasClaves) {
     const x = prim1(ka); if (x === null || !vig.todos.includes(x)) continue;
-    for (const kb of Object.keys(estado.sorteos)) {
+    for (const kb of Object.keys(sorteosOjo())) {
       if (kb === ka || (nuevasClaves.has(kb) && kb < ka)) continue; // si las dos son nuevas, se avisa una sola vez
       const y = prim1(kb);
-      if (y !== null && y !== x && vig.todos.includes(y)) supLin.push(`🔗✅ <b>SÚPER PALÉ ${f2o(x)}-${f2o(y)}</b>: 1ra de ${estado.sorteos[ka].nombre} + 1ra de ${estado.sorteos[kb].nombre}`);
+      if (y !== null && y !== x && vig.todos.includes(y)) supLin.push(`🔗✅ <b>SÚPER PALÉ ${f2o(x)}-${f2o(y)}</b>: 1ra de ${sorteosOjo()[ka].nombre} + 1ra de ${sorteosOjo()[kb].nombre}`);
     }
   }
   if (supLin.length) partes.push(supLin.join('\n'));
@@ -4277,7 +4294,7 @@ async function ojoTick() {
   const vig = await ojoVigilados();
   if (!vig.todos.length) return;
   const sal = ojoSalidasHoy(), pend = ojoPendientes();
-  const nSorteos = Object.keys(estado.sorteos).length;
+  const nSorteos = Object.keys(sorteosOjo()).length;
   // 0) Demo del Palé (dinero ficticio): cierra lo que ya salió y arma el ticket del día
   try { await paleDemoLiquidar(); await paleDemoArmar(vig.radar); } catch (e) { console.error('⚠️ pale-demo:', e.response ? JSON.stringify(e.response.data).slice(0, 200) : e.message); }
   try { await recibosReenviarHoy(); } catch (e) { console.error('⚠️ recibos:', e.message); }
@@ -4295,7 +4312,7 @@ async function ojoTick() {
     const prox = pend.filter(p => p.m - ahora > 0 && p.m - ahora <= OJO.ventanaMin && !yaEnviado(`ojo-pre|${p.clave}`));
     if (prox.length) {
       await marcarEnviado(prox.map(p => `ojo-pre|${p.clave}`));
-      const horas = ojoHoras(), K = Math.max(1, Object.keys(estado.sorteos).length * vig.todos.length), lin = [];
+      const horas = ojoHoras(), K = Math.max(1, Object.keys(sorteosOjo()).length * vig.todos.length), lin = [];
       for (const p of prox) for (const n of vig.todos) {
         let dias = 0, hits = 0;
         for (const d of ojoDiasHist()) { const x = d.sorteos[p.clave]; if (!x || !x.numeros || x.numeros.length < 3) continue; dias++; if (x.numeros.slice(0, 3).map(Number).includes(n)) hits++; }
@@ -4308,7 +4325,7 @@ async function ojoTick() {
   }
 
   // 3) Cierre del día
-  const hechos = Object.values(estado.sorteos).filter(s => s.numeros && s.numeros.length >= 3).length;
+  const hechos = Object.values(sorteosOjo()).filter(s => s.numeros && s.numeros.length >= 3).length;
   if (ahora >= OJO.minCierre && hechos >= 8 && !yaEnviado('ojo-cierre')) {
     await marcarEnviado('ojo-cierre');
     const salieron = vig.todos.filter(n => (sal[n] || []).length > 0);
@@ -4406,7 +4423,7 @@ async function paleDemoLiquidar() { // revisa los tickets con resultado; solo av
   if (!pend.length) return;
   const premios = []; let cerrados = 0;
   for (const f of pend) {
-    const fuente = f.fecha === hoy ? estado.sorteos : ((estado.historico.find(d => d.fecha === f.fecha) || {}).sorteos);
+    const fuente = sorteosOjoDia(f.fecha);
     if (!fuente) continue;
     const s = fuente[f.metodo], hayRes = s && s.numeros && s.numeros.length >= 3;
     if (!hayRes && f.fecha >= hoy) continue; // todavía no sortea
@@ -4482,7 +4499,7 @@ async function superDemoArmar(radar) {
 async function superDemoLiquidar() {
   const sd = await superDemoSaldo(), hoy = fechaRD(), premios = []; let cambio = false;
   for (const f of sd.filas.filter(x => !x.revisado)) {
-    const fuente = f.fecha === hoy ? estado.sorteos : ((estado.historico.find(d => d.fecha === f.fecha) || {}).sorteos);
+    const fuente = sorteosOjoDia(f.fecha);
     if (!fuente) continue;
     const p = superDemoParse(f), hits = superDemoHits(p.radar, p.claves, fuente), nuevos = hits.filter(h => !p.avisados.has(h.key));
     const completo = f.fecha < hoy || p.claves.every(k => fuente[k] && fuente[k].numeros && fuente[k].numeros.length >= 3);
@@ -4521,7 +4538,7 @@ async function superDemoCierre() {
 async function recibosReenviarHoy() {
   const hoy = fechaRD();
   if (hoy !== '2026-12-06' || yaEnviado('recibos-nuevos')) return;
-  const lot = k => { const s = estado.sorteos[k]; return s ? { clave: k, nombre: s.nombre, hora: horaDeHoy(k, s.hora) } : null; };
+  const lot = k => { const s = sorteosOjo()[k]; return s ? { clave: k, nombre: s.nombre, hora: horaDeHoy(k, s.hora) } : null; };
   const ps = await paleDemoSaldo(), ss = await superDemoSaldo();
   const pf = ps.filas.filter(x => x.fecha === hoy), sf = ss.filas.find(x => x.fecha === hoy);
   if (!pf.length && !sf) return;
