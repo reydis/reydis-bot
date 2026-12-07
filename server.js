@@ -3806,11 +3806,14 @@ function parseTicketKino(arg) {
   if (new Set(nums).size !== nums.length) return { error: 'Hay números repetidos en tu ticket.' };
   return { nums: nums.sort((a, b) => a - b) };
 }
-// Si ya pasó el sorteo de hoy (8:55 PM), el ticket cuenta para el de mañana.
+// Hora del Súper Kino según el día: los domingos Leidsa sortea a las 3:55 PM
+const horaKinoDe = fecha => (new Date(fecha + 'T12:00:00Z').getUTCDay() === 0 ? (AUTO.horasDomingo.superkino || '3:55 PM') : '8:55 PM');
+// Si ya pasó el sorteo de hoy (8:55 PM; 3:55 PM los domingos), el ticket cuenta para el de mañana.
 function fechaSorteoTicket() {
   const [h, m] = horaRD().split(':').map(Number);
   const hoy = fechaRD();
-  if (h * 60 + m < 20 * 60 + 55) return hoy;
+  const corte = (horaTextoAMinutos(horaKinoDe(hoy)) ?? (20 * 60 + 55));
+  if (h * 60 + m < corte) return hoy;
   const d = new Date(hoy + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + 1);
   return d.toISOString().slice(0, 10);
 }
@@ -3826,7 +3829,7 @@ async function comandoTickets(chatId, comando, arg) {
       const pend = await axios.get(sbTickets(`?chat_id=eq.${chatId}&revisado=eq.false&select=id`), { headers: SB_HEADERS(), timeout: 15000 });
       if (pend.data.length >= KINO_TICKET.max) return `Ya tienes ${KINO_TICKET.max} tickets esperando sorteo. Bórralos con /borrarticket o espera el resultado.`;
       await axios.post(sbTickets(), [{ chat_id: chatId, juego: 'superkino', numeros: r.nums.join(','), fecha }], { headers: { ...SB_HEADERS(), Prefer: 'return=minimal' }, timeout: 15000 });
-      return `🎟️ Guardado para el Súper Kino del <b>${fecha}</b> (8:55 PM):\n<b>${r.nums.map(f).join(' - ')}</b>\nTe aviso apenas salga el sorteo. Solo información, sin dinero real. /mistickets · /borrarticket`;
+      return `🎟️ Guardado para el Súper Kino del <b>${fecha}</b> (${horaKinoDe(fecha)}):\n<b>${r.nums.map(f).join(' - ')}</b>\nTe aviso apenas salga el sorteo. Solo información, sin dinero real. /mistickets · /borrarticket`;
     }
     if (comando === '/mistickets') {
       const r = await axios.get(sbTickets(`?chat_id=eq.${chatId}&select=numeros,fecha,revisado,aciertos&order=creado.desc&limit=8`), { headers: SB_HEADERS(), timeout: 15000 });
@@ -4000,7 +4003,7 @@ async function kinoPersonalPostSorteo(nuevos) {
   try {
     await axios.post(sbTickets(), tickets.map(t => ({ chat_id: dueno, juego: 'superkino', numeros: t.numeros.join(','), fecha: proxima, metodo: t.metodo, origen: 'kino-personal' })), { headers: { ...SB_HEADERS(), Prefer: 'return=minimal' }, timeout: 15000 });
   } catch (e) { console.error('⚠️ kino-personal:', e.response ? JSON.stringify(e.response.data).slice(0, 200) : e.message); return; }
-  await ojoEnviar(`🤖 <b>Rey, estos son tus 4 tickets para el Súper Kino del ${proxima}</b> (8:55 PM)\n\n` + rcKino(proxima, tickets) + `\n<i>Mañana, cuando salga el sorteo, te digo cuántos acertó cada uno. /kino · /kinohistorial\nEl ticket "azar" es el de control: sirve para saber si los otros le ganan a la suerte.</i>`);
+  await ojoEnviar(`🤖 <b>Rey, estos son tus 4 tickets para el Súper Kino del ${proxima}</b> (${horaKinoDe(proxima)})\n\n` + rcKino(proxima, tickets) + `\n<i>Mañana, cuando salga el sorteo, te digo cuántos acertó cada uno. /kino · /kinohistorial\nEl ticket "azar" es el de control: sirve para saber si los otros le ganan a la suerte.</i>`);
 }
 // /kino ahora: analiza el último sorteo que ya salió y arma los 4 tickets para el próximo (sin esperar al sorteo de las 8:55 PM)
 async function kinoPersonalAhora(chatId) {
@@ -4018,7 +4021,7 @@ async function kinoPersonalAhora(chatId) {
     await axios.post(sbTickets(), tickets.map(t => ({ chat_id: chatId, juego: 'superkino', numeros: t.numeros.join(','), fecha: proxima, metodo: t.metodo, origen: 'kino-personal' })), { headers: { ...SB_HEADERS(), Prefer: 'return=minimal' }, timeout: 15000 });
   } catch (e) { console.error('⚠️ kino-ahora:', e.response ? JSON.stringify(e.response.data).slice(0, 200) : e.message); return 'No pude guardar los tickets. Intenta de nuevo.'; }
   const analisisTxt = `🔎 <b>Análisis del último sorteo (${ult.fecha})</b>\n\n` + kinoAnalisis(ult.nums, previas).replace('de hoy', 'del ' + ult.fecha);
-  const ticketsTxt = `🤖 <b>Rey, estos son tus 4 tickets para el Súper Kino del ${proxima}</b> (8:55 PM)\n\n` + rcKino(proxima, tickets) + `\n<i>Cuando salga el sorteo te digo cuántos acertó cada uno. /kino · /kinohistorial\nEl ticket "azar" es el de control: sirve para saber si los otros le ganan a la suerte.</i>`;
+  const ticketsTxt = `🤖 <b>Rey, estos son tus 4 tickets para el Súper Kino del ${proxima}</b> (${horaKinoDe(proxima)})\n\n` + rcKino(proxima, tickets) + `\n<i>Cuando salga el sorteo te digo cuántos acertó cada uno. /kino · /kinohistorial\nEl ticket "azar" es el de control: sirve para saber si los otros le ganan a la suerte.</i>`;
   const ojoDest = process.env.OJO_CHAT_ID;
   if (ojoDest && String(chatId) !== String(ojoDest)) { await ojoEnviar(analisisTxt); await ojoEnviar(ticketsTxt); return '👁 Listo, te lo mandé al grupo Ojo.'; } // el Kino personal vive en el grupo Ojo
   try { await axios.post(`https://api.telegram.org/bot${TG_TOKEN}/sendMessage`, { chat_id: chatId, text: analisisTxt, parse_mode: 'HTML', disable_web_page_preview: true }, { timeout: 8000 }); } catch (e) {}
@@ -4032,7 +4035,7 @@ async function comandoKinoPersonal(chatId, comando, arg) {
     if (comando === '/kino' && /^ahora/i.test(String(arg || '').trim())) return await kinoPersonalAhora(chatId);
     if (comando === '/kino') {
       const r = await axios.get(sbTickets(`?origen=eq.kino-personal&revisado=eq.false&select=numeros,metodo,fecha&order=id.asc`), { headers: SB_HEADERS(), timeout: 15000 });
-      if (!r.data.length) return '🤖 No hay tickets esperando sorteo. Los nuevos salen justo después del Súper Kino (8:55 PM).';
+      if (!r.data.length) return '🤖 No hay tickets esperando sorteo. Los nuevos salen justo después del Súper Kino.';
       return `🤖 <b>Tus 4 tickets para el Súper Kino del ${r.data[0].fecha}</b>\n\n` + r.data.map((t, i) => `<b>${i + 1}. ${t.metodo}</b>\n${t.numeros.split(',').map(f).join(' - ')}`).join('\n\n');
     }
     const r = await axios.get(sbTickets(`?origen=eq.kino-personal&revisado=eq.true&select=fecha,metodo,aciertos,pago&order=fecha.desc&limit=2000`), { headers: SB_HEADERS(), timeout: 15000 });
@@ -4352,7 +4355,7 @@ function rcPremio(juego, items, banca) { // items: [{ l1, l2?, pareja, pos?, pre
   return rcEnvolver(L);
 }
 function rcKino(fecha, tickets) {
-  const f = x => String(x).padStart(2, '0'), L = [rcLinea('='), rcCentro('REYDIS RADAR PRO'), rcCentro('SÚPER KINO TV'), rcLinea('='), rcDer('SORTEO', `${rcFecha(fecha)} 8:55 PM`), rcLinea()];
+  const f = x => String(x).padStart(2, '0'), L = [rcLinea('='), rcCentro('REYDIS RADAR PRO'), rcCentro('SÚPER KINO TV'), rcLinea('='), rcDer('SORTEO', `${rcFecha(fecha)} ${horaKinoDe(fecha)}`), rcLinea()];
   tickets.forEach((t, i) => { const n = t.numeros.map(f); L.push(`LÍNEA ${i + 1} · ${String(t.metodo).toUpperCase()}`.slice(0, RC), ' ' + n.slice(0, 5).join(' '), ' ' + n.slice(5, 10).join(' '), ''); });
   L.pop(); L.push(rcLinea(), rcDer(`${tickets.length} LÍNEAS x RD$${KINO_TICKET.precio}`, dinero(KINO_TICKET.precio * tickets.length)), rcLinea('='));
   return rcEnvolver(L);

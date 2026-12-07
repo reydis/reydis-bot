@@ -150,8 +150,10 @@ function preparar(filas) {
         if (!j || !Array.isArray(j.numeros) || !j.numeros.length) continue;
         const nums = j.numeros.map(x => parseInt(x, 10)).filter(Number.isInteger);
         if (!nums.length) continue;
-        const horaReal = /kino|pega ?3/i.test(j.nombre || k) ? '8:55 PM' : (j.hora || ''); // horas oficiales de Leidsa
-        otros.push({ clave: k, nombre: j.nombre || k, empresa: j.empresa || '', hora: horaReal, tipo: j.tipo || grupo, numeros: nums });
+        const esLeidsaDom = /kino|pega ?3|loto ?pool.*leidsa/i.test(j.nombre || k) && /leidsa/i.test((j.empresa || '') + (j.nombre || '') + k), domDia = new Date(f.fecha + 'T12:00:00Z').getUTCDay() === 0;
+        const horaBase = /kino|pega ?3/i.test(j.nombre || k) ? '8:55 PM' : (j.hora || ''); // horas oficiales de Leidsa
+        const horaReal = esLeidsaDom && domDia ? '3:55 PM' : horaBase; // los domingos Leidsa sortea a las 3:55 PM
+        otros.push({ clave: k, nombre: j.nombre || k, empresa: j.empresa || '', hora: horaReal, horaBase, tipo: j.tipo || grupo, numeros: nums });
       }
     }
     if (Object.keys(quinielas).length || otros.length) dias.push({ fecha: f.fecha, quinielas, otros });
@@ -780,15 +782,16 @@ function paginaInicio(dias, series) {
   const ultimoEsp = (clave, antesDe) => { for (let i = dias.length - 1; i >= 0; i--) { const d = dias[i]; if (d.fecha >= antesDe) continue; const o = d.otros.find(x => x.clave === clave); if (o) return { o, fecha: d.fecha }; } return null; };
   const tarjetaEsp = (o, cont, alta) => `<div class="tarjeta${alta ? ' alta' : ''}"${alta ? ' style="grid-row:span __SPAN__"' : ''}><h3><a href="${url('/juegos/' + slugJuego(o.clave) + '/')}">${esc(o.nombre)}</a></h3><div class="hora">${esc([o.empresa, o.hora || (esKino(o) ? '8:55 PM' : '')].filter(Boolean).join(' · '))}</div><p>${cont}</p></div>`;
   const pendConUltimo = o => { const u = ultimoEsp(o.clave, hoy); return `<span class="pend">Pendiente</span>` + (u ? `<span class="ult">Último sorteo · ${esc(fechaCorta(u.fecha))}</span><span class="viejo">${numerosJuego(u.o)}</span>` : ''); };
+  const horaEspDia = (o, f) => (f && new Date(f + 'T12:00:00Z').getUTCDay() === 0 && /leidsa/i.test((o.empresa || '') + (o.nombre || '') + o.clave) && /kino|pega ?3|loto ?pool/i.test((o.nombre || '') + o.clave)) ? '3:55 PM' : o.hora; // domingos: Leidsa 3:55 PM
   const especialesDe = (d, esHoyPanel) => {
-    const hechos = d ? d.otros : [];
+    const hechos = d ? d.otros : [], fechaPanel = esHoyPanel ? hoy : (d && d.fecha), jd = j => ({ ...j, hora: horaEspDia(j, fechaPanel) });
     const lista = juegosEsp.map(j => ({ j, r: hechos.find(x => x.clave === j.clave) }));
     hechos.forEach(o => { if (!lista.some(x => x.j.clave === o.clave)) lista.push({ j: o, r: o }); });
     const kino = lista.filter(x => esKino(x.j)), resto = lista.filter(x => !esKino(x.j));
     const tarjK = kino.map(x => x.r ? tarjetaEsp(x.r, numerosJuego(x.r), true)
-      : tarjetaEsp(x.j, esHoyPanel ? pendConUltimo(x.j) : '<span class="pend">Sin resultado guardado ese día</span>', true));
+      : tarjetaEsp(jd(x.j), esHoyPanel ? pendConUltimo(x.j) : '<span class="pend">Sin resultado guardado ese día</span>', true));
     const conR = resto.filter(x => x.r).map(x => tarjetaEsp(x.r, numerosJuego(x.r)));
-    const sinR = esHoyPanel ? resto.filter(x => !x.r).map(x => tarjetaEsp(x.j, pendConUltimo(x.j))) : [];
+    const sinR = esHoyPanel ? resto.filter(x => !x.r).map(x => tarjetaEsp(jd(x.j), pendConUltimo(x.j))) : [];
     const n = conR.length + sinR.length;
     if (!tarjK.length && !n) return '';
     return `<div class="rejilla">${tarjK.join('').replace(/__SPAN__/g, Math.min(3, Math.ceil((n + 5) / 4)))}${conR.join('')}${sinR.join('')}${herramientasEsp}</div>`;
@@ -1156,7 +1159,7 @@ function juegosDe(dias) {
   const m = new Map();
   for (const d of dias) for (const o of d.otros) {
     if (!m.has(o.clave)) m.set(o.clave, { clave: o.clave, slug: slugJuego(o.clave), nombre: o.nombre, empresa: o.empresa, hora: o.hora, tipo: o.tipo, sorteos: [] });
-    const j = m.get(o.clave); j.nombre = o.nombre || j.nombre; j.empresa = o.empresa || j.empresa; j.hora = o.hora || j.hora; j.tipo = o.tipo || j.tipo;
+    const j = m.get(o.clave); j.nombre = o.nombre || j.nombre; j.empresa = o.empresa || j.empresa; j.hora = o.horaBase || o.hora || j.hora; j.tipo = o.tipo || j.tipo;
     j.sorteos.push({ fecha: d.fecha, numeros: o.numeros, o });
   }
   const orden = n => (/kino/i.test(n) ? 0 : /loto ?5/i.test(n) ? 1 : /^loto\b|loto pool|pega/i.test(n) ? 2 : 3);
@@ -1449,7 +1452,7 @@ ${jugada}${frec}${reg && /kino/i.test(j.nombre) ? kinoExtra(validos, reg) + kino
 
 function paginaFecha(dia, anterior, siguiente) {
   const marc = marcadosRadar(dia.fecha);
-  const filas = LOTERIAS.filter(l => dia.quinielas[l.clave]).map(l => `<tr><td><a href="${url(`/loterias/${l.slug}/`)}">${esc(l.nombre)}</a></td><td>${esc(l.hora)}</td><td>${marc.size ? `<span class="bolas">${dia.quinielas[l.clave].map(n => bola(f2(n), marc.has(n) ? ' ya' : '')).join('')}</span>` : bolas(dia.quinielas[l.clave])}</td></tr>`).join('');
+  const filas = LOTERIAS.filter(l => dia.quinielas[l.clave]).map(l => `<tr><td><a href="${url(`/loterias/${l.slug}/`)}">${esc(l.nombre)}</a></td><td>${esc((new Date(dia.fecha + 'T12:00:00Z').getUTCDay() === 0 && HORA_DOMINGO[l.clave]) || l.hora)}</td><td>${marc.size ? `<span class="bolas">${dia.quinielas[l.clave].map(n => bola(f2(n), marc.has(n) ? ' ya' : '')).join('')}</span>` : bolas(dia.quinielas[l.clave])}</td></tr>`).join('');
   const otros = dia.otros.length ? `<h2>Otros juegos</h2><div class="tabla"><table><tr><th>Juego</th><th>Números</th></tr>${dia.otros.map(o => `<tr><td>${esc(o.nombre)}${o.empresa ? ` <span class="leyenda">${esc(o.empresa)}</span>` : ''}</td><td>${numerosJuego(o)}</td></tr>`).join('')}</table></div>` : '';
   const nav = `<p class="chips">${anterior ? `<a href="${url(`/resultados/${anterior}/`)}">← ${esc(fechaCorta(anterior))}</a>` : ''}${siguiente ? `<a href="${url(`/resultados/${siguiente}/`)}">${esc(fechaCorta(siguiente))} →</a>` : ''}</p>`;
   const cuerpo = `<p class="migas"><a href="${url('/resultados/')}">Historial</a> › ${esc(fechaCorta(dia.fecha))}</p>
