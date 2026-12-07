@@ -4299,6 +4299,7 @@ async function ojoTick() {
   try { await paleDemoLiquidar(); await paleDemoArmar(vig.radar); } catch (e) { console.error('⚠️ pale-demo:', e.response ? JSON.stringify(e.response.data).slice(0, 200) : e.message); }
   try { await recibosReenviarHoy(); } catch (e) { console.error('⚠️ recibos:', e.message); }
   try { await superDemoLiquidar(); await superDemoArmar(vig.radar); } catch (e) { console.error('⚠️ super-demo:', e.response ? JSON.stringify(e.response.data).slice(0, 200) : e.message); }
+  try { await angTestLiquidar(); await angTestArmar(vig.radar); } catch (e) { console.error('⚠️ ang-test:', e.response ? JSON.stringify(e.response.data).slice(0, 200) : e.message); }
 
   // 1) Resumen de la mañana
   if (ahora >= OJO.minManana && ahora <= OJO.maxManana && !yaEnviado('ojo-manana') && pend.length) {
@@ -4340,7 +4341,7 @@ async function ojoTick() {
   // 4) Domingo, después del cierre: marcador semanal de las pruebas virtuales (sin dinero)
   if (diaSemanaRD() === 'Sun' && hechos >= 8 && yaEnviado('ojo-cierre') && !yaEnviado('ojo-semana')) {
     await marcarEnviado('ojo-semana');
-    try { await ojoEnviar('📅 <b>Resumen de la semana</b>\n\n' + await virtualMarcador() + '\n\n' + await paleDemoResumen() + '\n\n' + await superDemoResumen()); } catch (e) { console.error('⚠️ resumen semanal:', e.message); }
+    try { await ojoEnviar('📅 <b>Resumen de la semana</b>\n\n' + await virtualMarcador() + '\n\n' + await paleDemoResumen() + '\n\n' + await superDemoResumen() + '\n\n' + await angTestResumen()); } catch (e) { console.error('⚠️ resumen semanal:', e.message); }
   }
 }
 
@@ -4574,6 +4575,78 @@ async function comandoHistorial(chatId) {
     `🕳️ Huecos de fechas: ${huecos.length ? huecos.map(([a, b]) => a === b ? a : `${a} → ${b}`).join(', ') : 'ninguno'}\n` +
     `♻️ Días con resultados idénticos a otro día: <b>${diasRep}</b>${rep.length ? '\n' + rep.slice(0, 5).map(a => '• ' + a.slice(0, 4).join(' = ') + (a.length > 4 ? ` … (${a.length})` : '')).join('\n') : ''}\n\n` +
     `<b>Muestra (primer día · día del medio · último día):</b>\n${muestra}`;
+}
+// ── 🧪 PRUEBA HACIA ADELANTE: ¿la pista de las Anguila de la mañana le gana al Radar y al azar? (no cambia ningún aviso ni la demo) ──
+// Cada día, entre las 12:05 PM y la 1:00 PM, guarda 5 números con las Anguila de las 8, 9 y 11 AM (pesos 60/8/4 como el Radar), los 5 del Radar actual y 5 al azar.
+// Al día siguiente cuenta, en los sorteos de la 1:00 PM en adelante: cuántos de los 5 números salieron, cuántos palés (los dos números en el mismo sorteo) y cuántos súper palés
+// (los dos como 1.er premio de dos loterías distintas), y lo compara con lo que el azar esperaba esos días. Si el bot llega tarde ese día, no cuenta (no se hace trampa).
+const ANG_TEST = { corte: 12, desde: 13, nombres: { anguila: '🅰️ Anguila de la mañana', radar: '📡 Radar actual', azar: '🎲 Azar (control)' } };
+function angTestPicks() {
+  const a = estado.anguilas || {}, pts = new Map(); let n = 0;
+  for (const k of Object.keys(a)) {
+    const m = /^ang_(\d+)$/.exec(k); if (!m || +m[1] >= ANG_TEST.corte) continue;
+    const sx = a[k]; if (!sx || !sx.numeros || sx.numeros.length < 3) continue;
+    n++; sx.numeros.slice(0, 3).forEach((x, i) => pts.set(Number(x), (pts.get(Number(x)) || 0) + ([60, 8, 4][i] || 0)));
+  }
+  if (n < 3) return null;
+  const top = [...pts.entries()].sort((x, y) => y[1] - x[1]).slice(0, 5).map(x => x[0]);
+  return top.length === 5 ? top : null;
+}
+async function angTestArmar(radar) {
+  const min = minutosActualesRD();
+  if (min < ANG_TEST.corte * 60 + 5 || yaEnviado('ang-test') || !radar || radar.length < 5) return;
+  if (min >= ANG_TEST.desde * 60) { await marcarEnviado('ang-test'); return; } // llegó tarde: ese día no cuenta
+  const pick = angTestPicks(); if (!pick) return;
+  const azar = new Set(); while (azar.size < 5) azar.add(Math.floor(Math.random() * 100));
+  const hoy = fechaRD();
+  await axios.post(sbTickets(), [['anguila', pick], ['radar', radar.slice(0, 5).map(Number)], ['azar', [...azar]]].map(([m, nums]) => ({ chat_id: 0, juego: 'pale', numeros: nums.join(','), fecha: hoy, metodo: m, origen: 'ang-test' })), { headers: { ...SB_HEADERS(), Prefer: 'return=minimal' }, timeout: 15000 });
+  await marcarEnviado('ang-test');
+}
+async function angTestLiquidar() {
+  const hoy = fechaRD();
+  const r = await axios.get(sbTickets('?origen=eq.ang-test&select=id,fecha,metodo,numeros,revisado&order=id.asc&limit=5000'), { headers: SB_HEADERS(), timeout: 15000 });
+  for (const f of r.data) {
+    if (f.revisado || f.fecha >= hoy) continue; // ya contado, o el día todavía no termina
+    const fuente = sorteosOjoDia(f.fecha); if (!fuente) continue;
+    const ts = [];
+    for (const [k, sx] of Object.entries(fuente)) {
+      if (!sx || !sx.numeros || sx.numeros.length < 3) continue;
+      const m = /^ang_(\d+)$/.exec(k), h = m ? +m[1] : (horaTextoAMinutos(sx.hora) != null ? horaTextoAMinutos(sx.hora) / 60 : null);
+      if (h != null && h >= ANG_TEST.desde) ts.push({ ang: !!m, nums: sx.numeros.slice(0, 3).map(Number) });
+    }
+    const nums = String(f.numeros).split(',').map(Number);
+    const base = f.numeros.split('|')[0];
+    if (ts.length < 3) { await axios.patch(sbTickets(`?id=eq.${f.id}`), { revisado: true, aciertos: 0, pago: 0, numeros: base + '|sd' }, { headers: { ...SB_HEADERS(), Prefer: 'return=minimal' }, timeout: 15000 }); continue; }
+    const q = ts.filter(t => !t.ang), nQ = q.length, nT = ts.length;
+    const n = nums.filter(x => q.some(t => t.nums.includes(x))).length;
+    let p = 0, sp = 0;
+    for (let i = 0; i < 5; i++) for (let j = i + 1; j < 5; j++) {
+      const a = nums[i], b = nums[j];
+      if (ts.some(t => t.nums.includes(a) && t.nums.includes(b))) p++;
+      for (let u = 0; u < nT; u++) for (let v = u + 1; v < nT; v++) if ((ts[u].nums[0] === a && ts[v].nums[0] === b) || (ts[u].nums[0] === b && ts[v].nums[0] === a)) sp++;
+    }
+    const en = 5 * (1 - Math.pow(0.97, nQ)), ep = 10 * (1 - Math.pow(1 - 1 / 1650, nT)), es = 10 * (nT * (nT - 1) / 2) * 2 / 10000;
+    await axios.patch(sbTickets(`?id=eq.${f.id}`), { revisado: true, aciertos: n, pago: sp * 3000, numeros: `${base}|n=${n};p=${p};s=${sp};en=${en.toFixed(3)};ep=${ep.toFixed(4)};es=${es.toFixed(4)}` }, { headers: { ...SB_HEADERS(), Prefer: 'return=minimal' }, timeout: 15000 });
+  }
+}
+async function angTestResumen() {
+  const r = await axios.get(sbTickets('?origen=eq.ang-test&select=fecha,metodo,numeros,revisado&order=id.asc&limit=5000'), { headers: SB_HEADERS(), timeout: 15000 });
+  const por = {};
+  for (const f of r.data) {
+    if (!f.revisado) continue;
+    const m = /\|n=(\d+);p=(\d+);s=(\d+);en=([\d.]+);ep=([\d.]+);es=([\d.]+)/.exec(f.numeros); if (!m) continue;
+    const x = (por[f.metodo] = por[f.metodo] || { d: 0, n: 0, p: 0, s: 0, en: 0, ep: 0, es: 0 });
+    x.d++; x.n += +m[1]; x.p += +m[2]; x.s += +m[3]; x.en += +m[4]; x.ep += +m[5]; x.es += +m[6];
+  }
+  const dias = Math.max(0, ...Object.values(por).map(x => x.d));
+  if (!dias) return '🧪 <b>Prueba hacia adelante</b> (Anguila de la mañana vs Radar)\nTodavía no hay días completos. El primero se cuenta mañana.';
+  const lin = ['anguila', 'radar', 'azar'].filter(k => por[k]).map(k => { const x = por[k]; return `${ANG_TEST.nombres[k]}: números <b>${x.n}</b> (esperado ${x.en.toFixed(1)}) · palés <b>${x.p}</b> (${x.ep.toFixed(2)}) · súper <b>${x.s}</b> (${x.es.toFixed(2)})`; });
+  return `🧪 <b>Prueba hacia adelante</b> · ${dias} día${dias === 1 ? '' : 's'} (sorteos desde la 1:00 PM)\n${lin.join('\n')}\n` + (dias < 30 ? 'Son pocos días: todavía no se puede decir nada.' : 'Ya hay suficientes días para mirar la tendencia.') + '\nEs una prueba aparte: no cambia ningún aviso.';
+}
+async function comandoPrueba(chatId) {
+  if (!TG_CHAT_IDS.includes(String(chatId)) && String(chatId) !== String(process.env.OJO_CHAT_ID || '')) return 'Este comando es personal.';
+  if (!SUPABASE_ACTIVO) return 'No disponible en este momento.';
+  try { return await angTestResumen(); } catch (e) { console.error('⚠️ prueba:', e.message); return 'No pude leer la prueba ahora. Intenta en un momento.'; }
 }
 async function comandoDemo(chatId) {
   if (!TG_CHAT_IDS.includes(String(chatId)) && String(chatId) !== String(process.env.OJO_CHAT_ID || '')) return 'Este comando es personal.';
@@ -5241,11 +5314,11 @@ app.post('/api/telegram-webhook', async (req, res) => {
       await axios.post(`https://api.telegram.org/bot${TG_TOKEN}/sendMessage`, { chat_id: chatId, text: `🇩🇴 <b>REYDIS RADAR PRO</b> 📡\n\nTu chat ID: <code>${chatId}</code>`, parse_mode: 'HTML' });
     } else if (comando === '/hoy') {
       await axios.post(`https://api.telegram.org/bot${TG_TOKEN}/sendMessage`, { chat_id: chatId, text: `🇩🇴 <b>RESULTADOS</b> — ${fechaRD()}\n\nConsulta la web para ver en tiempo real.`, parse_mode: 'HTML' });
-    } else if (['/ojo', '/kino', '/kinohistorial', '/auditoria', '/cruce', '/donde', '/demo', '/historial', '/ok', '/cancelar', '/jugado', '/virtual'].includes(comando) && process.env.OJO_CHAT_ID && String(chatId) === String(process.env.OJO_CHAT_ID)) {
-      const resp = comando === '/ojo' ? await comandoOjo(chatId, argComando) : comando === '/auditoria' ? await comandoAuditoria(chatId, argComando) : comando === '/cruce' ? await comandoCruce(chatId) : comando === '/donde' ? await comandoDonde(chatId, argComando) : comando === '/demo' ? await comandoDemo(chatId) : comando === '/historial' ? await comandoHistorial(chatId) : ['/ok', '/cancelar', '/jugado', '/virtual'].includes(comando) ? await comandoFoto(chatId, comando, argComando) : await comandoKinoPersonal(chatId, comando, argComando); // el grupo privado OJO acepta /ojo y el Kino personal
+    } else if (['/ojo', '/kino', '/kinohistorial', '/auditoria', '/cruce', '/donde', '/demo', '/prueba', '/historial', '/ok', '/cancelar', '/jugado', '/virtual'].includes(comando) && process.env.OJO_CHAT_ID && String(chatId) === String(process.env.OJO_CHAT_ID)) {
+      const resp = comando === '/ojo' ? await comandoOjo(chatId, argComando) : comando === '/auditoria' ? await comandoAuditoria(chatId, argComando) : comando === '/cruce' ? await comandoCruce(chatId) : comando === '/donde' ? await comandoDonde(chatId, argComando) : comando === '/prueba' ? await comandoPrueba(chatId) : comando === '/demo' ? await comandoDemo(chatId) : comando === '/historial' ? await comandoHistorial(chatId) : ['/ok', '/cancelar', '/jugado', '/virtual'].includes(comando) ? await comandoFoto(chatId, comando, argComando) : await comandoKinoPersonal(chatId, comando, argComando); // el grupo privado OJO acepta /ojo y el Kino personal
       if (resp) await axios.post(`https://api.telegram.org/bot${TG_TOKEN}/sendMessage`, { chat_id: chatId, text: resp, parse_mode: 'HTML', disable_web_page_preview: true });
-    } else if (msg.chat.type === 'private' && ['/loterias', '/misavisos', '/avisar', '/parar', '/noavisar', '/ticket', '/mistickets', '/borrarticket', '/kino', '/kinohistorial', '/ojo', '/auditoria', '/cruce', '/donde', '/demo', '/historial', '/ok', '/cancelar', '/jugado', '/virtual'].includes(comando)) {
-      const resp = comando === '/ojo' ? await comandoOjo(chatId, argComando) : comando === '/auditoria' ? await comandoAuditoria(chatId, argComando) : comando === '/cruce' ? await comandoCruce(chatId) : comando === '/donde' ? await comandoDonde(chatId, argComando) : comando === '/demo' ? await comandoDemo(chatId) : comando === '/historial' ? await comandoHistorial(chatId) : ['/ok', '/cancelar', '/jugado', '/virtual'].includes(comando) ? await comandoFoto(chatId, comando, argComando) : ['/kino', '/kinohistorial'].includes(comando) ? await comandoKinoPersonal(chatId, comando, argComando) : ['/ticket', '/mistickets', '/borrarticket'].includes(comando) ? await comandoTickets(chatId, comando, argComando) : await comandoAvisos(chatId, comando, argComando);
+    } else if (msg.chat.type === 'private' && ['/loterias', '/misavisos', '/avisar', '/parar', '/noavisar', '/ticket', '/mistickets', '/borrarticket', '/kino', '/kinohistorial', '/ojo', '/auditoria', '/cruce', '/donde', '/demo', '/prueba', '/historial', '/ok', '/cancelar', '/jugado', '/virtual'].includes(comando)) {
+      const resp = comando === '/ojo' ? await comandoOjo(chatId, argComando) : comando === '/auditoria' ? await comandoAuditoria(chatId, argComando) : comando === '/cruce' ? await comandoCruce(chatId) : comando === '/donde' ? await comandoDonde(chatId, argComando) : comando === '/prueba' ? await comandoPrueba(chatId) : comando === '/demo' ? await comandoDemo(chatId) : comando === '/historial' ? await comandoHistorial(chatId) : ['/ok', '/cancelar', '/jugado', '/virtual'].includes(comando) ? await comandoFoto(chatId, comando, argComando) : ['/kino', '/kinohistorial'].includes(comando) ? await comandoKinoPersonal(chatId, comando, argComando) : ['/ticket', '/mistickets', '/borrarticket'].includes(comando) ? await comandoTickets(chatId, comando, argComando) : await comandoAvisos(chatId, comando, argComando);
       if (resp) await axios.post(`https://api.telegram.org/bot${TG_TOKEN}/sendMessage`, { chat_id: chatId, text: resp, parse_mode: 'HTML', disable_web_page_preview: true });
     }
   } catch (e) {}
