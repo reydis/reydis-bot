@@ -2468,6 +2468,7 @@ async function main() {
       for (const k of ['leidsa', 'nacional']) console.log(`[DIAG] ${k}: ` + [0, 100, 200, 300, dias.length - 3, dias.length - 2, dias.length - 1].filter(i => dias[i]).map(i => `${dias[i].fecha.slice(2)} ${(dias[i].quinielas[k] || ['—']).join('-')}`).join(' · '));
     } catch (e) { console.log('[DIAG] error', e.message); }
     try { // ¿un palé / súper palé que sale hoy vuelve a salir 1 o 2 días después? (todas las parejas, comparado con el azar)
+      const ms = f => Date.parse(f + 'T12:00:00Z'), fm = m => new Date(m).toISOString().slice(0, 10);
       const U = 4950, ky = (x, y) => (x < y ? x * 100 + y : y * 100 + x);
       const palePar = d => { const S = new Set(); for (const n of Object.values(d.quinielas)) { const t = n.slice(0, 3); for (let i = 0; i < t.length; i++) for (let j = i + 1; j < t.length; j++) if (t[i] !== t[j]) S.add(ky(t[i], t[j])); } return S; };
       const superPar = d => { const S = new Set(), v = Object.values(d.quinielas).map(n => n[0]); for (let i = 0; i < v.length; i++) for (let j = i + 1; j < v.length; j++) if (v[i] !== v[j]) S.add(ky(v[i], v[j])); return S; };
