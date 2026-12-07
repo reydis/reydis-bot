@@ -160,7 +160,9 @@ function preparar(filas) {
     }
     const qps = { ...quinielas }; // quinielas + Anguila por hora, para palé y súper palé
     for (const k of Object.keys(ANGUILAS_PS)) { const nums = numsValidos(f.anguilas && f.anguilas[k] && f.anguilas[k].numeros); if (nums) qps[k] = nums; }
-    if (Object.keys(quinielas).length || otros.length) dias.push({ fecha: f.fecha, quinielas, qps, otros });
+    const angH = {}; // todas las Anguila por hora del día: { hora en 24 h: [3 números] } (solo para pruebas)
+    for (const [k, v] of Object.entries(f.anguilas || {})) { const m = /^ang_(\d+)$/.exec(k); const nums = m && numsValidos(v && v.numeros); if (nums) angH[parseInt(m[1], 10)] = nums; }
+    if (Object.keys(quinielas).length || otros.length) dias.push({ fecha: f.fecha, quinielas, qps, angH, otros });
   }
   dias.sort((a, b) => a.fecha.localeCompare(b.fecha));
   const series = {};
@@ -346,6 +348,40 @@ function puntajes(dias, hasta) {
   for (const d of dias.slice(Math.max(0, hasta - VENT_RADAR), hasta))
     for (const nums of Object.values(d.quinielas)) nums.forEach((n, i) => { pts[n] += PESOS[i] || 0; });
   return pts;
+}
+
+// 🧪 Prueba (solo registro, no se publica): ¿sirven las Anguila de la mañana/tarde temprana como pista para los sorteos que vienen después?
+// Cada día: con las Anguila por hora ya sorteadas (hora < corte) se arman 5 números (mismos pesos 60/8/4 del Radar) y se cuenta cuántos salen en las
+// quinielas que sortean después del corte. Se compara con 5 números al azar (Monte Carlo con los mismos sorteos) y con el Radar actual en los mismos días.
+function backtestAnguilas(dias) {
+  const hh = t => { const m = /(\d+):(\d+)\s*(AM|PM)/i.exec(t || ''); if (!m) return null; let h = +m[1] % 12; if (/PM/i.test(m[3])) h += 12; return h + (+m[2]) / 60; };
+  const horaDe = {}; for (const l of LOTERIAS) horaDe[l.clave] = hh(l.hora);
+  let sem = 12345; const rnd = () => { sem |= 0; sem = (sem + 0x6D2B79F5) | 0; let t = Math.imul(sem ^ (sem >>> 15), 1 | sem); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const azar5 = () => { const s = new Set(); while (s.size < 5) s.add(Math.floor(rnd() * 100)); return [...s]; };
+  const SIMS = 2000, out = [];
+  const evalua = (nombre, picksDe, dep) => { // dep(d, i) → { picks, objetivo: Set de números que salieron en los sorteos de después, nObj }
+    const dd = []; for (let i = 0; i < dias.length; i++) { const r = picksDe(dias[i], i); if (r) dd.push(r); }
+    if (dd.length < 20) { out.push(`[BACKTEST-ANG] ${nombre}: pocos días (${dd.length})`); return; }
+    let hits = 0; for (const r of dd) hits += r.picks.filter(n => r.obj.has(n)).length;
+    const sims = []; for (let s = 0; s < SIMS; s++) { let h = 0; for (const r of dd) h += azar5().filter(n => r.obj.has(n)).length; sims.push(h); }
+    const med = sims.reduce((a, b) => a + b, 0) / SIMS, sd = Math.sqrt(sims.reduce((a, b) => a + (b - med) ** 2, 0) / SIMS);
+    const p = (sims.filter(x => x >= hits).length + 1) / (SIMS + 1);
+    out.push(`[BACKTEST-ANG] ${nombre}: ${dd.length} días · aciertos ${hits} (${(hits / dd.length).toFixed(3)} por día) · azar esperaba ${med.toFixed(1)} (${(med / dd.length).toFixed(3)}) ± ${sd.toFixed(1)} · z=${((hits - med) / (sd || 1)).toFixed(2)} · p=${p.toFixed(3)}`);
+  };
+  for (const [corte, desde] of [[12, 13], [15, 16]]) { // corte 12: Anguila 8, 9 y 11 AM → quinielas desde la 1:00 PM; corte 15: Anguila hasta las 2 PM → quinielas desde las 4:00 PM
+    const objDe = d => { const o = new Set(); let n = 0; for (const [k, nums] of Object.entries(d.quinielas)) { const h = horaDe[k]; if (h != null && h >= desde) { n++; nums.forEach(x => o.add(x)); } } return n >= 3 ? o : null; };
+    evalua(`Anguila antes de las ${corte}:00 → sorteos desde las ${desde}:00`, d => {
+      const hs = Object.keys(d.angH || {}).map(Number).filter(h => h < corte); const obj = objDe(d); if (hs.length < 3 || !obj) return null;
+      const pts = new Map(); hs.forEach(h => d.angH[h].forEach((n, i) => pts.set(n, (pts.get(n) || 0) + (PESOS[i] || 0))));
+      const picks = [...pts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).map(x => x[0]); return picks.length === 5 ? { picks, obj } : null;
+    });
+    const idx = new Map(dias.map((d, i) => [d.fecha, i]));
+    evalua(`Radar actual (mismos días, mismos sorteos desde las ${desde}:00)`, d => {
+      const hs = Object.keys(d.angH || {}).map(Number).filter(h => h < corte); const obj = objDe(d); const i = idx.get(d.fecha); if (hs.length < 3 || !obj || i < 10) return null;
+      return { picks: topN(puntajes(dias, i)), obj };
+    });
+  }
+  return out;
 }
 const topN = (pts, k = K_RADAR) => pts.map((p, n) => ({ n, p })).sort((a, b) => b.p - a.p || a.n - b.n).slice(0, k).map(x => x.n);
 // Anguila de cada hora que Loteka vende en palé y súper palé (mismas claves que server.js: ANGUILAS_PALE). Se suman a las 20 quinielas SOLO en palé y súper palé.
@@ -2478,6 +2514,7 @@ async function main() {
       for (const k of ['leidsa', 'nacional']) console.log(`[DIAG] ${k}: ` + [0, 100, 200, 300, dias.length - 3, dias.length - 2, dias.length - 1].filter(i => dias[i]).map(i => `${dias[i].fecha.slice(2)} ${(dias[i].quinielas[k] || ['—']).join('-')}`).join(' · '));
     } catch (e) { console.log('[DIAG] error', e.message); }
     try { const cA = dias.filter(d => Object.keys(d.qps).length > Object.keys(d.quinielas).length); console.log(`[ANGUILAS] días con Anguila por hora: ${cA.length} de ${dias.length}` + (cA.length ? ` · último día: ${Object.keys(cA[cA.length - 1].qps).filter(k => ANGUILAS_PS[k]).map(k => k + '=' + cA[cA.length - 1].qps[k].join('-')).join(' ')} (primero ${cA[0].fecha}, último ${cA[cA.length - 1].fecha}; hoy: ${Object.keys((dias.find(d => d.fecha === fechaRD()) || { qps: {}, quinielas: {} }).qps).filter(k => ANGUILAS_PS[k]).join(',') || 'ninguna'})` : '')); } catch (e) {}
+    try { backtestAnguilas(dias).forEach(l => console.log(l)); } catch (e) { console.log('[BACKTEST-ANG] error', e.message); }
     try { const hd = dias.find(d => d.fecha === fechaRD()); if (hd) console.log('[HOY] ' + hd.fecha + ' ' + Object.entries(hd.quinielas).map(([k, n]) => k + '=' + n.join('-')).join(' ')); } catch (e) { /* solo diagnóstico */ }
     try { // ¿un palé / súper palé que sale hoy vuelve a salir 1 o 2 días después? (todas las parejas, comparado con el azar)
       const ms = f => Date.parse(f + 'T12:00:00Z'), fm = m => new Date(m).toISOString().slice(0, 10);
