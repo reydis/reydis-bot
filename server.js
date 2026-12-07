@@ -4300,6 +4300,11 @@ async function ojoTick() {
   try { await recibosReenviarHoy(); } catch (e) { console.error('⚠️ recibos:', e.message); }
   try { await superDemoLiquidar(); await superDemoArmar(vig.radar); } catch (e) { console.error('⚠️ super-demo:', e.response ? JSON.stringify(e.response.data).slice(0, 200) : e.message); }
   try { await angTestLiquidar(); await angTestArmar(vig.radar); } catch (e) { console.error('⚠️ ang-test:', e.response ? JSON.stringify(e.response.data).slice(0, 200) : e.message); }
+  try { // demos del método Anguila (Palé y Súper Palé): se arman con los números de la prueba entre las 12:05 PM y la 1:30 PM
+    await paleAngLiquidar(); await superAngLiquidar();
+    const pk = ANG_PICKS_HOY.fecha === fechaRD() ? ANG_PICKS_HOY.pick : null;
+    if (pk && minutosActualesRD() < ANG_TEST.desde * 60 + 30) { await paleAngArmar(pk); await superAngArmar(pk); }
+  } catch (e) { console.error('⚠️ demo-anguila:', e.response ? JSON.stringify(e.response.data).slice(0, 200) : e.message); }
 
   // 1) Resumen de la mañana
   if (ahora >= OJO.minManana && ahora <= OJO.maxManana && !yaEnviado('ojo-manana') && pend.length) {
@@ -4338,10 +4343,11 @@ async function ojoTick() {
   }
   try { await paleDemoCierre(); } catch (e) { console.error('⚠️ demo-cierre:', e.message); }
   try { await superDemoCierre(); } catch (e) { console.error('⚠️ super-cierre:', e.message); }
+  try { await paleAngCierre(); await superAngCierre(); } catch (e) { console.error('⚠️ cierre-anguila:', e.message); }
   // 4) Domingo, después del cierre: marcador semanal de las pruebas virtuales (sin dinero)
   if (diaSemanaRD() === 'Sun' && hechos >= 8 && yaEnviado('ojo-cierre') && !yaEnviado('ojo-semana')) {
     await marcarEnviado('ojo-semana');
-    try { await ojoEnviar('📅 <b>Resumen de la semana</b>\n\n' + await virtualMarcador() + '\n\n' + await paleDemoResumen() + '\n\n' + await superDemoResumen() + '\n\n' + await angTestResumen()); } catch (e) { console.error('⚠️ resumen semanal:', e.message); }
+    try { await ojoEnviar('📅 <b>Resumen de la semana</b>\n\n' + await virtualMarcador() + '\n\n' + await paleDemoResumen() + '\n\n' + await superDemoResumen() + '\n\n' + await paleAngResumen() + '\n\n' + await superAngResumen() + '\n\n' + await angTestResumen()); } catch (e) { console.error('⚠️ resumen semanal:', e.message); }
   }
 }
 
@@ -4355,11 +4361,11 @@ const rcEnvolver = lineas => '<pre>' + lineas.join('\n').replace(/&/g, '&amp;').
 const rcNombre = p => String(p.nombre).replace(new RegExp('\\s*' + String(p.hora).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$', 'i'), '');
 const rcLoterias = jug => jug.map((p, i) => `${String(i + 1).padStart(2, '0')} ${rcNombre(p).padEnd(19).slice(0, 19)} ${String(p.hora).padStart(8)}`);
 function rcParejas(radar) { const t = paleDemoPares(radar).map(([a, b]) => `${f2o(a)}-${f2o(b)}`), o = []; for (let i = 0; i < t.length; i += 4) o.push(' ' + t.slice(i, i + 4).join('  ')); return o; }
-function rcTicketDemo({ juego, serie, titulo, radar, jug, detalle, costo, antes, despues, paga }) {
+function rcTicketDemo({ juego, serie, titulo, etiqueta, radar, jug, detalle, costo, antes, despues, paga }) {
   const hoy = fechaRD();
   return rcEnvolver([rcLinea('='), rcCentro('REYDIS RADAR PRO'), rcCentro(titulo), rcLinea('='),
     rcDer('JUEGO', juego), rcDer('FECHA', rcFecha(hoy)), rcDer('HORA', horaRD()), rcDer('TICKET', `${serie}-${hoy.replace(/-/g, '')}`), rcLinea(),
-    'NÚMEROS DEL DÍA', ' ' + radar.map(f2o).join('  '), rcLinea(),
+    etiqueta || 'NÚMEROS DEL DÍA', ' ' + radar.map(f2o).join('  '), rcLinea(),
     'PAREJAS (RD$1 c/u)', ...rcParejas(radar), rcLinea(),
     `LOTERÍAS (${jug.length})`, ...rcLoterias(jug), rcLinea(),
     ...detalle, rcDer('TOTAL', dinero(costo)), rcLinea(),
@@ -4417,7 +4423,7 @@ async function paleDemoArmar(radar) { // una vez al día: juega las loterías qu
   }
   await marcarEnviado('pale-demo-ticket');
   const costo = jug.length * PALE_DEMO_FILA, parcial = jug.length < pend.filter(p => !yaHoy.has(p.clave)).length;
-  await ojoEnviar(rcTicketDemo({ juego: 'PALÉ', serie: 'P', titulo: 'TICKET DE PRÁCTICA · DEMO', radar, jug, detalle: [rcDer(`${jug.length * 10} JUGADAS x RD$${PALE_DEMO.apuesta}`, dinero(costo))], costo, antes: sd.saldo, despues: saldo, paga: ['PAGA POR RD$1:', rcDer(' 1ra+2da / 1ra+3ra', dinero(PALE_DEMO.pagos['1-2'])), rcDer(' 2da+3ra', dinero(PALE_DEMO.pagos['2-3']))] }));
+  await ojoEnviar(rcTicketDemo({ juego: 'PALÉ', serie: 'P', titulo: 'DEMO · MÉTODO RADAR', etiqueta: 'NÚMEROS · RADAR DEL DÍA', radar, jug, detalle: [rcDer(`${jug.length * 10} JUGADAS x RD$${PALE_DEMO.apuesta}`, dinero(costo))], costo, antes: sd.saldo, despues: saldo, paga: ['PAGA POR RD$1:', rcDer(' 1ra+2da / 1ra+3ra', dinero(PALE_DEMO.pagos['1-2'])), rcDer(' 2da+3ra', dinero(PALE_DEMO.pagos['2-3']))] }));
 }
 async function paleDemoLiquidar() { // revisa los tickets con resultado; solo avisa cuando sale un palé
   const sd = await paleDemoSaldo(), hoy = fechaRD(), pend = sd.filas.filter(x => !x.revisado);
@@ -4495,7 +4501,7 @@ async function superDemoArmar(radar) {
     return;
   }
   await marcarEnviado('super-demo-ticket');
-  await ojoEnviar(rcTicketDemo({ juego: 'SÚPER PALÉ', serie: 'S', titulo: 'TICKET DE PRÁCTICA · DEMO', radar, jug, detalle: [`${jug.length * (jug.length - 1) / 2} PAREJAS DE LOTERÍAS x 10`, rcDer(`${boletos.toLocaleString('en-US')} BOLETOS x RD$${SUPER_DEMO.apuesta}`, dinero(costo))], costo, antes: sd.saldo, despues: saldo, paga: ['GANA SI CADA NÚMERO SALE', 'DE 1ra EN LAS DOS LOTERÍAS', rcDer('PAGA POR RD$1:', dinero(SUPER_DEMO.pago))] }));
+  await ojoEnviar(rcTicketDemo({ juego: 'SÚPER PALÉ', serie: 'S', titulo: 'DEMO · MÉTODO RADAR', etiqueta: 'NÚMEROS · RADAR DEL DÍA', radar, jug, detalle: [`${jug.length * (jug.length - 1) / 2} PAREJAS DE LOTERÍAS x 10`, rcDer(`${boletos.toLocaleString('en-US')} BOLETOS x RD$${SUPER_DEMO.apuesta}`, dinero(costo))], costo, antes: sd.saldo, despues: saldo, paga: ['GANA SI CADA NÚMERO SALE', 'DE 1ra EN LAS DOS LOTERÍAS', rcDer('PAGA POR RD$1:', dinero(SUPER_DEMO.pago))] }));
 }
 async function superDemoLiquidar() {
   const sd = await superDemoSaldo(), hoy = fechaRD(), premios = []; let cambio = false;
@@ -4534,6 +4540,164 @@ async function superDemoCierre() {
   const k = superDemoParse(f).claves.length, jug = superDemoBoletos(k) * SUPER_DEMO.apuesta, cob = Number(f.pago) || 0;
   await ojoEnviar(`🔗 <b>Demo Súper Palé — cierre de hoy</b>\n\nJugó ${dinero(jug)} (${k} loterías, ${superDemoBoletos(k).toLocaleString('en-US')} boletos) · cobró ${dinero(cob)} → <b>${signoRD(cob - jug)}</b>\n🔗 Súper palés que salieron hoy: <b>${f.aciertos || 0}</b>\n\n🏦 Banca: <b>${dinero(sd.saldo)}</b> · acumulado ${signoRD(sd.cobrado - sd.jugado)}`);
 }
+
+// ── 🅰️ DEMOS DEL MÉTODO ANGUILA: las mismas bancas demo de Palé (RD$1,000) y Súper Palé (RD$6,000), pero jugando los 5 números de la prueba de las Anguila de la mañana ──
+// Es una copia de las demos del Radar con otro origen en la tabla tickets ('pale-ang' y 'super-ang'), otras etiquetas y otro horario (se arman entre las 12:05 PM y la 1:30 PM).
+const PALE_ANG = { banca: 1000, apuesta: 1, pagos: { '1-2': 1000, '1-3': 1000, '2-3': 100 }, etiqueta: { '1-2': '1ra y 2da', '1-3': '1ra y 3ra', '2-3': '2da y 3ra' } };
+const PALE_ANG_FILA = 10 * PALE_ANG.apuesta; // 10 parejas por lotería
+function paleAngPares(nums) { const o = []; for (let i = 0; i < nums.length; i++) for (let j = i + 1; j < nums.length; j++) o.push([nums[i], nums[j]]); return o; }
+function paleAngPago(nums5, salio) { // salio = [1ra, 2da, 3ra]
+  const pos = {}; salio.slice(0, 3).map(Number).forEach((n, i) => { if (pos[n] === undefined) pos[n] = i + 1; });
+  const hits = []; let pago = 0;
+  for (const [a, b] of paleAngPares(nums5)) {
+    if (pos[a] === undefined || pos[b] === undefined) continue;
+    const k = [pos[a], pos[b]].sort((x, y) => x - y).join('-'), p = (PALE_ANG.pagos[k] || 0) * PALE_ANG.apuesta;
+    hits.push({ a, b, k, pago: p }); pago += p;
+  }
+  return { pago, hits };
+}
+async function paleAngSaldo() {
+  const r = await axios.get(sbTickets('?origen=eq.pale-ang&select=id,fecha,metodo,numeros,revisado,aciertos,pago&order=id.asc&limit=20000'), { headers: SB_HEADERS(), timeout: 15000 });
+  const filas = r.data, jugado = filas.length * PALE_ANG_FILA, cobrado = filas.reduce((s, x) => s + (Number(x.pago) || 0), 0);
+  return { filas, jugado, cobrado, saldo: PALE_ANG.banca - jugado + cobrado };
+}
+async function paleAngArmar(radar) { // una vez al día: juega las loterías que todavía no han sorteado
+  const hoy = fechaRD();
+  if (minutosActualesRD() < ANG_TEST.corte * 60 + 5 || yaEnviado('pale-ang-ticket') || radar.length < 5) return;
+  const pend = ojoPendientes(); if (!pend.length) return;
+  const sd = await paleAngSaldo();
+  const yaHoy = new Set(sd.filas.filter(x => x.fecha === hoy).map(x => x.metodo));
+  let saldo = sd.saldo; const jug = [];
+  for (const p of pend) { if (yaHoy.has(p.clave)) continue; if (saldo < PALE_ANG_FILA) break; jug.push(p); saldo -= PALE_ANG_FILA; }
+  if (!jug.length) { await marcarEnviado('pale-ang-ticket'); return; }
+  try {
+    await axios.post(sbTickets(), jug.map(p => ({ chat_id: 0, juego: 'pale', numeros: radar.join(','), fecha: hoy, metodo: p.clave, origen: 'pale-ang' })), { headers: { ...SB_HEADERS(), Prefer: 'return=minimal' }, timeout: 15000 });
+  } catch (e) {
+    console.error('⚠️ pale-ang:', e.response ? JSON.stringify(e.response.data).slice(0, 200) : e.message);
+    if (!yaEnviado('pale-ang-error')) { await marcarEnviado('pale-ang-error'); await ojoEnviar('⚠️ No pude guardar el ticket demo del Palé · Anguila. Aviso a Claude para revisarlo.'); }
+    return;
+  }
+  await marcarEnviado('pale-ang-ticket');
+  const costo = jug.length * PALE_ANG_FILA, parcial = jug.length < pend.filter(p => !yaHoy.has(p.clave)).length;
+  await ojoEnviar(rcTicketDemo({ juego: 'PALÉ', serie: 'PA', titulo: 'DEMO · MÉTODO ANGUILA', etiqueta: 'NÚMEROS · ANGUILA AM', radar, jug, detalle: [rcDer(`${jug.length * 10} JUGADAS x RD$${PALE_ANG.apuesta}`, dinero(costo))], costo, antes: sd.saldo, despues: saldo, paga: ['PAGA POR RD$1:', rcDer(' 1ra+2da / 1ra+3ra', dinero(PALE_ANG.pagos['1-2'])), rcDer(' 2da+3ra', dinero(PALE_ANG.pagos['2-3']))] }));
+}
+async function paleAngLiquidar() { // revisa los tickets con resultado; solo avisa cuando sale un palé
+  const sd = await paleAngSaldo(), hoy = fechaRD(), pend = sd.filas.filter(x => !x.revisado);
+  if (!pend.length) return;
+  const premios = []; let cerrados = 0;
+  for (const f of pend) {
+    const fuente = sorteosOjoDia(f.fecha);
+    if (!fuente) continue;
+    const s = fuente[f.metodo], hayRes = s && s.numeros && s.numeros.length >= 3;
+    if (!hayRes && f.fecha >= hoy) continue; // todavía no sortea
+    const r = hayRes ? paleAngPago(String(f.numeros).split(',').map(Number), s.numeros) : { pago: 0, hits: [] };
+    await axios.patch(sbTickets(`?id=eq.${f.id}`), { revisado: true, aciertos: r.hits.length, pago: r.pago }, { headers: { ...SB_HEADERS(), Prefer: 'return=minimal' }, timeout: 15000 });
+    cerrados++;
+    if (r.hits.length) premios.push({ lineas: [rcDer('LOTERÍA', s.nombre), ...r.hits.flatMap((h, i) => [...(i ? [rcLinea('.')] : []), rcDer('PAREJA', `${f2o(h.a)}-${f2o(h.b)}`), rcDer('POSICIÓN', PALE_ANG.etiqueta[h.k])])], premio: r.pago });
+  }
+  if (!cerrados) return;
+  const nuevo = await paleAngSaldo();
+  if (premios.length) await ojoEnviar(rcPremio('PALÉ · ANGUILA', premios, nuevo.saldo));
+  if (nuevo.saldo < PALE_ANG_FILA && nuevo.filas.every(x => x.revisado)) await ojoEnviar(`🏁 <b>Se acabó la banca demo del Palé · Anguila</b>\n${paleAngTexto(nuevo)}`);
+}
+function paleAngTexto(sd) {
+  const por = {}; for (const f of sd.filas) { const d = (por[f.fecha] = por[f.fecha] || { jug: 0, cob: 0, hits: 0, pend: 0 }); d.jug += PALE_ANG_FILA; d.cob += Number(f.pago) || 0; d.hits += f.aciertos || 0; if (!f.revisado) d.pend++; }
+  const dias = Object.entries(por).sort((a, b) => (a[0] < b[0] ? 1 : -1)).slice(0, 7);
+  const neto = sd.cobrado - sd.jugado, hits = sd.filas.reduce((s, x) => s + (x.aciertos || 0), 0);
+  return `Jugado ${dinero(sd.jugado)} · cobrado ${dinero(sd.cobrado)} → <b>${signoRD(neto)}</b>\n🏦 Banca: <b>${dinero(sd.saldo)}</b> (empezó con ${dinero(PALE_ANG.banca)})\n🎲 Palés que salieron: <b>${hits}</b> en ${sd.filas.length} sorteos jugados\n\n` + dias.map(([f, d]) => `• ${f}: jugó ${dinero(d.jug)} · cobró ${dinero(d.cob)}${d.pend ? ` · ${d.pend} sin resultado` : ''}`).join('\n');
+}
+async function paleAngResumen() {
+  const sd = await paleAngSaldo();
+  if (!sd.filas.length) return '💵 La banca demo del Palé · Anguila todavía no ha jugado.';
+  return `💵 <b>Banca demo del Palé · Anguila</b>\n${paleAngTexto(sd)}`;
+}
+async function paleAngCierre() { // después del cierre del día: lo jugado, lo cobrado y la banca
+  if (!yaEnviado('ojo-cierre') || yaEnviado('ojo-pale-ang-cierre')) return;
+  const hoy = fechaRD(), sd = await paleAngSaldo(), h = sd.filas.filter(x => x.fecha === hoy);
+  if (!h.length) return;
+  await marcarEnviado('ojo-pale-ang-cierre');
+  const jug = h.length * PALE_ANG_FILA, cob = h.reduce((s, x) => s + (Number(x.pago) || 0), 0), hits = h.reduce((s, x) => s + (x.aciertos || 0), 0), sinRes = h.filter(x => !x.revisado).length;
+  await ojoEnviar(`💵 <b>Demo Palé · Anguila — cierre de hoy</b>\n\nJugó ${dinero(jug)} en ${h.length} loterías · cobró ${dinero(cob)} → <b>${signoRD(cob - jug)}</b>\n🎲 Palés que salieron hoy: <b>${hits}</b>${sinRes ? `\n(${sinRes} sorteo${sinRes > 1 ? 's' : ''} sin resultado)` : ''}\n\n🏦 Banca: <b>${dinero(sd.saldo)}</b> · acumulado ${signoRD(sd.cobrado - sd.jugado)}`);
+}
+// ── 🔗 SÚPER PALÉ DEMO · ANGUILA (copia de la demo del Radar, pero con los 5 números de las Anguila de la mañana)
+// (cabecera original:) SÚPER PALÉ DEMO: dinero ficticio (banca RD$6,000). Cada día juega las 10 parejas de números en cada pareja de loterías que faltan ──
+// Boleto = una pareja de números + dos loterías distintas; gana si cada número sale de 1ra en una de las dos. Paga RD$3,000 por RD$1.
+// Se guarda en tickets (origen 'super-ang', una fila por día: números|loterías jugadas|aciertos ya avisados).
+const SUPER_ANG = { banca: 6000, apuesta: 1, pago: 3000 };
+const superAngBoletos = k => 10 * (k * (k - 1) / 2);
+function superAngParse(f) { const [n = '', l = '', a = ''] = String(f.numeros || '').split('|'); return { radar: n.split(',').filter(Boolean).map(Number), claves: l.split(',').filter(Boolean), avisados: new Set(a.split(';').filter(Boolean)) }; }
+function superAngHits(radar, claves, fuente) {
+  const prim = {}; for (const k of claves) { const s = fuente[k]; if (s && s.numeros && s.numeros.length >= 3) prim[k] = +s.numeros[0]; }
+  const ks = claves.filter(k => k in prim).sort(), hits = [];
+  for (let i = 0; i < ks.length; i++) for (let j = i + 1; j < ks.length; j++) {
+    const u = prim[ks[i]], v = prim[ks[j]];
+    if (u !== v && radar.includes(u) && radar.includes(v)) hits.push({ u, v, ka: ks[i], kb: ks[j], key: `${f2o(Math.min(u, v))}-${f2o(Math.max(u, v))}@${ks[i]}+${ks[j]}` });
+  }
+  return hits;
+}
+async function superAngSaldo() {
+  const r = await axios.get(sbTickets('?origen=eq.super-ang&select=id,fecha,numeros,revisado,aciertos,pago&order=id.asc&limit=5000'), { headers: SB_HEADERS(), timeout: 15000 });
+  const filas = r.data; let jugado = 0, cobrado = 0;
+  for (const f of filas) { jugado += superAngBoletos(superAngParse(f).claves.length) * SUPER_ANG.apuesta; cobrado += Number(f.pago) || 0; }
+  return { filas, jugado, cobrado, saldo: SUPER_ANG.banca - jugado + cobrado };
+}
+async function superAngArmar(radar) {
+  const hoy = fechaRD();
+  if (minutosActualesRD() < ANG_TEST.corte * 60 + 5 || yaEnviado('super-ang-ticket') || radar.length < 5) return;
+  const pend = ojoPendientes(); if (pend.length < 2) return;
+  const sd = await superAngSaldo();
+  if (sd.filas.some(x => x.fecha === hoy)) { await marcarEnviado('super-ang-ticket'); return; }
+  let k = pend.length; while (k >= 2 && superAngBoletos(k) * SUPER_ANG.apuesta > sd.saldo) k--;
+  if (k < 2) { await marcarEnviado('super-ang-ticket'); return; }
+  const jug = pend.slice(0, k), boletos = superAngBoletos(k), costo = boletos * SUPER_ANG.apuesta, saldo = sd.saldo - costo;
+  try {
+    await axios.post(sbTickets(), [{ chat_id: 0, juego: 'super-pale', numeros: `${radar.join(',')}|${jug.map(p => p.clave).join(',')}|`, fecha: hoy, metodo: 'dia', origen: 'super-ang' }], { headers: { ...SB_HEADERS(), Prefer: 'return=minimal' }, timeout: 15000 });
+  } catch (e) {
+    console.error('⚠️ super-ang:', e.response ? JSON.stringify(e.response.data).slice(0, 200) : e.message);
+    if (!yaEnviado('super-ang-error')) { await marcarEnviado('super-ang-error'); await ojoEnviar('⚠️ No pude guardar el ticket demo del Súper Palé · Anguila. Aviso a Claude para revisarlo.'); }
+    return;
+  }
+  await marcarEnviado('super-ang-ticket');
+  await ojoEnviar(rcTicketDemo({ juego: 'SÚPER PALÉ', serie: 'SA', titulo: 'DEMO · MÉTODO ANGUILA', etiqueta: 'NÚMEROS · ANGUILA AM', radar, jug, detalle: [`${jug.length * (jug.length - 1) / 2} PAREJAS DE LOTERÍAS x 10`, rcDer(`${boletos.toLocaleString('en-US')} BOLETOS x RD$${SUPER_ANG.apuesta}`, dinero(costo))], costo, antes: sd.saldo, despues: saldo, paga: ['GANA SI CADA NÚMERO SALE', 'DE 1ra EN LAS DOS LOTERÍAS', rcDer('PAGA POR RD$1:', dinero(SUPER_ANG.pago))] }));
+}
+async function superAngLiquidar() {
+  const sd = await superAngSaldo(), hoy = fechaRD(), premios = []; let cambio = false;
+  for (const f of sd.filas.filter(x => !x.revisado)) {
+    const fuente = sorteosOjoDia(f.fecha);
+    if (!fuente) continue;
+    const p = superAngParse(f), hits = superAngHits(p.radar, p.claves, fuente), nuevos = hits.filter(h => !p.avisados.has(h.key));
+    const completo = f.fecha < hoy || p.claves.every(k => fuente[k] && fuente[k].numeros && fuente[k].numeros.length >= 3);
+    if (!nuevos.length && !completo) continue;
+    nuevos.forEach(h => p.avisados.add(h.key));
+    const nombre = k => (fuente[k] && fuente[k].nombre) || k;
+    await axios.patch(sbTickets(`?id=eq.${f.id}`), { numeros: `${p.radar.join(',')}|${p.claves.join(',')}|${[...p.avisados].join(';')}`, aciertos: p.avisados.size, pago: p.avisados.size * SUPER_ANG.pago * SUPER_ANG.apuesta, ...(completo ? { revisado: true } : {}) }, { headers: { ...SB_HEADERS(), Prefer: 'return=minimal' }, timeout: 15000 });
+    cambio = true;
+    for (const h of nuevos) premios.push({ lineas: [rcDer('PAREJA', h.key.split('@')[0]), 'LOTERÍAS (1ra de cada una)', ' ' + nombre(h.ka), ' ' + nombre(h.kb)], premio: SUPER_ANG.pago * SUPER_ANG.apuesta });
+  }
+  if (!cambio) return;
+  const nuevo = await superAngSaldo();
+  if (premios.length) await ojoEnviar(rcPremio('SÚPER PALÉ · ANGUILA', premios, nuevo.saldo));
+  if (nuevo.saldo < superAngBoletos(2) * SUPER_ANG.apuesta && nuevo.filas.every(x => x.revisado)) await ojoEnviar(`🏁 <b>Se acabó la banca demo del Súper Palé · Anguila</b>\n${superAngTexto(nuevo)}`);
+}
+function superAngTexto(sd) {
+  const dias = sd.filas.map(f => ({ f: f.fecha, jug: superAngBoletos(superAngParse(f).claves.length) * SUPER_ANG.apuesta, cob: Number(f.pago) || 0, hits: f.aciertos || 0, pend: !f.revisado })).sort((a, b) => (a.f < b.f ? 1 : -1)).slice(0, 7);
+  const hits = sd.filas.reduce((s, x) => s + (x.aciertos || 0), 0);
+  return `Jugado ${dinero(sd.jugado)} · cobrado ${dinero(sd.cobrado)} → <b>${signoRD(sd.cobrado - sd.jugado)}</b>\n🏦 Banca: <b>${dinero(sd.saldo)}</b> (empezó con ${dinero(SUPER_ANG.banca)})\n🔗 Súper palés que salieron: <b>${hits}</b> en ${sd.filas.length} día${sd.filas.length > 1 ? 's' : ''} jugado${sd.filas.length > 1 ? 's' : ''}\n\n` + dias.map(d => `• ${d.f}: jugó ${dinero(d.jug)} · cobró ${dinero(d.cob)} (${d.hits} acierto${d.hits === 1 ? '' : 's'})${d.pend ? ' · en juego' : ''}`).join('\n');
+}
+async function superAngResumen() {
+  const sd = await superAngSaldo();
+  if (!sd.filas.length) return '🔗 La banca demo del Súper Palé · Anguila todavía no ha jugado.';
+  return `🔗 <b>Banca demo del Súper Palé · Anguila</b>\n${superAngTexto(sd)}`;
+}
+async function superAngCierre() {
+  if (!yaEnviado('ojo-cierre') || yaEnviado('ojo-super-ang-cierre')) return;
+  const hoy = fechaRD(), sd = await superAngSaldo(), f = sd.filas.find(x => x.fecha === hoy);
+  if (!f) return;
+  await marcarEnviado('ojo-super-ang-cierre');
+  const k = superAngParse(f).claves.length, jug = superAngBoletos(k) * SUPER_ANG.apuesta, cob = Number(f.pago) || 0;
+  await ojoEnviar(`🔗 <b>Demo Súper Palé · Anguila — cierre de hoy</b>\n\nJugó ${dinero(jug)} (${k} loterías, ${superAngBoletos(k).toLocaleString('en-US')} boletos) · cobró ${dinero(cob)} → <b>${signoRD(cob - jug)}</b>\n🔗 Súper palés que salieron hoy: <b>${f.aciertos || 0}</b>\n\n🏦 Banca: <b>${dinero(sd.saldo)}</b> · acumulado ${signoRD(sd.cobrado - sd.jugado)}`);
+}
+
 
 // Reenvío único (6/12/2026): los tickets que ya se armaron hoy, en el formato de recibo nuevo (no cambia la banca)
 async function recibosReenviarHoy() {
@@ -4580,6 +4744,7 @@ async function comandoHistorial(chatId) {
 // Cada día, entre las 12:05 PM y la 1:00 PM, guarda 5 números con las Anguila de las 8, 9 y 11 AM (pesos 60/8/4 como el Radar), los 5 del Radar actual y 5 al azar.
 // Al día siguiente cuenta, en los sorteos de la 1:00 PM en adelante: cuántos de los 5 números salieron, cuántos palés (los dos números en el mismo sorteo) y cuántos súper palés
 // (los dos como 1.er premio de dos loterías distintas), y lo compara con lo que el azar esperaba esos días. Si el bot llega tarde ese día, no cuenta (no se hace trampa).
+let ANG_PICKS_HOY = { fecha: '', pick: null }; // los 5 números de la prueba de hoy (los usan las demos del método Anguila)
 const ANG_TEST = { corte: 12, desde: 13, nombres: { anguila: '🅰️ Anguila de la mañana', radar: '📡 Radar actual', azar: '🎲 Azar (control)' } };
 function angTestPicks() {
   const a = estado.anguilas || {}, pts = new Map(); let n = 0;
@@ -4596,10 +4761,14 @@ async function angTestArmar(radar) {
   const min = minutosActualesRD();
   if (min < ANG_TEST.corte * 60 + 5 || yaEnviado('ang-test') || !radar || radar.length < 5) return;
   if (min >= ANG_TEST.desde * 60) { await marcarEnviado('ang-test'); return; } // llegó tarde: ese día no cuenta
+  const hoy = fechaRD();
+  const ya = await axios.get(sbTickets(`?origen=eq.ang-test&fecha=eq.${hoy}&select=metodo,numeros&limit=10`), { headers: SB_HEADERS(), timeout: 15000 });
+  const fila = ya.data.find(f => f.metodo === 'anguila');
+  if (fila) { ANG_PICKS_HOY = { fecha: hoy, pick: String(fila.numeros).split('|')[0].split(',').map(Number) }; await marcarEnviado('ang-test'); return; } // el bot se reinició: ya estaba guardado
   const pick = angTestPicks(); if (!pick) return;
   const azar = new Set(); while (azar.size < 5) azar.add(Math.floor(Math.random() * 100));
-  const hoy = fechaRD();
   await axios.post(sbTickets(), [['anguila', pick], ['radar', radar.slice(0, 5).map(Number)], ['azar', [...azar]]].map(([m, nums]) => ({ chat_id: 0, juego: 'pale', numeros: nums.join(','), fecha: hoy, metodo: m, origen: 'ang-test' })), { headers: { ...SB_HEADERS(), Prefer: 'return=minimal' }, timeout: 15000 });
+  ANG_PICKS_HOY = { fecha: hoy, pick };
   await marcarEnviado('ang-test');
   await ojoEnviar(angTestTextoHoy(pick));
 }
@@ -4659,7 +4828,7 @@ async function comandoPrueba(chatId) {
 async function comandoDemo(chatId) {
   if (!TG_CHAT_IDS.includes(String(chatId)) && String(chatId) !== String(process.env.OJO_CHAT_ID || '')) return 'Este comando es personal.';
   if (!SUPABASE_ACTIVO) return 'No disponible en este momento.';
-  try { return await paleDemoResumen() + '\n\n' + await superDemoResumen(); } catch (e) { console.error('⚠️ demo:', e.message); return 'No pude leer la banca demo ahora. Intenta en un momento.'; }
+  try { return await paleDemoResumen() + '\n\n' + await superDemoResumen() + '\n\n' + await paleAngResumen() + '\n\n' + await superAngResumen(); } catch (e) { console.error('⚠️ demo:', e.message); return 'No pude leer la banca demo ahora. Intenta en un momento.'; }
 }
 
 // Comando /ojo (solo dueño): estado, agregar números, quitar, récord
