@@ -2467,6 +2467,26 @@ async function main() {
       console.log(`[DIAG] misma lotería, igual que el día anterior: ${ig} de ${tot}` + Object.entries(por).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k, v]) => ` ${k}=${v}`).join(''));
       for (const k of ['leidsa', 'nacional']) console.log(`[DIAG] ${k}: ` + [0, 100, 200, 300, dias.length - 3, dias.length - 2, dias.length - 1].filter(i => dias[i]).map(i => `${dias[i].fecha.slice(2)} ${(dias[i].quinielas[k] || ['—']).join('-')}`).join(' · '));
     } catch (e) { console.log('[DIAG] error', e.message); }
+    try { // ¿un palé / súper palé que sale hoy vuelve a salir 1 o 2 días después? (todas las parejas, comparado con el azar)
+      const U = 4950, ky = (x, y) => (x < y ? x * 100 + y : y * 100 + x);
+      const palePar = d => { const S = new Set(); for (const n of Object.values(d.quinielas)) { const t = n.slice(0, 3); for (let i = 0; i < t.length; i++) for (let j = i + 1; j < t.length; j++) if (t[i] !== t[j]) S.add(ky(t[i], t[j])); } return S; };
+      const superPar = d => { const S = new Set(), v = Object.values(d.quinielas).map(n => n[0]); for (let i = 0; i < v.length; i++) for (let j = i + 1; j < v.length; j++) if (v[i] !== v[j]) S.add(ky(v[i], v[j])); return S; };
+      const palePorLot = d => { const m = {}; for (const [k, n] of Object.entries(d.quinielas)) { const t = n.slice(0, 3), S = new Set(); for (let i = 0; i < t.length; i++) for (let j = i + 1; j < t.length; j++) if (t[i] !== t[j]) S.add(ky(t[i], t[j])); m[k] = S; } return m; };
+      const dia = (f, k) => fm(ms(f) + k * 86400000);
+      const pos = new Map(dias.map((d, i) => [d.fecha, i]));
+      const conj = { pale: dias.map(palePar), sup: dias.map(superPar), porLot: dias.map(palePorLot) };
+      const rep = (tag, lag, tipo) => {
+        let obs = 0, n = 0, esp = 0, vr = 0, dd = 0;
+        for (let i = 0; i < dias.length; i++) {
+          const j = pos.get(dia(dias[i].fecha, lag)); if (j === undefined) continue; dd++;
+          if (tipo === 'lot') { for (const [k, A] of Object.entries(conj.porLot[i])) { const B = conj.porLot[j][k]; if (!B) continue; for (const x of A) { n++; if (B.has(x)) obs++; } const q = B.size / U; esp += A.size * q; vr += A.size * q * (1 - q); } }
+          else { const A = conj[tipo][i], B = conj[tipo][j], q = B.size / U; for (const x of A) { n++; if (B.has(x)) obs++; } esp += A.size * q; vr += A.size * q * (1 - q); }
+        }
+        const z = vr ? (obs - esp) / Math.sqrt(vr) : 0;
+        console.log(`[ANALISIS] ${tag} +${lag}d: de ${n} parejas que salieron, volvieron ${obs} (${(100 * obs / n).toFixed(2)}%) · azar ${esp.toFixed(1)} (${(100 * esp / n).toFixed(2)}%) · z=${z.toFixed(2)} · ${dd} días`);
+      };
+      for (const lag of [1, 2, 3]) { rep('PALÉ en cualquier lotería', lag, 'pale'); rep('PALÉ misma lotería', lag, 'lot'); rep('SÚPER PALÉ (1ras)', lag, 'sup'); }
+    } catch (e) { console.log('[ANALISIS] error', e.message); }
   }
 
   fs.rmSync(SALIDA, { recursive: true, force: true });
