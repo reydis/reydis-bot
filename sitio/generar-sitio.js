@@ -2470,6 +2470,7 @@ async function main() {
       console.log(`[DIAG] misma lotería, igual que el día anterior: ${ig} de ${tot}` + Object.entries(por).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k, v]) => ` ${k}=${v}`).join(''));
       for (const k of ['leidsa', 'nacional']) console.log(`[DIAG] ${k}: ` + [0, 100, 200, 300, dias.length - 3, dias.length - 2, dias.length - 1].filter(i => dias[i]).map(i => `${dias[i].fecha.slice(2)} ${(dias[i].quinielas[k] || ['—']).join('-')}`).join(' · '));
     } catch (e) { console.log('[DIAG] error', e.message); }
+    try { const hd = dias.find(d => d.fecha === fechaRD()); if (hd) console.log('[HOY] ' + hd.fecha + ' ' + Object.entries(hd.quinielas).map(([k, n]) => k + '=' + n.join('-')).join(' ')); } catch (e) { /* solo diagnóstico */ }
     try { // ¿un palé / súper palé que sale hoy vuelve a salir 1 o 2 días después? (todas las parejas, comparado con el azar)
       const ms = f => Date.parse(f + 'T12:00:00Z'), fm = m => new Date(m).toISOString().slice(0, 10);
       const U = 4950, ky = (x, y) => (x < y ? x * 100 + y : y * 100 + x);
