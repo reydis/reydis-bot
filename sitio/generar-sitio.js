@@ -383,6 +383,47 @@ function backtestAnguilas(dias) {
   }
   return out;
 }
+
+// 🧪 Igual que la anterior pero con palés y súper palés (solo registro). Palé: los dos números de una pareja salen en el mismo sorteo de después del corte.
+// Súper palé: los dos números salen como 1.er premio de dos loterías distintas de después del corte (cada pareja de números × pareja de loterías es un boleto).
+function backtestPalesSuper(dias) {
+  const hh = t => { const m = /(\d+):(\d+)\s*(AM|PM)/i.exec(t || ''); if (!m) return null; let h = +m[1] % 12; if (/PM/i.test(m[3])) h += 12; return h + (+m[2]) / 60; };
+  const horaDe = {}; for (const l of LOTERIAS) horaDe[l.clave] = hh(l.hora);
+  let sem = 777; const rnd = () => { sem |= 0; sem = (sem + 0x6D2B79F5) | 0; let t = Math.imul(sem ^ (sem >>> 15), 1 | sem); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const azar5 = () => { const x = new Set(); while (x.size < 5) x.add(Math.floor(rnd() * 100)); return [...x]; };
+  const SIMS = 1000, out = [];
+  const pares = a => { const r = []; for (let i = 0; i < a.length; i++) for (let j = i + 1; j < a.length; j++) r.push([a[i], a[j]]); return r; };
+  const palesDe = (picks, ts) => pares(picks).filter(([a, b]) => ts.some(t => t.includes(a) && t.includes(b))).length;
+  const superDe = (picks, ps) => { let h = 0; for (const [a, b] of pares(picks)) for (let i = 0; i < ps.length; i++) for (let j = i + 1; j < ps.length; j++) if ((ps[i] === a && ps[j] === b) || (ps[i] === b && ps[j] === a)) h++; return h; };
+  const evalua = (nombre, dd, fn, unidad) => {
+    if (dd.length < 20) { out.push(`[BACKTEST-PS] ${nombre}: pocos días (${dd.length})`); return; }
+    let hits = 0, bol = 0; for (const r of dd) { hits += fn(r.picks, r); bol += unidad(r); }
+    const sims = []; for (let s = 0; s < SIMS; s++) { let h = 0; for (const r of dd) h += fn(azar5(), r); sims.push(h); }
+    const med = sims.reduce((a, b) => a + b, 0) / SIMS, sd = Math.sqrt(sims.reduce((a, b) => a + (b - med) ** 2, 0) / SIMS);
+    const pv = (sims.filter(x => x >= hits).length + 1) / (SIMS + 1);
+    out.push(`[BACKTEST-PS] ${nombre}: ${dd.length} días · aciertos ${hits} · azar esperaba ${med.toFixed(1)} ± ${sd.toFixed(1)} · p=${pv.toFixed(3)} · boletos jugados ${bol}`);
+  };
+  const idx = new Map(dias.map((d, i) => [d.fecha, i]));
+  for (const [corte, desde] of [[12, 13], [15, 16]]) {
+    const dd = { ang: [], rad: [] };
+    for (const d of dias) {
+      const hs = Object.keys(d.angH || {}).map(Number).filter(h => h < corte); if (hs.length < 3) continue;
+      const ts = [], ps = []; // sorteos de después del corte: todos los números / el 1.er premio
+      for (const [k, nums] of Object.entries(d.qps)) { const m = /^ang_(\d+)$/.exec(k); const h = m ? +m[1] : horaDe[k]; if (h != null && h >= desde) { ts.push(nums); ps.push(nums[0]); } }
+      if (ts.length < 3) continue;
+      const pts = new Map(); hs.forEach(h => d.angH[h].forEach((n, i) => pts.set(n, (pts.get(n) || 0) + (PESOS[i] || 0))));
+      const pa = [...pts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).map(x => x[0]); if (pa.length < 5) continue;
+      dd.ang.push({ picks: pa, ts, ps });
+      const i = idx.get(d.fecha); if (i >= 10) dd.rad.push({ picks: topN(puntajes(dias, i)), ts, ps });
+    }
+    const bolP = r => 10, bolS = r => 10 * (r.ps.length * (r.ps.length - 1) / 2);
+    evalua(`PALÉ · Anguila antes de las ${corte}:00 → sorteos desde las ${desde}:00`, dd.ang, (pk, r) => palesDe(pk, r.ts), bolP);
+    evalua(`PALÉ · Radar actual (mismos días)`, dd.rad, (pk, r) => palesDe(pk, r.ts), bolP);
+    evalua(`SÚPER · Anguila antes de las ${corte}:00 → sorteos desde las ${desde}:00`, dd.ang, (pk, r) => superDe(pk, r.ps), bolS);
+    evalua(`SÚPER · Radar actual (mismos días)`, dd.rad, (pk, r) => superDe(pk, r.ps), bolS);
+  }
+  return out;
+}
 const topN = (pts, k = K_RADAR) => pts.map((p, n) => ({ n, p })).sort((a, b) => b.p - a.p || a.n - b.n).slice(0, k).map(x => x.n);
 // Anguila de cada hora que Loteka vende en palé y súper palé (mismas claves que server.js: ANGUILAS_PALE). Se suman a las 20 quinielas SOLO en palé y súper palé.
 const ANGUILAS_PS = { ang_16: 'Anguila 4:00 PM', ang_17: 'Anguila 5:00 PM', ang_19: 'Anguila 7:00 PM', ang_20: 'Anguila 8:00 PM', ang_22: 'Anguila 10:00 PM' };
@@ -2514,6 +2555,7 @@ async function main() {
       for (const k of ['leidsa', 'nacional']) console.log(`[DIAG] ${k}: ` + [0, 100, 200, 300, dias.length - 3, dias.length - 2, dias.length - 1].filter(i => dias[i]).map(i => `${dias[i].fecha.slice(2)} ${(dias[i].quinielas[k] || ['—']).join('-')}`).join(' · '));
     } catch (e) { console.log('[DIAG] error', e.message); }
     try { const cA = dias.filter(d => Object.keys(d.qps).length > Object.keys(d.quinielas).length); console.log(`[ANGUILAS] días con Anguila por hora: ${cA.length} de ${dias.length}` + (cA.length ? ` · último día: ${Object.keys(cA[cA.length - 1].qps).filter(k => ANGUILAS_PS[k]).map(k => k + '=' + cA[cA.length - 1].qps[k].join('-')).join(' ')} (primero ${cA[0].fecha}, último ${cA[cA.length - 1].fecha}; hoy: ${Object.keys((dias.find(d => d.fecha === fechaRD()) || { qps: {}, quinielas: {} }).qps).filter(k => ANGUILAS_PS[k]).join(',') || 'ninguna'})` : '')); } catch (e) {}
+    try { backtestPalesSuper(dias).forEach(l => console.log(l)); } catch (e) { console.log('[BACKTEST-PS] error', e.message); }
     try { backtestAnguilas(dias).forEach(l => console.log(l)); } catch (e) { console.log('[BACKTEST-ANG] error', e.message); }
     try { const hd = dias.find(d => d.fecha === fechaRD()); if (hd) console.log('[HOY] ' + hd.fecha + ' ' + Object.entries(hd.quinielas).map(([k, n]) => k + '=' + n.join('-')).join(' ')); } catch (e) { /* solo diagnóstico */ }
     try { // ¿un palé / súper palé que sale hoy vuelve a salir 1 o 2 días después? (todas las parejas, comparado con el azar)
