@@ -4601,6 +4601,12 @@ async function angTestArmar(radar) {
   const hoy = fechaRD();
   await axios.post(sbTickets(), [['anguila', pick], ['radar', radar.slice(0, 5).map(Number)], ['azar', [...azar]]].map(([m, nums]) => ({ chat_id: 0, juego: 'pale', numeros: nums.join(','), fecha: hoy, metodo: m, origen: 'ang-test' })), { headers: { ...SB_HEADERS(), Prefer: 'return=minimal' }, timeout: 15000 });
   await marcarEnviado('ang-test');
+  await ojoEnviar(angTestTextoHoy(pick));
+}
+function angTestTextoHoy(pick) { // los 5 números de la prueba y sus 10 palés (los mismos 10 pares sirven para el súper palé)
+  const n = pick.map(f2o), pares = [];
+  for (let i = 0; i < 5; i++) for (let j = i + 1; j < 5; j++) pares.push(`${n[i]}-${n[j]}`);
+  return `🧪 <b>Prueba · Anguila de la mañana</b>\nNúmeros: <b>${n.join(' · ')}</b>\nPalés: ${pares.join('  ')}\nPara el súper palé valen las mismas parejas, con 2 loterías distintas.\nSolo para la prueba (sorteos desde la 1:00 PM): no cambia ningún aviso.`;
 }
 async function angTestLiquidar() {
   const hoy = fechaRD();
@@ -4638,10 +4644,12 @@ async function angTestResumen() {
     const x = (por[f.metodo] = por[f.metodo] || { d: 0, n: 0, p: 0, s: 0, en: 0, ep: 0, es: 0 });
     x.d++; x.n += +m[1]; x.p += +m[2]; x.s += +m[3]; x.en += +m[4]; x.ep += +m[5]; x.es += +m[6];
   }
+  const hoyF = r.data.find(f => f.fecha === fechaRD() && f.metodo === 'anguila');
+  const hoyTxt = hoyF ? angTestTextoHoy(String(hoyF.numeros).split('|')[0].split(',').map(Number)) + '\n\n' : '';
   const dias = Math.max(0, ...Object.values(por).map(x => x.d));
-  if (!dias) return '🧪 <b>Prueba hacia adelante</b> (Anguila de la mañana vs Radar)\nTodavía no hay días completos. El primero se cuenta mañana.';
+  if (!dias) return hoyTxt + '🧪 <b>Prueba hacia adelante</b> (Anguila de la mañana vs Radar)\nTodavía no hay días completos. El primero se cuenta mañana.';
   const lin = ['anguila', 'radar', 'azar'].filter(k => por[k]).map(k => { const x = por[k]; return `${ANG_TEST.nombres[k]}: números <b>${x.n}</b> (esperado ${x.en.toFixed(1)}) · palés <b>${x.p}</b> (${x.ep.toFixed(2)}) · súper <b>${x.s}</b> (${x.es.toFixed(2)})`; });
-  return `🧪 <b>Prueba hacia adelante</b> · ${dias} día${dias === 1 ? '' : 's'} (sorteos desde la 1:00 PM)\n${lin.join('\n')}\n` + (dias < 30 ? 'Son pocos días: todavía no se puede decir nada.' : 'Ya hay suficientes días para mirar la tendencia.') + '\nEs una prueba aparte: no cambia ningún aviso.';
+  return hoyTxt + `🧪 <b>Prueba hacia adelante</b> · ${dias} día${dias === 1 ? '' : 's'} (sorteos desde la 1:00 PM)\n${lin.join('\n')}\n` + (dias < 30 ? 'Son pocos días: todavía no se puede decir nada.' : 'Ya hay suficientes días para mirar la tendencia.') + '\nEs una prueba aparte: no cambia ningún aviso.';
 }
 async function comandoPrueba(chatId) {
   if (!TG_CHAT_IDS.includes(String(chatId)) && String(chatId) !== String(process.env.OJO_CHAT_ID || '')) return 'Este comando es personal.';
