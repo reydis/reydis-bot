@@ -2600,6 +2600,41 @@ ${l.cuerpo}
 }
 
 
+
+// 🧪 Backtest del ticket real del demo (hacia atrás, últimos 60 días): Palé con las 10 parejas en cada lotería, Súper con 10 parejas × pares de loterías vecinas por hora
+function backtestTicketReal(dias) {
+  const hoy = fechaRD(), idxHoy = dias.findIndex(d => d.fecha === hoy), fin = idxHoy >= 0 ? idxHoy : dias.length;
+  const PAGO = { '1-2': 1000, '1-3': 1000, '2-3': 100 }, res = {};
+  for (const metodo of ['radar', 'anguila']) {
+    const ang = metodo === 'anguila', filas = [];
+    for (let i = Math.max(ang ? 0 : 10, fin - DIAS_MARCADOR); i < fin; i++) {
+      const d = dias[i]; if (Object.keys(d.quinielas || {}).length < 8) continue;
+      const top = ang ? picksAnguilaDia(d) : topN(puntajes(dias, i)); if (!top) continue;
+      const qp = d.qps || {};
+      const ks = Object.keys(qp).filter(k => qp[k] && qp[k].length >= 3).filter(k => { const h = horaClave(k); return !ang || (h != null && h > 12.08); })
+        .sort((a, b) => ((horaClave(a) ?? 99) - (horaClave(b) ?? 99)) || (a < b ? -1 : 1));
+      if (ks.length < 3) continue;
+      const pares = paresDe(top); let cobP = 0, hitsP = 0;
+      for (const k of ks) { const nums = qp[k].slice(0, 3); for (const [a, b] of pares) { const pa = nums.indexOf(a), pb = nums.indexOf(b); if (pa < 0 || pb < 0) continue; const p = PAGO[[pa + 1, pb + 1].sort().join('-')] || 0; if (p) { cobP += p; hitsP++; } } }
+      const n = ks.length, pl = ks.map((k, j) => [k, ks[(j + 1) % n]]); let hitsS = 0;
+      for (const [x, y] of pl) { const u = qp[x][0], v = qp[y][0]; if (u !== v && top.includes(u) && top.includes(v)) hitsS++; }
+      filas.push({ fecha: d.fecha, L: n, costP: pares.length * n, cobP, hitsP, costS: 10 * pl.length, cobS: hitsS * 3000, hitsS });
+    }
+    res[metodo] = filas;
+  }
+  return res;
+}
+// ¿cuántos días aguanta una banca de B pesos si arranca cualquier día? (con los costos y cobros reales de cada día)
+function aguanteBanca(filas, cost, cob, B, horizonte) {
+  let vivos = 0, total = 0;
+  for (let s = 0; s + horizonte <= filas.length; s++) {
+    total++; let b = B, vivo = true;
+    for (let j = s; j < s + horizonte; j++) { if (b < filas[j][cost]) { vivo = false; break; } b += filas[j][cob] - filas[j][cost]; }
+    if (vivo) vivos++;
+  }
+  return { vivos, total };
+}
+
 // 💰 Página privada /fondos/ (sin enlace, noindex): todos los fondos juntos, con lo jugado, lo cobrado y lo que queda en cada uno
 const FONDOS_DESDE = '2026-12-08'; // el demo nuevo del Ojo cuenta desde este día
 async function leerTicketsFondos() {
@@ -2641,6 +2676,19 @@ function paginaFondos(dias, tk) {
   let sv = null; try { const seg = seguimientoVirtual(dias); const g = seg.reduce((a, f) => a + f.gastado, 0), n = seg.reduce((a, f) => a + f.ganado, 0); sv = fila('Cartera de sesgos', BANCA_VIRTUAL, g, n, 'Florida Día y New York Noche · virtual'); } catch (e) { sv = null; }
   const cp = CARTERA_PALES_RES ? fila('Cartera de palés', BANCA_PALES, CARTERA_PALES_RES.gast, CARTERA_PALES_RES.gan, `desde el ${CARTERA_PALES_RES.desde} · virtual`) : null;
   const virt = [sv, cp].filter(Boolean);
+  let backtestHtml = '';
+  try {
+    const bt = backtestTicketReal(dias), pct = (c, j) => (j ? Math.round(100 * c / j) + '%' : '—');
+    const resumen = (m, juego) => { const f = bt[m], cost = juego === 'P' ? 'costP' : 'costS', cob = juego === 'P' ? 'cobP' : 'cobS', hits = juego === 'P' ? 'hitsP' : 'hitsS';
+      const J = f.reduce((a, x) => a + x[cost], 0), C = f.reduce((a, x) => a + x[cob], 0), H = f.reduce((a, x) => a + x[hits], 0), dc = f.filter(x => x[cob] > 0).length;
+      const ag = h => { const a = aguanteBanca(f, cost, cob, 750, h), b = aguanteBanca(f, cost, cob, 1500, h); return `${a.total ? Math.round(100 * a.vivos / a.total) + '%' : '—'} / ${b.total ? Math.round(100 * b.vivos / b.total) + '%' : '—'}`; };
+      console.log(`[BACKTEST] ${m} ${juego}: ${f.length} días, jugado ${J}, cobrado ${C} (${pct(C, J)}), ${H} aciertos, ${dc} días con cobro; aguanta 10d (750/1500): ${ag(10)}; 20d: ${ag(20)}`);
+      return `<tr><td>${m === 'radar' ? '📡 Radar' : '🅰️ Anguila'} · ${juego === 'P' ? 'Palé' : 'Súper Palé'}</td><td>${f.length}</td><td>${rd(J)}</td><td>${rd(C)}</td><td><strong>${pct(C, J)}</strong></td><td>${H}</td><td>${dc} de ${f.length}</td><td>${ag(10)}</td><td>${ag(20)}</td></tr>`; };
+    backtestHtml = `<h2>🧪 Qué habría pasado con el ticket real (últimos 60 días)</h2>
+<p>Se aplica hacia atrás el ticket de ahora: las 10 parejas en cada lotería (Palé) y las 10 parejas en cada par de loterías vecinas por hora (Súper Palé), a RD$1. El Anguila solo juega los sorteos de después de las 12:05 PM. Es un cálculo con datos ya conocidos, no una promesa.</p>
+<div class="tabla"><table><tr><th>Ticket</th><th>Días</th><th>Jugado</th><th>Cobrado</th><th>Devolvió</th><th>Aciertos</th><th>Días con cobro</th><th>Aguanta 10 días<br><small class="leyenda">banca 750 / 1,500</small></th><th>Aguanta 20 días<br><small class="leyenda">banca 750 / 1,500</small></th></tr>${resumen('radar', 'P')}${resumen('radar', 'S')}${resumen('anguila', 'P')}${resumen('anguila', 'S')}</table></div>
+<p class="leyenda">Referencia del puro azar: el Palé devuelve unos <strong>42 de cada 100</strong> pesos jugados y el Súper Palé unos <strong>60 de cada 100</strong>. «Aguanta» es el porcentaje de arranques posibles en que la banca seguía con dinero para jugar después de ese número de días.</p>`;
+  } catch (e) { console.log('[BACKTEST] error:', e.message); }
   const cuerpo = `<section class="hero"><h1>💰 Todos los fondos</h1>
 <p class="sub">Página privada de trabajo. Todo es dinero ficticio. Las cifras salen de la base de datos y se actualizan cada vez que se publica el sitio.</p></section>
 <h2>Demo del Ojo · desde el ${esc(fechaMini(FONDOS_DESDE))}</h2>
@@ -2653,6 +2701,7 @@ ${viejas.length ? tabla(viejas, false) : '<p class="leyenda">No hay tickets ante
 <div class="tabla"><table><tr><th>Fondo</th><th>Jugado</th><th>Cobrado</th><th>Balance</th></tr>${kino.map(filaK).join('')}</table></div>
 <p class="leyenda">El Kino personal y el virtual no tienen banca fija: aquí se ve lo jugado y lo cobrado.</p>
 ${virt.length ? `<h2>Carteras virtuales del sitio</h2>${tabla(virt, false)}` : ''}
+${backtestHtml}
 <p class="leyenda">Si no hay ventaja real, lo normal es que todo lo jugado devuelva menos de lo que cuesta. Esta página sirve para llevar la cuenta con claridad.</p>`;
   return pagina({ ruta: '/fondos/', titulo: `Fondos | ${NOMBRE_SITIO}`, descripcion: 'Página privada de trabajo.', indexar: false, cuerpo });
 }
