@@ -4412,7 +4412,7 @@ async function paleDemoSaldo() {
 }
 async function paleDemoArmar(radar) { // una vez al día: juega las loterías que todavía no han sorteado
   const hoy = fechaRD();
-  if (hoy < DEMO_DESDE) return; // el demo nuevo (bancas de RD$750) arranca el 9 dic
+  if (hoy < DEMO_DESDE) return; // el demo nuevo (bancas de RD$750) arranca el 8 dic
   if (minutosActualesRD() < OJO.minManana || yaEnviado('pale-demo-ticket') || radar.length < 5) return;
   const pend = ojoPendientes(); if (!pend.length) return;
   const sd = await paleDemoSaldo();
@@ -4471,7 +4471,7 @@ async function paleDemoCierre() { // después del cierre del día: lo jugado, lo
 }
 // ── 💰 DEMO NUEVO (desde 9 dic 2026): 4 bancas de RD$750 (Palé y Súper Palé × Radar y Anguila) = RD$3,000, ~RD$1,000 al día en total ──
 // Súper Palé: cada lotería se junta con la siguiente por hora (la última con la primera) → 25 pares x 10 parejas = 250 jugadas de RD$1.
-const DEMO_DESDE = '2026-12-09';
+const DEMO_DESDE = '2026-12-08'; // el día 1 cuenta los tickets de hoy 8 dic (Radar temprano y Anguila 12:05), jugados con las predicciones publicadas antes de los sorteos
 const superParesLot = claves => { const n = claves.length; if (n < 2) return []; if (n === 2) return [[claves[0], claves[1]]]; return claves.map((k, i) => [k, claves[(i + 1) % n]]); };
 const superBoletosAnillo = k => 10 * (k < 2 ? 0 : k === 2 ? 1 : k);
 async function demoReporte3Dias() { // cada 3 días de demo (11, 14, 17 dic…), después de los cierres: profit de las 4 bancas
@@ -4509,7 +4509,7 @@ function superDemoHits(radar, claves, fuente) {
   for (const [ka, kb] of superParesLot(claves)) {
     if (!(ka in prim) || !(kb in prim)) continue;
     const u = prim[ka], v = prim[kb];
-    if (u !== v && radar.includes(u) && radar.includes(v)) hits.push({ u, v, ka, kb, key: `${f2o(Math.min(u, v))}-${f2o(Math.max(u, v))}@${ka}+${kb}` });
+    if (u !== v && radar.includes(u) && radar.includes(v)) { const [x, y] = [ka, kb].sort(); hits.push({ u, v, ka, kb, key: `${f2o(Math.min(u, v))}-${f2o(Math.max(u, v))}@${x}+${y}` }); }
   }
   return hits;
 }
@@ -4521,7 +4521,7 @@ async function superDemoSaldo() {
 }
 async function superDemoArmar(radar) {
   const hoy = fechaRD();
-  if (hoy < DEMO_DESDE) return; // el demo nuevo (bancas de RD$750) arranca el 9 dic
+  if (hoy < DEMO_DESDE) return; // el demo nuevo (bancas de RD$750) arranca el 8 dic
   if (minutosActualesRD() < OJO.minManana || yaEnviado('super-demo-ticket') || radar.length < 5) return;
   const pend = ojoPendientes(); if (pend.length < 2) return;
   const sd = await superDemoSaldo();
@@ -4544,9 +4544,11 @@ async function superDemoLiquidar() {
   for (const f of sd.filas.filter(x => !x.revisado)) {
     const fuente = sorteosOjoDia(f.fecha);
     if (!fuente) continue;
-    const p = superDemoParse(f), hits = superDemoHits(p.radar, p.claves, fuente), nuevos = hits.filter(h => !p.avisados.has(h.key));
+    const p = superDemoParse(f), anillo = new Set(superParesLot(p.claves).map(([a, b]) => [a, b].sort().join('+'))), antesN = p.avisados.size;
+    for (const k of [...p.avisados]) if (!anillo.has(String(k).split('@')[1])) p.avisados.delete(k); // aciertos de la regla vieja (todas las parejas) fuera del anillo: ya no cuentan
+    const limpiado = p.avisados.size !== antesN, hits = superDemoHits(p.radar, p.claves, fuente), nuevos = hits.filter(h => !p.avisados.has(h.key));
     const completo = f.fecha < hoy || p.claves.every(k => fuente[k] && fuente[k].numeros && fuente[k].numeros.length >= 3);
-    if (!nuevos.length && !completo) continue;
+    if (!nuevos.length && !completo && !limpiado) continue;
     nuevos.forEach(h => p.avisados.add(h.key));
     const nombre = k => (fuente[k] && fuente[k].nombre) || k;
     await axios.patch(sbTickets(`?id=eq.${f.id}`), { numeros: `${p.radar.join(',')}|${p.claves.join(',')}|${[...p.avisados].join(';')}`, aciertos: p.avisados.size, pago: p.avisados.size * SUPER_DEMO.pago * SUPER_DEMO.apuesta, ...(completo ? { revisado: true } : {}) }, { headers: { ...SB_HEADERS(), Prefer: 'return=minimal' }, timeout: 15000 });
@@ -4599,7 +4601,7 @@ async function paleAngSaldo() {
 }
 async function paleAngArmar(radar) { // una vez al día: juega las loterías que todavía no han sorteado
   const hoy = fechaRD();
-  if (hoy < DEMO_DESDE) return; // el demo nuevo (bancas de RD$750) arranca el 9 dic
+  if (hoy < DEMO_DESDE) return; // el demo nuevo (bancas de RD$750) arranca el 8 dic
   if (minutosActualesRD() < ANG_TEST.corte * 60 + 5 || yaEnviado('pale-ang-ticket') || radar.length < 5) return;
   const pend = ojoPendientes(); if (!pend.length) return;
   const sd = await paleAngSaldo();
@@ -4669,7 +4671,7 @@ function superAngHits(radar, claves, fuente) {
   for (const [ka, kb] of superParesLot(claves)) {
     if (!(ka in prim) || !(kb in prim)) continue;
     const u = prim[ka], v = prim[kb];
-    if (u !== v && radar.includes(u) && radar.includes(v)) hits.push({ u, v, ka, kb, key: `${f2o(Math.min(u, v))}-${f2o(Math.max(u, v))}@${ka}+${kb}` });
+    if (u !== v && radar.includes(u) && radar.includes(v)) { const [x, y] = [ka, kb].sort(); hits.push({ u, v, ka, kb, key: `${f2o(Math.min(u, v))}-${f2o(Math.max(u, v))}@${x}+${y}` }); }
   }
   return hits;
 }
@@ -4681,7 +4683,7 @@ async function superAngSaldo() {
 }
 async function superAngArmar(radar) {
   const hoy = fechaRD();
-  if (hoy < DEMO_DESDE) return; // el demo nuevo (bancas de RD$750) arranca el 9 dic
+  if (hoy < DEMO_DESDE) return; // el demo nuevo (bancas de RD$750) arranca el 8 dic
   if (minutosActualesRD() < ANG_TEST.corte * 60 + 5 || yaEnviado('super-ang-ticket') || radar.length < 5) return;
   const pend = ojoPendientes(); if (pend.length < 2) return;
   const sd = await superAngSaldo();
@@ -4704,9 +4706,11 @@ async function superAngLiquidar() {
   for (const f of sd.filas.filter(x => !x.revisado)) {
     const fuente = sorteosOjoDia(f.fecha);
     if (!fuente) continue;
-    const p = superAngParse(f), hits = superAngHits(p.radar, p.claves, fuente), nuevos = hits.filter(h => !p.avisados.has(h.key));
+    const p = superAngParse(f), anillo = new Set(superParesLot(p.claves).map(([a, b]) => [a, b].sort().join('+'))), antesN = p.avisados.size;
+    for (const k of [...p.avisados]) if (!anillo.has(String(k).split('@')[1])) p.avisados.delete(k); // aciertos de la regla vieja (todas las parejas) fuera del anillo: ya no cuentan
+    const limpiado = p.avisados.size !== antesN, hits = superAngHits(p.radar, p.claves, fuente), nuevos = hits.filter(h => !p.avisados.has(h.key));
     const completo = f.fecha < hoy || p.claves.every(k => fuente[k] && fuente[k].numeros && fuente[k].numeros.length >= 3);
-    if (!nuevos.length && !completo) continue;
+    if (!nuevos.length && !completo && !limpiado) continue;
     nuevos.forEach(h => p.avisados.add(h.key));
     const nombre = k => (fuente[k] && fuente[k].nombre) || k;
     await axios.patch(sbTickets(`?id=eq.${f.id}`), { numeros: `${p.radar.join(',')}|${p.claves.join(',')}|${[...p.avisados].join(';')}`, aciertos: p.avisados.size, pago: p.avisados.size * SUPER_ANG.pago * SUPER_ANG.apuesta, ...(completo ? { revisado: true } : {}) }, { headers: { ...SB_HEADERS(), Prefer: 'return=minimal' }, timeout: 15000 });
