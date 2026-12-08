@@ -447,6 +447,26 @@ const superDe = (top, quin) => { // todas las combinaciones que ya salieron
 const superBoletos = quin => { const L = primeraDe(quin).length; return 10 * L * (L - 1) / 2; };
 const parSalio = (par, quin) => Object.entries(quin).filter(([, nums]) => nums.includes(par[0]) && nums.includes(par[1])).map(([k]) => nombreLoteria(k));
 
+// 🔀 Método principal (lo cambia el bot con /metodo y queda en Supabase): 'anguila' = los 5 de las Anguila de la mañana (salen a las 12:05 PM y cuentan desde la 1:00 PM); 'radar' = los 5 de siempre
+let METODO = 'anguila';
+const CORTE_ANG = 12, DESDE_ANG = 13;
+const minutosRD = () => { const p = new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Santo_Domingo', hour: '2-digit', minute: '2-digit', hour12: false }).formatToParts(new Date()); return (+p.find(x => x.type === 'hour').value % 24) * 60 + +p.find(x => x.type === 'minute').value; };
+const nomMetodo = () => (METODO === 'anguila' ? 'método Anguila' : 'Radar');
+function horaClave(k) {
+  const m = /^ang_(\d+)$/.exec(k); if (m) return +m[1];
+  const l = LOTERIAS.find(x => x.clave === k), mm = l && /(\d+):(\d+)\s*(AM|PM)/i.exec(l.hora || ''); if (!mm) return null;
+  let h = +mm[1] % 12; if (/PM/i.test(mm[3])) h += 12; return h + (+mm[2]) / 60;
+}
+function desdeCorte(obj) { // con el Anguila solo cuentan los sorteos desde la 1:00 PM
+  if (METODO !== 'anguila') return obj;
+  const o = {}; for (const [k, v] of Object.entries(obj || {})) { const h = horaClave(k); if (h == null || h >= DESDE_ANG) o[k] = v; } return o;
+}
+function picksAnguilaDia(d) { // mismos pesos 60/8/4 que el bot, con las Anguila de antes de las 12:00
+  if (!d) return null;
+  const hs = Object.keys(d.angH || {}).map(Number).filter(h => h < CORTE_ANG); if (hs.length < 3) return null;
+  const pts = new Map(); hs.forEach(h => d.angH[h].forEach((n, i) => pts.set(n, (pts.get(n) || 0) + ([60, 8, 4][i] || 0))));
+  const top = [...pts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).map(x => x[0]); return top.length === 5 ? top : null;
+}
 const TOP_RADAR = new Map(); // fecha → Set de los números del día del Radar (para marcarlos en verde donde salgan)
 const marcadosRadar = fecha => TOP_RADAR.get(fecha) || new Set();
 function calcularRadar(dias) {
@@ -454,26 +474,30 @@ function calcularRadar(dias) {
   const idxHoy = dias.findIndex(d => d.fecha === hoy);
   const fin = idxHoy >= 0 ? idxHoy : dias.length; // el marcador solo usa días ya terminados
   const diaHoy = idxHoy >= 0 ? dias[idxHoy] : null;
-  const hoyNums = fin >= 10 ? topN(puntajes(dias, fin)) : [];
-  const yaSalio = n => diaHoy ? Object.entries(diaHoy.quinielas).filter(([, nums]) => nums.includes(n)).map(([k]) => nombreLoteria(k)) : [];
+  const ang = METODO === 'anguila';
+  const hoyNums = ang ? (diaHoy && minutosRD() >= CORTE_ANG * 60 + 5 ? (picksAnguilaDia(diaHoy) || []) : []) : (fin >= 10 ? topN(puntajes(dias, fin)) : []);
+  const qHoy = diaHoy ? desdeCorte(diaHoy.quinielas) : {}, qpHoy = diaHoy ? desdeCorte(diaHoy.qps) : {};
+  const yaSalio = n => diaHoy ? Object.entries(qHoy).filter(([, nums]) => nums.includes(n)).map(([k]) => nombreLoteria(k)) : [];
   const picks = hoyNums.map(n => ({ n, yaSalio: yaSalio(n) }));
-  const pales = paresDe(hoyNums).map(p => ({ p, salio: diaHoy ? parSalio(p, diaHoy.qps) : [] }));
-  const spHoy = hoyNums.length ? superDe(hoyNums, diaHoy ? diaHoy.qps : {}) : [];
-  const spPrimeros = diaHoy ? primeraDe(diaHoy.qps).filter(([, n]) => hoyNums.includes(n)).map(([k, n]) => ({ k, n })) : [];
+  const pales = paresDe(hoyNums).map(p => ({ p, salio: diaHoy ? parSalio(p, qpHoy) : [] }));
+  const spHoy = hoyNums.length ? superDe(hoyNums, qpHoy) : [];
+  const spPrimeros = diaHoy ? primeraDe(qpHoy).filter(([, n]) => hoyNums.includes(n)).map(([k, n]) => ({ k, n })) : [];
   const detalle = [];
   let sumHits = 0, sumEsp = 0, palesHits = 0, palesEsp = 0, spHits = 0, spEsp = 0, spBoletos = 0; const spLista = [];
-  for (let i = Math.max(10, fin - DIAS_MARCADOR); i < fin; i++) {
-    const L = Object.keys(dias[i].quinielas).length;
-    if (L < 8) continue; // día incompleto
-    const top = topN(puntajes(dias, i));
-    const salidos = new Set(Object.values(dias[i].quinielas).flat());
+  for (let i = Math.max(ang ? 0 : 10, fin - DIAS_MARCADOR); i < fin; i++) {
+    if (Object.keys(dias[i].quinielas).length < 8) continue; // día incompleto
+    const top = ang ? picksAnguilaDia(dias[i]) : topN(puntajes(dias, i));
+    if (!top) continue;
+    const qs = desdeCorte(dias[i].quinielas), qp = desdeCorte(dias[i].qps), L = Object.keys(qs).length;
+    if (ang && L < 3) continue;
+    const salidos = new Set(Object.values(qs).flat());
     const hits = top.filter(n => salidos.has(n));
     const esp = K_RADAR * (1 - Math.pow(1 - PL, L));
     sumHits += hits.length; sumEsp += esp;
-    const LP = Object.keys(dias[i].qps).length; // loterías de palé/súper ese día (quinielas + Anguila por hora si hay datos)
-    const prs = paresDe(top); palesHits += prs.filter(p => parSalio(p, dias[i].qps).length).length; palesEsp += prs.length * (1 - Math.pow(1 - PARES_PROB, LP));
-    const sp = superDe(top, dias[i].qps), nBol = superBoletos(dias[i].qps); spBoletos += nBol; spEsp += nBol * SUPER_PROB; spHits += sp.length; sp.forEach(z => spLista.push({ fecha: dias[i].fecha, x: z.x, y: z.y, a: z.a, b: z.b }));
-    detalle.push({ fecha: dias[i].fecha, top, hits, esp, sp, pales: prs.map(p => ({ p, salio: parSalio(p, dias[i].qps) })).filter(x => x.salio.length) });
+    const LP = Object.keys(qp).length; // loterías de palé/súper ese día (quinielas + Anguila por hora si hay datos)
+    const prs = paresDe(top); palesHits += prs.filter(p => parSalio(p, qp).length).length; palesEsp += prs.length * (1 - Math.pow(1 - PARES_PROB, LP));
+    const sp = superDe(top, qp), nBol = superBoletos(qp); spBoletos += nBol; spEsp += nBol * SUPER_PROB; spHits += sp.length; sp.forEach(z => spLista.push({ fecha: dias[i].fecha, x: z.x, y: z.y, a: z.a, b: z.b }));
+    detalle.push({ fecha: dias[i].fecha, top, hits, esp, sp, pales: prs.map(p => ({ p, salio: parSalio(p, qp) })).filter(x => x.salio.length) });
   }
   return { hoy: picks, pales, spHoy, spPrimeros, spLista, palesHits, palesEsp, spHits, spEsp, spBoletos, dias: detalle.length, sumHits, sumEsp, detalle };
 }
@@ -512,7 +536,7 @@ const palLeyenda = '<p class="leyenda">Verde: el número ya salió hoy en alguna
 const palTxtLista = (pales, grande) => pales.map(x => { const t = f2(x.p[0]) + '-' + f2(x.p[1]); return x.salio.length ? `<strong style="color:#34d399;white-space:nowrap">${t} ✅</strong>` : `<strong style="white-space:nowrap">${t}</strong>`; }).join(', ');
 function teaserRadar(dias) {
   const r = calcularRadar(dias);
-  if (!r.hoy.length) return '';
+  if (!r.hoy.length) return METODO === 'anguila' ? `<div class="radar-cta"><strong>🎯 Números del día</strong><span>⏳ Salen a las 12:05 PM (método Anguila)</span><a href="${url('/jugadas/')}">Ver jugadas y marcador →</a></div>` : '';
   const acert = r.pales.filter(x => x.salio.length);
   const acertTxt = acert.length ? acert.map(x => `<strong>${f2(x.p[0])}-${f2(x.p[1])}</strong> en ${x.salio.map(esc).join(', ')}`).join(' · ') : 'ninguno todavía';
   const palesHtml = r.pales.length ? `<div style="flex-basis:100%"><strong>🎲 Palés del día</strong>${palFichas(r.pales, r.hoy)}<small class="leyenda">Palés acertados hoy: ${acertTxt}</small></div>` : '';
@@ -743,21 +767,21 @@ function paginaJugadas(dias, series) {
   const filasDia = [...r.detalle].reverse().slice(0, 14).map(d => `<tr><td>${esc(fechaMini(d.fecha))}</td><td><span class="bolas">${d.top.map(n => bola(f2(n), d.hits.includes(n) ? ' ya' : '')).join('')}</span></td><td>${d.hits.length}</td><td>${d.esp.toFixed(1)}</td><td>${d.pales.length ? d.pales.map(x => `<strong style="color:#34d399;white-space:nowrap">${f2(x.p[0])}-${f2(x.p[1])} ✅</strong>`).join(', ') : '<span class="leyenda">ninguno</span>'}</td><td>${d.sp.length ? d.sp.slice(0, 3).map(z => `<div style="white-space:nowrap"><strong style="color:#34d399">${f2(z.x)} · ${f2(z.y)} ✅</strong><br><small class="leyenda">${esc(nombreLoteria(z.a).replace(/ \(.*\)/, ''))} + ${esc(nombreLoteria(z.b))}</small></div>`).join('') + (d.sp.length > 3 ? `<small class="leyenda">+${d.sp.length - 3} más</small>` : '') : '<span class="leyenda">ninguno</span>'}</td></tr>`).join('');
   const filasJal = jal.map(j => `<tr><td>${bola(f2(j.a))}</td><td><span class="bolas">${j.top.map(t => `${bola(f2(t.b))}<small class="leyenda">${t.c}×</small>`).join(' ')}</span></td><td>${j.M}</td></tr>`).join('');
   const cuerpo = `<section class="hero"><h1>Números del día y jaladeras</h1>
-<p class="sub">Lo que dicen las estadísticas del Radar para hoy, sin dividir por lotería. Es información y entretenimiento: <strong>no es una ventaja</strong>, y abajo te mostramos cuánto le ha ido contra el azar.</p></section>
+<p class="sub">Lo que dicen las estadísticas del ${nomMetodo()} para hoy, sin dividir por lotería. Es información y entretenimiento: <strong>no es una ventaja</strong>, y abajo te mostramos cuánto le ha ido contra el azar.</p></section>
 <h2>🎯 Números del día</h2>
-${r.hoy.length ? `<div class="rejilla">${tarjetas}</div><p class="leyenda">Son los 5 números con más peso en los últimos ${VENT_RADAR} días (el 1.er premio pesa más que el 2.º y el 3.º). En verde, los que ya salieron hoy en alguna lotería: si no salió en una, puede salir en otra.</p>` : '<p>Todavía no hay suficientes días de historial para calcularlos.</p>'}
+${r.hoy.length ? `<div class="rejilla">${tarjetas}</div><p class="leyenda">${METODO === 'anguila' ? 'Son los 5 números con más peso en las Anguila de las 8, 9 y 11 AM de hoy (el 1.er premio pesa más que el 2.º y el 3.º). Se calculan a las 12:05 PM y cuentan los sorteos desde la 1:00 PM.' : `Son los 5 números con más peso en los últimos ${VENT_RADAR} días (el 1.er premio pesa más que el 2.º y el 3.º).`} En verde, los que ya salieron hoy en alguna lotería: si no salió en una, puede salir en otra.</p>` : (METODO === 'anguila' ? '<p>⏳ Los números del día salen a las <strong>12:05 PM</strong>, cuando ya salieron las Anguila de las 8, 9 y 11 AM. Vuelve a esa hora.</p>' : '<p>Todavía no hay suficientes días de historial para calcularlos.</p>')}
 ${r.pales.length ? `<h2>🎲 Palés con los números del día</h2>
 <p>Un palé son dos números que salen juntos en el mismo sorteo. Con los 5 números del día se arman 10 parejas. </p>
 ${palFichas(r.pales, r.hoy)}${palLeyenda}
 <p class="leyenda">${r.pales.some(x => x.salio.length) ? `Ya salió hoy: ${r.pales.filter(x => x.salio.length).map(x => `<strong>${f2(x.p[0])}-${f2(x.p[1])}</strong> en ${x.salio.map(esc).join(', ')}`).join(' · ')}. ` : 'Todavía no ha salido ninguna pareja hoy. '}Por azar, una pareja concreta sale en un sorteo concreto 1 de cada 1,650 veces: paga mucho cuando sale, pero sale muy pocas veces.</p>
 ${superHoyHtml(r)}` : ''}
 <h2>¿Qué tan bien le ha ido?</h2>
-<p>${r.dias ? `En los últimos <strong>${r.dias}</strong> días completos, los 5 números del Radar salieron en promedio <strong>${prom.toFixed(2)}</strong> por día. El azar esperaba <strong>${esp.toFixed(2)}</strong>. ${veredicto}` : veredicto}</p>
+<p>${r.dias ? `En los últimos <strong>${r.dias}</strong> días completos, los 5 números del ${nomMetodo()} salieron en promedio <strong>${prom.toFixed(2)}</strong> por día. El azar esperaba <strong>${esp.toFixed(2)}</strong>. ${veredicto}` : veredicto}</p>
 ${r.dias ? `<p>Con los palés pasa igual: de <strong>${r.dias * 10}</strong> parejas armadas en esos días, salieron <strong>${r.palesHits}</strong> veces y el azar esperaba <strong>${r.palesEsp.toFixed(1)}</strong>.</p>
-<p>🔗 <strong>Súper palé</strong> (el 1.er premio de dos loterías distintas el mismo día): de <strong>${r.spBoletos}</strong> combinaciones armadas con los números del Radar, salieron <strong>${r.spHits}</strong> y el azar esperaba <strong>${r.spEsp.toFixed(2)}</strong>. Acertar sale 1 de cada 5,000. Con un pago de referencia de ${PAGO_SUPER.toLocaleString('en-US')} por 1 (el real depende de tu banca), devuelve más o menos ${Math.round(100 * PAGO_SUPER * SUPER_PROB)} centavos por peso, parecido al palé. Si cada combinación fuera de RD$1, en estos ${r.dias} días se habrían jugado <strong>RD$${r.spBoletos.toLocaleString('en-US')}</strong> y habrían devuelto <strong>RD$${(r.spHits * PAGO_SUPER).toLocaleString('en-US')}</strong> (cartera de papel, sin dinero real).</p>
+<p>🔗 <strong>Súper palé</strong> (el 1.er premio de dos loterías distintas el mismo día): de <strong>${r.spBoletos}</strong> combinaciones armadas con los números del ${nomMetodo()}, salieron <strong>${r.spHits}</strong> y el azar esperaba <strong>${r.spEsp.toFixed(2)}</strong>. Acertar sale 1 de cada 5,000. Con un pago de referencia de ${PAGO_SUPER.toLocaleString('en-US')} por 1 (el real depende de tu banca), devuelve más o menos ${Math.round(100 * PAGO_SUPER * SUPER_PROB)} centavos por peso, parecido al palé. Si cada combinación fuera de RD$1, en estos ${r.dias} días se habrían jugado <strong>RD$${r.spBoletos.toLocaleString('en-US')}</strong> y habrían devuelto <strong>RD$${(r.spHits * PAGO_SUPER).toLocaleString('en-US')}</strong> (cartera de papel, sin dinero real).</p>
 ${r.spLista.length ? `<p>✅ <strong>${r.spLista.length === 1 ? 'El Súper palé que salió' : 'Los Súper palés que salieron'}:</strong> ${r.spLista.slice(-6).map(z => `${esc(fechaMini(z.fecha))}: <strong style="color:#34d399">${f2(z.x)} · ${f2(z.y)}</strong> <small class="leyenda">(${esc(nombreLoteria(z.a).replace(/ \(.*\)/, ''))} + ${esc(nombreLoteria(z.b))})</small>`).join(' · ')}. <small class="leyenda">Con ${r.spEsp.toFixed(2)} esperados por azar en ${r.dias} días, uno que otro es normal.${r.spLista.length > 6 ? ` Aquí van los 6 más recientes de ${r.spLista.length}.` : ''}</small></p>` : ''}` : ''}
 <p class="leyenda">Con unas 20 loterías al día, cualquier número sale en alguna casi la mitad de los días solo por azar. Por eso el marcador compara contra eso y no contra cero. Cada día se calcula usando solo los días anteriores.</p>
-${r.dias ? `<div class="tabla"><table><tr><th>Día</th><th>Números del Radar</th><th>Salieron</th><th>Azar esperaba</th><th>Palés salidos</th><th>Súper palé</th></tr>${filasDia}</table></div>` : ''}
+${r.dias ? `<div class="tabla"><table><tr><th>Día</th><th>Números del ${nomMetodo()}</th><th>Salieron</th><th>Azar esperaba</th><th>Palés salidos</th><th>Súper palé</th></tr>${filasDia}</table></div>` : ''}
 <h2>🔗 Jaladeras</h2>
 <p>La jaladera es la idea de que un número "jala" a otro. Esto es lo que dicen los datos: cuando un número sale en una lotería, lo que más salió en el siguiente sorteo de esa misma lotería (al día siguiente).</p>
 <p class="leyenda">Cuidado al leerlo: por azar, cada número aparece en el siguiente sorteo unas 3 de cada 100 veces. Con tan pocas repeticiones, casi todo lo que se ve aquí es casualidad.</p>
@@ -919,7 +943,7 @@ fb.addEventListener('click',function(){solo=!solo;apply()});apply()})();</script
 <p class="sub">Quinielas dominicanas y de afuera con estadísticas reales de los últimos ${VENTANA} sorteos. Sin promesas, solo datos.</p>
 ${muroTeaser(dias)}
 ${verificadorTicket(dias)}
-${TOP_RADAR.has(hoy) ? '<p class="leyenda">🟢 La bola con <strong>anillo verde</strong> es uno de los <strong>Números del día</strong> del Radar que ya salió en esa lotería.</p>' : ''}${selectorDias}${favScript}
+${TOP_RADAR.has(hoy) ? '<p class="leyenda">🟢 La bola con <strong>anillo verde</strong> es uno de los <strong>Números del día</strong> del ' + nomMetodo() + ' que ya salió en esa lotería.</p>' : ''}${selectorDias}${favScript}
 <p class="leyenda" style="margin-top:6px">⭐ Toca la estrella de una lotería para marcarla como favorita: queda guardada en tu teléfono y sale de primera.</p>
 <p class="leyenda" style="margin-top:4px">Bolas: 🟡 1.er premio · ⚪ 2.º premio · 🟤 3.er premio · ⚡ = ese número salió en 2 o más loterías hoy.</p>
 ${seccionEspeciales}
@@ -2539,6 +2563,14 @@ async function main() {
   const t0 = Date.now();
   const filas = DEMO ? datosDemo() : await leerSupabase();
   const { dias, series } = preparar(filas);
+  if (!DEMO) { // método principal que eligió Ireynold con /metodo en Telegram (si no hay ninguno guardado, Anguila)
+    try {
+      const r = await fetch(`${SUPABASE_URL}/rest/v1/tickets?origen=eq.config-metodo&select=metodo&order=id.desc&limit=1`, { headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` } });
+      const j = r.ok ? await r.json() : null;
+      if (j && j[0] && ['anguila', 'radar'].includes(j[0].metodo)) METODO = j[0].metodo;
+      console.log(`[METODO] principal: ${METODO}` + (r.ok ? '' : ` (no pude leer la elección: HTTP ${r.status}, uso el predeterminado)`));
+    } catch (e) { console.log('[METODO] no pude leer la elección:', e.message); }
+  }
   if (!dias.length) throw new Error('No hay días con resultados válidos en historico.');
   if (!DEMO) { // diagnóstico del historial (solo se imprime en el registro de la ejecución)
     try {

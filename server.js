@@ -4089,9 +4089,11 @@ async function ojoExtras() {
   try { const r = await axios.get(sbOjo('ojo_extra', '?select=numero&order=creado.asc'), { headers: SB_HEADERS(), timeout: 15000 }); return r.data.map(x => +x.numero); } catch (e) { return []; }
 }
 async function ojoVigilados() {
-  const radar = ojoRadarDelDia();
+  await metodoCargar();
+  const radarReal = ojoRadarDelDia(); // el Radar de siempre (las demos del Radar y la prueba lo siguen usando)
+  const radar = METODO_PRINCIPAL === 'anguila' ? await angPicksPrincipal() : radarReal; // los 5 que vigila el Ojo según el método principal
   const extra = (await ojoExtras()).filter(n => !radar.includes(n));
-  return { radar, extra, todos: [...radar, ...extra] };
+  return { radar, radarReal, extra, todos: [...radar, ...extra], metodo: METODO_PRINCIPAL };
 }
 // Anguila de cada hora que Loteka vende en palé y súper palé. El bot ya las guarda aparte (estado.anguilas);
 // aquí se suman a las 20 quinielas SOLO para el Ojo y las demos de palé/súper. No cambian el radar ni las estadísticas de las 20.
@@ -4113,7 +4115,7 @@ function sorteosOjoDia(fecha) { // sorteos de un día (hoy en vivo o del histori
 function ojoSalidasHoy() { // { numero: [{ clave, nombre, pos }] } con lo que ya salió hoy en las quinielas
   const o = {};
   for (const [k, s] of Object.entries(sorteosOjo())) {
-    if (!s.numeros || s.numeros.length < 3) continue;
+    if (!s.numeros || s.numeros.length < 3 || !ojoDesdeCorte(k, s)) continue;
     s.numeros.slice(0, 3).map(Number).forEach((n, i) => { const a = (o[n] = o[n] || []); if (!a.some(x => x.clave === k)) a.push({ clave: k, nombre: s.nombre, pos: i + 1 }); });
   }
   return o;
@@ -4270,7 +4272,7 @@ async function ojoPostSorteo(nuevos) {
 
   // 🔗 Súper palé: el 1.er premio de dos loterías distintas el mismo día, con dos de tus números (cualquier combinación de quinielas)
   const supLin = [];
-  const prim1 = k => { const S = sorteosOjo()[k]; return S && S.numeros && S.numeros.length >= 3 ? +S.numeros[0] : null; };
+  const prim1 = k => { const S = sorteosOjo()[k]; return S && S.numeros && S.numeros.length >= 3 && ojoDesdeCorte(k, S) ? +S.numeros[0] : null; };
   for (const ka of nuevasClaves) {
     const x = prim1(ka); if (x === null || !vig.todos.includes(x)) continue;
     for (const kb of Object.keys(sorteosOjo())) {
@@ -4292,14 +4294,14 @@ async function ojoTick() {
   const hoy = fechaRD(), ahora = minutosActualesRD();
   try { await ojoEvaluar(); } catch (e) {}
   const vig = await ojoVigilados();
-  if (!vig.todos.length) return;
+  if (!vig.todos.length && !vig.radarReal.length) return; // con el Anguila, antes de las 12:05 PM no hay números del día, pero las demos del Radar siguen
   const sal = ojoSalidasHoy(), pend = ojoPendientes();
   const nSorteos = Object.keys(sorteosOjo()).length;
   // 0) Demo del Palé (dinero ficticio): cierra lo que ya salió y arma el ticket del día
-  try { await paleDemoLiquidar(); await paleDemoArmar(vig.radar); } catch (e) { console.error('⚠️ pale-demo:', e.response ? JSON.stringify(e.response.data).slice(0, 200) : e.message); }
+  try { await paleDemoLiquidar(); await paleDemoArmar(vig.radarReal); } catch (e) { console.error('⚠️ pale-demo:', e.response ? JSON.stringify(e.response.data).slice(0, 200) : e.message); }
   try { await recibosReenviarHoy(); } catch (e) { console.error('⚠️ recibos:', e.message); }
-  try { await superDemoLiquidar(); await superDemoArmar(vig.radar); } catch (e) { console.error('⚠️ super-demo:', e.response ? JSON.stringify(e.response.data).slice(0, 200) : e.message); }
-  try { await angTestLiquidar(); await angTestArmar(vig.radar); } catch (e) { console.error('⚠️ ang-test:', e.response ? JSON.stringify(e.response.data).slice(0, 200) : e.message); }
+  try { await superDemoLiquidar(); await superDemoArmar(vig.radarReal); } catch (e) { console.error('⚠️ super-demo:', e.response ? JSON.stringify(e.response.data).slice(0, 200) : e.message); }
+  try { await angTestLiquidar(); await angTestArmar(vig.radarReal); } catch (e) { console.error('⚠️ ang-test:', e.response ? JSON.stringify(e.response.data).slice(0, 200) : e.message); }
   try { // demos del método Anguila (Palé y Súper Palé): se arman con los números de la prueba entre las 12:05 PM y la 1:30 PM
     await paleAngLiquidar(); await superAngLiquidar();
     const pk = ANG_PICKS_HOY.fecha === fechaRD() ? ANG_PICKS_HOY.pick : null;
@@ -4307,7 +4309,7 @@ async function ojoTick() {
   } catch (e) { console.error('⚠️ demo-anguila:', e.response ? JSON.stringify(e.response.data).slice(0, 200) : e.message); }
 
   // 1) Resumen de la mañana
-  if (ahora >= OJO.minManana && ahora <= OJO.maxManana && !yaEnviado('ojo-manana') && pend.length) {
+  if (vig.metodo === 'radar' && ahora >= OJO.minManana && ahora <= OJO.maxManana && !yaEnviado('ojo-manana') && pend.length) { // con el Anguila, este mensaje sale a las 12:05 PM (angTestArmar)
     await marcarEnviado('ojo-manana');
     const pares = ojoPares(vig.todos, {}).map(p => `${f2o(p.a)}-${f2o(p.b)}`);
     await ojoEnviar(`👁 <b>OJO de hoy, Rey</b> — ${hoy}\n\nTus números: <b>${vig.radar.map(f2o).join(' · ')}</b>${vig.extra.length ? `\nManuales: <b>${vig.extra.map(f2o).join(' · ')}</b>` : ''}\n🎲 Palés: ${pares.slice(0, 15).join(', ')}${pares.length > 15 ? '…' : ''}\n\nHoy hay ${nSorteos} sorteos de quiniela. Te aviso cuando salga uno de tus números, cuando se repita y cuando se arme un palé o un súper palé. Nada más.`);
@@ -4740,6 +4742,63 @@ async function comandoHistorial(chatId) {
     `♻️ Días con resultados idénticos a otro día: <b>${diasRep}</b>${rep.length ? '\n' + rep.slice(0, 5).map(a => '• ' + a.slice(0, 4).join(' = ') + (a.length > 4 ? ` … (${a.length})` : '')).join('\n') : ''}\n\n` +
     `<b>Muestra (primer día · día del medio · último día):</b>\n${muestra}`;
 }
+// ── 🔀 MÉTODO PRINCIPAL: 'anguila' (los 5 de las Anguila de la mañana, salen a las 12:05 PM) o 'radar' (los 5 de siempre, temprano) ──
+// Decide qué 5 números vigila el Ojo y qué muestra la web. Se cambia desde Telegram con /metodo y se guarda en Supabase (tickets, origen 'config-metodo').
+// Las 4 demos (Palé/Súper × Radar/Anguila) y la prueba hacia adelante siguen igual con cualquiera de los dos.
+let METODO_PRINCIPAL = 'anguila', METODO_CARGADO = false, ANG_PICKS_INTENTO = 0;
+async function metodoCargar() {
+  if (METODO_CARGADO || !SUPABASE_ACTIVO) return;
+  try {
+    const r = await axios.get(sbTickets('?origen=eq.config-metodo&select=metodo&order=id.desc&limit=1'), { headers: SB_HEADERS(), timeout: 15000 });
+    if (r.data[0] && ['anguila', 'radar'].includes(r.data[0].metodo)) METODO_PRINCIPAL = r.data[0].metodo;
+    METODO_CARGADO = true;
+  } catch (e) { console.error('⚠️ metodo:', e.message); }
+}
+async function metodoGuardar(m) {
+  await axios.post(sbTickets(), [{ chat_id: 0, juego: 'pale', numeros: '-', fecha: fechaRD(), metodo: m, origen: 'config-metodo', revisado: true }], { headers: { ...SB_HEADERS(), Prefer: 'return=minimal' }, timeout: 15000 });
+  METODO_PRINCIPAL = m; METODO_CARGADO = true;
+}
+async function angPicksPrincipal() { // los 5 del Anguila de hoy (memoria; si el bot se reinició, de Supabase o recalculados con las Anguila de la mañana)
+  const hoy = fechaRD();
+  if (ANG_PICKS_HOY.fecha === hoy && ANG_PICKS_HOY.pick) return ANG_PICKS_HOY.pick;
+  if (minutosActualesRD() < ANG_TEST.corte * 60 + 5 || Date.now() - ANG_PICKS_INTENTO < 60000) return [];
+  ANG_PICKS_INTENTO = Date.now();
+  try {
+    const ya = await axios.get(sbTickets(`?origen=eq.ang-test&fecha=eq.${hoy}&metodo=eq.anguila&select=numeros&limit=1`), { headers: SB_HEADERS(), timeout: 15000 });
+    const pick = ya.data[0] ? String(ya.data[0].numeros).split('|')[0].split(',').map(Number) : angTestPicks();
+    if (pick && pick.length === 5) ANG_PICKS_HOY = { fecha: hoy, pick };
+  } catch (e) { console.error('⚠️ ang-picks:', e.message); }
+  return ANG_PICKS_HOY.fecha === hoy && ANG_PICKS_HOY.pick ? ANG_PICKS_HOY.pick : [];
+}
+function ojoDesdeCorte(k, s) { // con el Anguila de principal solo cuentan los sorteos desde la 1:00 PM (los números salen a las 12:05)
+  if (METODO_PRINCIPAL !== 'anguila') return true;
+  const m = /^ang_(\d+)$/.exec(k);
+  const min = m ? +m[1] * 60 : (s && s.hora ? horaTextoAMinutos(s.hora) : null);
+  return min == null ? true : min >= ANG_TEST.desde * 60;
+}
+function angOjoTextoHoy(pick) {
+  const n = pick.map(f2o), pares = [];
+  for (let i = 0; i < 5; i++) for (let j = i + 1; j < 5; j++) pares.push(`${n[i]}-${n[j]}`);
+  return `👁 <b>OJO de hoy, Rey</b> — ${fechaRD()}\n\nTus números (método Anguila): <b>${n.join(' · ')}</b>\n🎲 Palés: ${pares.join(', ')}\n\nCuentan los sorteos desde la 1:00 PM. Te aviso cuando salga uno de tus números, cuando se repita y cuando se arme un palé o un súper palé. Nada más.`;
+}
+async function comandoMetodo(chatId, arg) {
+  if (!TG_CHAT_IDS.includes(String(chatId)) && String(chatId) !== String(process.env.OJO_CHAT_ID || '')) return 'Este comando es personal.';
+  if (!SUPABASE_ACTIVO) return 'No disponible en este momento.';
+  await metodoCargar();
+  const nombre = m => (m === 'anguila' ? '🅰️ Anguila (números a las 12:05 PM)' : '📡 Radar (números temprano)');
+  const t = String(arg || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
+  const ayuda = `\nPara cambiarlo: <code>/metodo anguila</code> o <code>/metodo radar</code>`;
+  if (!t) return `🔀 <b>Método principal:</b> ${nombre(METODO_PRINCIPAL)}${ayuda}`;
+  const nuevo = /^anguila/.test(t) ? 'anguila' : /^radar/.test(t) ? 'radar' : null;
+  if (!nuevo) return `No entendí. Usa <code>/metodo anguila</code> o <code>/metodo radar</code>.`;
+  if (nuevo === METODO_PRINCIPAL) return `🔀 Ya está en ${nombre(nuevo)}.`;
+  try { await metodoGuardar(nuevo); } catch (e) { console.error('⚠️ metodo-guardar:', e.message); return 'No pude guardar el cambio. Intenta en un momento.'; }
+  const sit = await dispararSitio('cambio de método');
+  const vig = await ojoVigilados();
+  return `✅ <b>Método principal:</b> ${nombre(nuevo)}\n` +
+    (vig.radar.length ? `Tus números de hoy: <b>${vig.radar.map(f2o).join(' · ')}</b>\n` : `Los números de hoy salen a las 12:05 PM.\n`) +
+    `Las 4 demos y la prueba siguen igual.\nLa web se actualiza en unos minutos${sit && sit.ok ? '' : ' (no pude pedir la publicación: se actualiza sola en la próxima hora)'}.`;
+}
 // ── 🧪 PRUEBA HACIA ADELANTE: ¿la pista de las Anguila de la mañana le gana al Radar y al azar? (no cambia ningún aviso ni la demo) ──
 // Cada día, entre las 12:05 PM y la 1:00 PM, guarda 5 números con las Anguila de las 8, 9 y 11 AM (pesos 60/8/4 como el Radar), los 5 del Radar actual y 5 al azar.
 // Al día siguiente cuenta, en los sorteos de la 1:00 PM en adelante: cuántos de los 5 números salieron, cuántos palés (los dos números en el mismo sorteo) y cuántos súper palés
@@ -4770,7 +4829,7 @@ async function angTestArmar(radar) {
   await axios.post(sbTickets(), [['anguila', pick], ['radar', radar.slice(0, 5).map(Number)], ['azar', [...azar]]].map(([m, nums]) => ({ chat_id: 0, juego: 'pale', numeros: nums.join(','), fecha: hoy, metodo: m, origen: 'ang-test' })), { headers: { ...SB_HEADERS(), Prefer: 'return=minimal' }, timeout: 15000 });
   ANG_PICKS_HOY = { fecha: hoy, pick };
   await marcarEnviado('ang-test');
-  await ojoEnviar(angTestTextoHoy(pick));
+  await ojoEnviar(METODO_PRINCIPAL === 'anguila' ? angOjoTextoHoy(pick) : angTestTextoHoy(pick));
 }
 function angTestTextoHoy(pick) { // los 5 números de la prueba y sus 10 palés (los mismos 10 pares sirven para el súper palé)
   const n = pick.map(f2o), pares = [];
@@ -5491,11 +5550,11 @@ app.post('/api/telegram-webhook', async (req, res) => {
       await axios.post(`https://api.telegram.org/bot${TG_TOKEN}/sendMessage`, { chat_id: chatId, text: `🇩🇴 <b>REYDIS RADAR PRO</b> 📡\n\nTu chat ID: <code>${chatId}</code>`, parse_mode: 'HTML' });
     } else if (comando === '/hoy') {
       await axios.post(`https://api.telegram.org/bot${TG_TOKEN}/sendMessage`, { chat_id: chatId, text: `🇩🇴 <b>RESULTADOS</b> — ${fechaRD()}\n\nConsulta la web para ver en tiempo real.`, parse_mode: 'HTML' });
-    } else if (['/ojo', '/kino', '/kinohistorial', '/auditoria', '/cruce', '/donde', '/demo', '/prueba', '/historial', '/ok', '/cancelar', '/jugado', '/virtual'].includes(comando) && process.env.OJO_CHAT_ID && String(chatId) === String(process.env.OJO_CHAT_ID)) {
-      const resp = comando === '/ojo' ? await comandoOjo(chatId, argComando) : comando === '/auditoria' ? await comandoAuditoria(chatId, argComando) : comando === '/cruce' ? await comandoCruce(chatId) : comando === '/donde' ? await comandoDonde(chatId, argComando) : comando === '/prueba' ? await comandoPrueba(chatId) : comando === '/demo' ? await comandoDemo(chatId) : comando === '/historial' ? await comandoHistorial(chatId) : ['/ok', '/cancelar', '/jugado', '/virtual'].includes(comando) ? await comandoFoto(chatId, comando, argComando) : await comandoKinoPersonal(chatId, comando, argComando); // el grupo privado OJO acepta /ojo y el Kino personal
+    } else if (['/ojo', '/kino', '/kinohistorial', '/auditoria', '/cruce', '/donde', '/demo', '/prueba', '/metodo', '/historial', '/ok', '/cancelar', '/jugado', '/virtual'].includes(comando) && process.env.OJO_CHAT_ID && String(chatId) === String(process.env.OJO_CHAT_ID)) {
+      const resp = comando === '/ojo' ? await comandoOjo(chatId, argComando) : comando === '/auditoria' ? await comandoAuditoria(chatId, argComando) : comando === '/cruce' ? await comandoCruce(chatId) : comando === '/donde' ? await comandoDonde(chatId, argComando) : comando === '/prueba' ? await comandoPrueba(chatId) : comando === '/metodo' ? await comandoMetodo(chatId, argComando) : comando === '/demo' ? await comandoDemo(chatId) : comando === '/historial' ? await comandoHistorial(chatId) : ['/ok', '/cancelar', '/jugado', '/virtual'].includes(comando) ? await comandoFoto(chatId, comando, argComando) : await comandoKinoPersonal(chatId, comando, argComando); // el grupo privado OJO acepta /ojo y el Kino personal
       if (resp) await axios.post(`https://api.telegram.org/bot${TG_TOKEN}/sendMessage`, { chat_id: chatId, text: resp, parse_mode: 'HTML', disable_web_page_preview: true });
-    } else if (msg.chat.type === 'private' && ['/loterias', '/misavisos', '/avisar', '/parar', '/noavisar', '/ticket', '/mistickets', '/borrarticket', '/kino', '/kinohistorial', '/ojo', '/auditoria', '/cruce', '/donde', '/demo', '/prueba', '/historial', '/ok', '/cancelar', '/jugado', '/virtual'].includes(comando)) {
-      const resp = comando === '/ojo' ? await comandoOjo(chatId, argComando) : comando === '/auditoria' ? await comandoAuditoria(chatId, argComando) : comando === '/cruce' ? await comandoCruce(chatId) : comando === '/donde' ? await comandoDonde(chatId, argComando) : comando === '/prueba' ? await comandoPrueba(chatId) : comando === '/demo' ? await comandoDemo(chatId) : comando === '/historial' ? await comandoHistorial(chatId) : ['/ok', '/cancelar', '/jugado', '/virtual'].includes(comando) ? await comandoFoto(chatId, comando, argComando) : ['/kino', '/kinohistorial'].includes(comando) ? await comandoKinoPersonal(chatId, comando, argComando) : ['/ticket', '/mistickets', '/borrarticket'].includes(comando) ? await comandoTickets(chatId, comando, argComando) : await comandoAvisos(chatId, comando, argComando);
+    } else if (msg.chat.type === 'private' && ['/loterias', '/misavisos', '/avisar', '/parar', '/noavisar', '/ticket', '/mistickets', '/borrarticket', '/kino', '/kinohistorial', '/ojo', '/auditoria', '/cruce', '/donde', '/demo', '/prueba', '/metodo', '/historial', '/ok', '/cancelar', '/jugado', '/virtual'].includes(comando)) {
+      const resp = comando === '/ojo' ? await comandoOjo(chatId, argComando) : comando === '/auditoria' ? await comandoAuditoria(chatId, argComando) : comando === '/cruce' ? await comandoCruce(chatId) : comando === '/donde' ? await comandoDonde(chatId, argComando) : comando === '/prueba' ? await comandoPrueba(chatId) : comando === '/metodo' ? await comandoMetodo(chatId, argComando) : comando === '/demo' ? await comandoDemo(chatId) : comando === '/historial' ? await comandoHistorial(chatId) : ['/ok', '/cancelar', '/jugado', '/virtual'].includes(comando) ? await comandoFoto(chatId, comando, argComando) : ['/kino', '/kinohistorial'].includes(comando) ? await comandoKinoPersonal(chatId, comando, argComando) : ['/ticket', '/mistickets', '/borrarticket'].includes(comando) ? await comandoTickets(chatId, comando, argComando) : await comandoAvisos(chatId, comando, argComando);
       if (resp) await axios.post(`https://api.telegram.org/bot${TG_TOKEN}/sendMessage`, { chat_id: chatId, text: resp, parse_mode: 'HTML', disable_web_page_preview: true });
     }
   } catch (e) {}
