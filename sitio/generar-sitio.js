@@ -468,7 +468,10 @@ function picksAnguilaDia(d) { // mismos pesos 60/8/4 que el bot, con las Anguila
   const top = [...pts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).map(x => x[0]); return top.length === 5 ? top : null;
 }
 const TOP_RADAR = new Map(); // fecha → Set de los números del día del Radar (para marcarlos en verde donde salgan)
-const marcadosRadar = fecha => TOP_RADAR.get(fecha) || new Set();
+const marcadosRadar = (fecha, clave) => { // con el Anguila, el anillo verde solo va en las loterías desde la 1:00 PM (los números del día salen a las 12:05)
+  if (METODO === 'anguila' && clave) { const h = horaClave(clave); if (h != null && h < DESDE_ANG) return new Set(); }
+  return TOP_RADAR.get(fecha) || new Set();
+};
 function calcularRadar(dias) {
   const hoy = fechaRD();
   const idxHoy = dias.findIndex(d => d.fecha === hoy);
@@ -872,7 +875,7 @@ function paginaInicio(dias, series) {
   const repetidosDe = c => Object.entries(c).filter(([, ks]) => ks.length >= 2).sort((a, b) => b[1].length - a[1].length || a[0] - b[0]);
   const tarjetasDe = (d, c) => LOTERIAS.filter(l => series[l.clave].length).map(l => {
     const nums = d && d.quinielas[l.clave];
-    const marc = d ? marcadosRadar(d.fecha) : new Set();
+    const marc = d ? marcadosRadar(d.fecha, l.clave) : new Set();
     const cont = nums ? `<span class="bolas">${nums.map((n, i) => bola(f2(n), (nums.length === 3 ? ' p' + (i + 1) : '') + (marc.has(n) ? ' ya' : '') + (c[n] && c[n].length >= 2 ? ' rep' : ''))).join('')}</span>` : (() => { const u = series[l.clave][series[l.clave].length - 1]; return `<span class="pend">Pendiente</span>` + (u ? `<span class="ult">Último (${esc(fechaCorta(u.fecha))}): ${u.nums.map(n => f2(n)).join(' · ')}</span>` : ''); })();
     return `<div class="tarjeta" data-k="${esc(l.clave)}"><button type="button" class="fav" aria-label="Marcar ${esc(l.nombre)} como favorita" title="Favorita">☆</button><h3><a href="${url(`/loterias/${l.slug}/`)}">${esc(l.nombre)}</a></h3><div class="hora">${esc(horaHoy(l))}</div><p>${cont}</p></div>`;
   }).join('');
@@ -1559,8 +1562,8 @@ ${jugada}${frec}${reg && /kino/i.test(j.nombre) ? kinoExtra(validos, reg) + kino
 }
 
 function paginaFecha(dia, anterior, siguiente) {
-  const marc = marcadosRadar(dia.fecha);
-  const filas = LOTERIAS.filter(l => dia.quinielas[l.clave]).map(l => `<tr><td><a href="${url(`/loterias/${l.slug}/`)}">${esc(l.nombre)}</a></td><td>${esc((new Date(dia.fecha + 'T12:00:00Z').getUTCDay() === 0 && HORA_DOMINGO[l.clave]) || l.hora)}</td><td>${marc.size ? `<span class="bolas">${dia.quinielas[l.clave].map(n => bola(f2(n), marc.has(n) ? ' ya' : '')).join('')}</span>` : bolas(dia.quinielas[l.clave])}</td></tr>`).join('');
+  const marc0 = marcadosRadar(dia.fecha);
+  const filas = LOTERIAS.filter(l => dia.quinielas[l.clave]).map(l => { const marc = marcadosRadar(dia.fecha, l.clave); return `<tr><td><a href="${url(`/loterias/${l.slug}/`)}">${esc(l.nombre)}</a></td><td>${esc((new Date(dia.fecha + 'T12:00:00Z').getUTCDay() === 0 && HORA_DOMINGO[l.clave]) || l.hora)}</td><td>${marc.size ? `<span class="bolas">${dia.quinielas[l.clave].map(n => bola(f2(n), marc.has(n) ? ' ya' : '')).join('')}</span>` : bolas(dia.quinielas[l.clave])}</td></tr>`; }).join('');
   const otros = dia.otros.length ? `<h2>Otros juegos</h2><div class="tabla"><table><tr><th>Juego</th><th>Números</th></tr>${dia.otros.map(o => `<tr><td>${esc(o.nombre)}${o.empresa ? ` <span class="leyenda">${esc(o.empresa)}</span>` : ''}</td><td>${numerosJuego(o)}</td></tr>`).join('')}</table></div>` : '';
   const nav = `<p class="chips">${anterior ? `<a href="${url(`/resultados/${anterior}/`)}">← ${esc(fechaCorta(anterior))}</a>` : ''}${siguiente ? `<a href="${url(`/resultados/${siguiente}/`)}">${esc(fechaCorta(siguiente))} →</a>` : ''}</p>`;
   const cuerpo = `<p class="migas"><a href="${url('/resultados/')}">Historial</a> › ${esc(fechaCorta(dia.fecha))}</p>
