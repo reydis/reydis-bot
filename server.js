@@ -4932,7 +4932,7 @@ async function comandoPrueba(chatId) {
 async function comandoDemo(chatId) {
   if (!TG_CHAT_IDS.includes(String(chatId)) && String(chatId) !== String(process.env.OJO_CHAT_ID || '')) return 'Este comando es personal.';
   if (!SUPABASE_ACTIVO) return 'No disponible en este momento.';
-  try { return await paleDemoResumen() + '\n\n' + await superDemoResumen() + '\n\n' + await paleAngResumen() + '\n\n' + await superAngResumen(); } catch (e) { console.error('⚠️ demo:', e.message); return 'No pude leer la banca demo ahora. Intenta en un momento.'; }
+  try { const [a, b, c, d] = await Promise.all([paleDemoSaldo(), superDemoSaldo(), paleAngSaldo(), superAngSaldo()]); const tot = a.saldo + b.saldo + c.saldo + d.saldo, ini = PALE_DEMO.banca + SUPER_DEMO.banca + PALE_ANG.banca + SUPER_ANG.banca; return `💰 <b>FONDO DEMO TOTAL: ${dinero(tot)}</b> (empezó con ${dinero(ini)} el ${DEMO_DESDE}) → <b>${signoRD(tot - ini)}</b>\n\n` + await paleDemoResumen() + '\n\n' + await superDemoResumen() + '\n\n' + await paleAngResumen() + '\n\n' + await superAngResumen(); } catch (e) { console.error('⚠️ demo:', e.message); return 'No pude leer la banca demo ahora. Intenta en un momento.'; }
 }
 
 // Comando /ojo (solo dueño): estado, agregar números, quitar, récord
