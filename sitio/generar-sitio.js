@@ -331,7 +331,7 @@ function pagina({ ruta, titulo, descripcion, cuerpo, indexar = true }) {
 <meta name="google-site-verification" content="6MC7HwNcVNURJxS10NwuWc8ULNkpL6qQSwQKE6moCt8" /><link rel="stylesheet" href="${url('/estilos.css')}?v=${require('crypto').createHash('md5').update(CSS).digest('hex').slice(0,8)}">${ads}<script data-goatcounter="https://reydisradar.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
 </head><body>
 <header class="cab"><div class="in"><a class="logo" href="${url('/')}">Reydis <span>Radar</span></a>
-<nav class="menu"><a href="${url('/')}">Hoy</a><a href="${url('/muro/')}">Muro</a><a href="${url('/jugadas/')}">Jugadas</a><a href="${url('/pales/')}">Palés</a><a href="${url('/loterias/')}">Loterías</a><a href="${url('/juegos/')}">Kino y más</a><a class="amplio" href="${url('/numeros/')}">Números</a><a class="amplio" href="${url('/repeticiones/')}">Repetidos</a><a class="amplio" href="${url('/resultados/')}">Historial</a><a class="amplio" href="${url('/guias/')}">Guías</a><a class="amplio" href="${url('/como-funciona/')}">Cómo funciona</a><details class="mas estrecho"><summary>Más ▾</summary><div><a href="${url('/numeros/')}">Números</a><a href="${url('/repeticiones/')}">Repetidos</a><a href="${url('/resultados/')}">Historial</a><a href="${url('/guias/')}">Guías</a><a href="${url('/como-funciona/')}">Cómo funciona</a></div></details></nav></div></header>
+<nav class="menu"><a href="${url('/')}">Hoy</a><a href="${url('/muro/')}">Muro</a><a href="${url('/jugadas/')}">Jugadas</a><a href="${url('/jugadas2/')}">Jugadas 2</a><a href="${url('/pales/')}">Palés</a><a href="${url('/loterias/')}">Loterías</a><a href="${url('/juegos/')}">Kino y más</a><a class="amplio" href="${url('/numeros/')}">Números</a><a class="amplio" href="${url('/repeticiones/')}">Repetidos</a><a class="amplio" href="${url('/resultados/')}">Historial</a><a class="amplio" href="${url('/guias/')}">Guías</a><a class="amplio" href="${url('/como-funciona/')}">Cómo funciona</a><details class="mas estrecho"><summary>Más ▾</summary><div><a href="${url('/numeros/')}">Números</a><a href="${url('/repeticiones/')}">Repetidos</a><a href="${url('/resultados/')}">Historial</a><a href="${url('/guias/')}">Guías</a><a href="${url('/como-funciona/')}">Cómo funciona</a></div></details></nav></div></header>
 <main>${cuerpo}</main>
 <footer><div class="in"><p><strong>${NOMBRE_SITIO}</strong> · Resultados y estadísticas reales de las loterías dominicanas. Vende claridad, no esperanza.</p>
 <p>Los resultados se publican tal como los dan las fuentes; ante cualquier duda, el resultado oficial es el de cada lotería. Las estadísticas describen el pasado y <strong>no predicen</strong> el próximo sorteo. Juega con responsabilidad y solo lo que puedas perder. Solo mayores de 18 años.</p>
@@ -556,11 +556,11 @@ const palLeyenda = '<p class="leyenda">Verde: el número ya salió hoy en alguna
 const palTxtLista = (pales, grande) => pales.map(x => { const t = f2(x.p[0]) + '-' + f2(x.p[1]); return x.salio.length ? `<strong style="color:#34d399;white-space:nowrap">${t} ✅</strong>` : `<strong style="white-space:nowrap">${t}</strong>`; }).join(', ');
 function teaserRadar(dias) {
   const r = calcularRadar(dias);
-  if (!r.hoy.length) return METODO === 'anguila' ? `<div class="radar-cta"><strong>🎯 Números del día</strong><span>⏳ Salen a las 12:05 PM (método Anguila)</span><a href="${url('/jugadas/')}">Ver jugadas y marcador →</a></div>` : '';
+  if (!r.hoy.length) return METODO === 'anguila' ? `<div class="radar-cta"><strong>🎯 Números del día</strong><span>⏳ Salen a las 12:05 PM (método Anguila)</span><a href="${url(rutaJugadasPrincipal())}">Ver jugadas y marcador →</a></div>` : '';
   const acert = r.pales.filter(x => x.salio.length);
   const acertTxt = acert.length ? acert.map(x => `<strong>${f2(x.p[0])}-${f2(x.p[1])}</strong> en ${x.salio.map(esc).join(', ')}`).join(' · ') : 'ninguno todavía';
   const palesHtml = r.pales.length ? `<div style="flex-basis:100%"><strong>🎲 Palés del día</strong>${palFichas(r.pales, r.hoy)}<small class="leyenda">Palés acertados hoy: ${acertTxt}</small></div>` : '';
-  return `<div class="radar-cta"><strong>🎯 Números del día</strong><span class="bolas">${r.hoy.map(x => bola(f2(x.n), x.yaSalio.length ? ' ya' : '')).join('')}</span><a href="${url('/jugadas/')}">Ver jugadas y marcador →</a>${palesHtml}</div>`;
+  return `<div class="radar-cta"><strong>🎯 Números del día</strong><span class="bolas">${r.hoy.map(x => bola(f2(x.n), x.yaSalio.length ? ' ya' : '')).join('')}</span><a href="${url(rutaJugadasPrincipal())}">Ver jugadas y marcador →</a>${palesHtml}</div>`;
 }
 // 🎉 Celebración: avisa cuando alguno de los números del día ya salió hoy (sin prometer nada)
 function bannerCelebra(r) {
@@ -775,7 +775,13 @@ function paginaSesgos(dias) {
   return pagina({ ruta: '/sesgos/', titulo: `Sesgos por lotería | ${NOMBRE_SITIO}`, descripcion: 'Página privada de análisis.', indexar: false, cuerpo });
 }
 
-function paginaJugadas(dias, series) { 
+// Jugadas = método Radar (el de antes) · Jugadas 2 = método Anguila (el nuevo): dos páginas idénticas, cada una con su método fijo
+function paginaJugadas(dias, series, metodo = 'radar', ruta = '/jugadas/', h1 = 'Números del día y jaladeras') {
+  const prev = METODO; METODO = metodo;
+  try { return paginaJugadasBase(dias, series, ruta, h1); } finally { METODO = prev; }
+}
+const rutaJugadasPrincipal = () => (METODO === 'anguila' ? '/jugadas2/' : '/jugadas/');
+function paginaJugadasBase(dias, series, ruta, h1) {
   const r = calcularRadar(dias);
   const jal = calcularJaladeras(series);
   const tarjetas = r.hoy.map(x => `<div class="tarjeta radar"><div>${bola(f2(x.n), x.yaSalio.length ? ' ya' : '')}</div><p class="hora">${x.yaSalio.length ? `Ya salió hoy en: <strong>${x.yaSalio.map(esc).join(', ')}</strong>` : 'Todavía no ha salido hoy'}</p></div>`).join('');
@@ -786,7 +792,7 @@ function paginaJugadas(dias, series) {
     : 'Un poco por debajo del azar.';
   const filasDia = [...r.detalle].reverse().slice(0, 14).map(d => `<tr><td>${esc(fechaMini(d.fecha))}</td><td><span class="bolas">${d.top.map(n => bola(f2(n), d.hits.includes(n) ? ' ya' : '')).join('')}</span></td><td>${d.hits.length}</td><td>${d.esp.toFixed(1)}</td><td>${d.pales.length ? d.pales.map(x => `<strong style="color:#34d399;white-space:nowrap">${f2(x.p[0])}-${f2(x.p[1])} ✅</strong>`).join(', ') : '<span class="leyenda">ninguno</span>'}</td><td>${d.sp.length ? d.sp.slice(0, 3).map(z => `<div style="white-space:nowrap"><strong style="color:#34d399">${f2(z.x)} · ${f2(z.y)} ✅</strong><br><small class="leyenda">${esc(nombreLoteria(z.a).replace(/ \(.*\)/, ''))} + ${esc(nombreLoteria(z.b))}</small></div>`).join('') + (d.sp.length > 3 ? `<small class="leyenda">+${d.sp.length - 3} más</small>` : '') : '<span class="leyenda">ninguno</span>'}</td></tr>`).join('');
   const filasJal = jal.map(j => `<tr><td>${bola(f2(j.a))}</td><td><span class="bolas">${j.top.map(t => `${bola(f2(t.b))}<small class="leyenda">${t.c}×</small>`).join(' ')}</span></td><td>${j.M}</td></tr>`).join('');
-  const cuerpo = `<section class="hero"><h1>Números del día y jaladeras</h1>
+  const cuerpo = `<section class="hero"><h1>${esc(h1)}</h1>
 <p class="sub">Lo que dicen las estadísticas del ${nomMetodo()} para hoy, sin dividir por lotería. Es información y entretenimiento: <strong>no es una ventaja</strong>, y abajo te mostramos cuánto le ha ido contra el azar.</p></section>
 <h2>🎯 Números del día</h2>
 ${r.hoy.length ? `<div class="rejilla">${tarjetas}</div><p class="leyenda">${METODO === 'anguila' ? 'Son los 5 números con más peso en las Anguila de las 8, 9 y 11 AM de hoy (el 1.er premio pesa más que el 2.º y el 3.º). Se calculan a las 12:05 PM y cuentan los sorteos desde la 1:00 PM.' : `Son los 5 números con más peso en los últimos ${VENT_RADAR} días (el 1.er premio pesa más que el 2.º y el 3.º).`} En verde, los que ya salieron hoy en alguna lotería: si no salió en una, puede salir en otra.</p>` : (METODO === 'anguila' ? '<p>⏳ Los números del día salen a las <strong>12:05 PM</strong>, cuando ya salieron las Anguila de las 8, 9 y 11 AM. Vuelve a esa hora.</p>' : '<p>Todavía no hay suficientes días de historial para calcularlos.</p>')}
@@ -809,7 +815,7 @@ ${r.dias ? `<div class="tabla"><table><tr><th>Día</th><th>Números del ${nomMet
 ${avisoHonesto()}
 <p class="leyenda">Juega con responsabilidad, solo lo que puedas perder. Solo mayores de 18 años.</p>
 ${ctaTelegram()}`;
-  return pagina({ ruta: '/jugadas/', titulo: `Números del día y jaladeras de la lotería dominicana | ${NOMBRE_SITIO}`, descripcion: 'Números del día según las estadísticas, marcador contra el azar y jaladeras de la lotería dominicana, con datos reales.', cuerpo });
+  return pagina({ ruta, indexar: ruta === '/jugadas/', titulo: ruta === '/jugadas/' ? `Números del día y jaladeras de la lotería dominicana | ${NOMBRE_SITIO}` : `Jugadas 2: números del día con el método Anguila | ${NOMBRE_SITIO}`, descripcion: 'Números del día según las estadísticas, marcador contra el azar y jaladeras de la lotería dominicana, con datos reales.', cuerpo });
 }
 
 // ── Páginas ─────────────────────────────────────────────────────────────────
@@ -880,7 +886,7 @@ function heroRadar(dias, dia, titulo) {
 <div class="hr-panel"><div class="hr-cab"><strong>🎯 Números del día</strong></div>${filas}
 <p class="hr-next" id="hr-next" data-l="${esc(JSON.stringify(lista))}"><span id="hr-nt"></span></p>${palTxt}
 <a class="hr-tg" href="https://t.me/reydis_resultados" target="_blank" rel="noopener">📲 Recibe los resultados en Telegram · gratis, solo información</a>
-<p class="hr-pie"><a href="${url('/jugadas/')}">Ver jugadas y marcador →</a><span>Con unas 20 loterías al día, cada número sale casi la mitad de los días solo por azar. Es información, no una promesa.</span></p>${palesHtml}</div></section>
+<p class="hr-pie"><a href="${url('/jugadas/')}">Jugadas (Radar) →</a> <a href="${url('/jugadas2/')}">Jugadas 2 (Anguila) →</a><span>Con unas 20 loterías al día, cada número sale casi la mitad de los días solo por azar. Es información, no una promesa.</span></p>${palesHtml}</div></section>
 <script>(function(){var e=document.getElementById('hr-next');if(!e)return;var L=[];try{L=JSON.parse(e.getAttribute('data-l'))}catch(x){}var o=document.getElementById('hr-nt');
 function rd(){var d=new Date(Date.now()-4*3600*1000);return d.getUTCHours()*60+d.getUTCMinutes()+d.getUTCSeconds()/60}
 function t(){var n=rd(),p=null;for(var i=0;i<L.length;i++){if(L[i][1]>n){p=L[i];break}}
@@ -2714,7 +2720,8 @@ async function main() {
   guardar('/', paginaInicio(dias, series));
   guardar('/loterias/', paginaLoterias(series));
   for (const l of LOTERIAS) if (series[l.clave].length) guardar(`/loterias/${l.slug}/`, paginaLoteria(l, series[l.clave]));
-  guardar('/jugadas/', paginaJugadas(dias, series));
+  guardar('/jugadas/', paginaJugadas(dias, series, 'radar', '/jugadas/', 'Números del día y jaladeras'));
+  escribir(path.join('/jugadas2/', 'index.html'), paginaJugadas(dias, series, 'anguila', '/jugadas2/', 'Jugadas 2 · números del día con el método Anguila'));
   escribir(path.join('/aciertos/', 'index.html'), paginaAciertos(dias)); // privada
   { let tkf = []; try { tkf = await leerTicketsFondos(); } catch (e) { console.log('[FONDOS] no pude leer los tickets:', e.message); } try { escribir(path.join('/fondos/', 'index.html'), paginaFondos(dias, tkf)); } catch (e) { console.log('[FONDOS] página no generada:', e.message); } } // privada
   escribir(path.join('/sesgos/', 'index.html'), paginaSesgos(dias)); // privada: sin enlace, noindex y fuera del sitemap // privada: sin enlace, noindex y fuera del sitemap
