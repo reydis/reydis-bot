@@ -4309,10 +4309,12 @@ async function ojoTick() {
   } catch (e) { console.error('⚠️ demo-anguila:', e.response ? JSON.stringify(e.response.data).slice(0, 200) : e.message); }
 
   // 1) Resumen de la mañana
-  if (vig.metodo === 'radar' && ahora >= OJO.minManana && ahora <= OJO.maxManana && !yaEnviado('ojo-manana') && pend.length) { // con el Anguila, este mensaje sale a las 12:05 PM (angTestArmar)
+  if (ahora >= OJO.minManana && ahora <= OJO.maxManana && !yaEnviado('ojo-manana') && pend.length) { // el Radar sale temprano; el Anguila a las 12:05 PM (angTestArmar)
     await marcarEnviado('ojo-manana');
-    const pares = ojoPares(vig.todos, {}).map(p => `${f2o(p.a)}-${f2o(p.b)}`);
-    await ojoEnviar(`👁 <b>OJO de hoy, Rey</b> — ${hoy}\n\nTus números: <b>${vig.radar.map(f2o).join(' · ')}</b>${vig.extra.length ? `\nManuales: <b>${vig.extra.map(f2o).join(' · ')}</b>` : ''}\n🎲 Palés: ${pares.slice(0, 15).join(', ')}${pares.length > 15 ? '…' : ''}\n\nHoy hay ${nSorteos} sorteos de quiniela. Te aviso cuando salga uno de tus números, cuando se repita y cuando se arme un palé o un súper palé. Nada más.`);
+    const radarPrincipal = vig.metodo === 'radar';
+    const numsR = radarPrincipal ? vig.todos : vig.radarReal;
+    await ojoEnviar(`👁 <b>OJO de hoy, Rey</b> — ${hoy}\n\n📡 Tus números (Radar): <b>${vig.radarReal.map(f2o).join(' · ')}</b>${radarPrincipal && vig.extra.length ? `\nManuales: <b>${vig.extra.map(f2o).join(' · ')}</b>` : ''}\n\nHoy hay ${nSorteos} sorteos de quiniela. ` + (radarPrincipal ? 'Te aviso cuando salga uno de tus números, cuando se repita y cuando se arme un palé o un súper palé. Nada más.' : 'Hoy los avisos siguen al método Anguila: sus números salen a las 12:05 PM.'));
+    await ojoEnviarPalesSuper('📡 Radar', numsR, 'Cuentan los sorteos de todo el día.');
   }
 
   // 2) Antes del sorteo: solo si el historial muestra una señal estricta (casi nunca); nada de recordatorios repetidos
@@ -4776,10 +4778,17 @@ function ojoDesdeCorte(k, s) { // con el Anguila de principal solo cuentan los s
   const min = m ? +m[1] * 60 : (s && s.hora ? horaTextoAMinutos(s.hora) : null);
   return min == null ? true : min >= ANG_TEST.desde * 60;
 }
+async function ojoEnviarPalesSuper(etiqueta, nums, nota) { // dos mensajes aparte: las 10 parejas del Palé y las del Súper Palé
+  const n = nums.slice(0, 5).map(f2o), pares = [];
+  for (let i = 0; i < n.length; i++) for (let j = i + 1; j < n.length; j++) pares.push(`${n[i]}-${n[j]}`);
+  if (!pares.length) return;
+  await ojoEnviar(`🎲 <b>PALÉ · ${etiqueta}</b> — ${fechaRD()}\n\n${pares.join('   ')}\n\nDos números en el mismo sorteo. ${nota || ''}`.trim());
+  await ojoEnviar(`🔗 <b>SÚPER PALÉ · ${etiqueta}</b> — ${fechaRD()}\n\n${pares.join('   ')}\n\nEl 1.er premio de dos loterías distintas (solo quinielas), con cualquiera de estas parejas. ${nota || ''}`.trim());
+}
 function angOjoTextoHoy(pick) {
   const n = pick.map(f2o), pares = [];
   for (let i = 0; i < 5; i++) for (let j = i + 1; j < 5; j++) pares.push(`${n[i]}-${n[j]}`);
-  return `👁 <b>OJO de hoy, Rey</b> — ${fechaRD()}\n\nTus números (método Anguila): <b>${n.join(' · ')}</b>\n🎲 Palés: ${pares.join(', ')}\n\nCuentan los sorteos desde la 1:00 PM. Te aviso cuando salga uno de tus números, cuando se repita y cuando se arme un palé o un súper palé. Nada más.`;
+  return `👁 <b>OJO de hoy, Rey</b> — ${fechaRD()}\n\n🅰️ Tus números (Anguila): <b>${n.join(' · ')}</b>\n\nCuentan los sorteos desde la 1:00 PM. Te aviso cuando salga uno de tus números, cuando se repita y cuando se arme un palé o un súper palé. Nada más.`;
 }
 async function comandoMetodo(chatId, arg) {
   if (!TG_CHAT_IDS.includes(String(chatId)) && String(chatId) !== String(process.env.OJO_CHAT_ID || '')) return 'Este comando es personal.';
@@ -4830,11 +4839,12 @@ async function angTestArmar(radar) {
   ANG_PICKS_HOY = { fecha: hoy, pick };
   await marcarEnviado('ang-test');
   await ojoEnviar(METODO_PRINCIPAL === 'anguila' ? angOjoTextoHoy(pick) : angTestTextoHoy(pick));
+  await ojoEnviarPalesSuper('🅰️ Anguila', pick, 'Los sorteos de la mañana no cuentan: los números salen a las 12:05 PM.');
 }
 function angTestTextoHoy(pick) { // los 5 números de la prueba y sus 10 palés (los mismos 10 pares sirven para el súper palé)
   const n = pick.map(f2o), pares = [];
   for (let i = 0; i < 5; i++) for (let j = i + 1; j < 5; j++) pares.push(`${n[i]}-${n[j]}`);
-  return `🧪 <b>Prueba · Anguila de la mañana</b>\nNúmeros: <b>${n.join(' · ')}</b>\nPalés: ${pares.join('  ')}\nPara el súper palé valen las mismas parejas, con 2 loterías distintas.\nSolo para la prueba (sorteos desde la 1:00 PM): no cambia ningún aviso.`;
+  return `🧪 <b>Prueba · Anguila de la mañana</b>\nNúmeros: <b>${n.join(' · ')}</b>\nSolo para la prueba (sorteos desde la 1:00 PM): no cambia ningún aviso.`;
 }
 async function angTestLiquidar() {
   const hoy = fechaRD();

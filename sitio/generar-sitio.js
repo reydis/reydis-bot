@@ -295,7 +295,7 @@ a.boton{transition:transform .15s,filter .15s,box-shadow .15s}a.boton:hover{tran
 .hb small{font-size:clamp(.58rem,2.3vw,.78rem);color:var(--suave);text-align:center;line-height:1.15;min-height:1.2em}
 .hb.ya .hb-n{color:#03150e;border-color:#a7f3d0;background:radial-gradient(circle at 32% 26%,#a7f3d0,#10b981 72%);text-shadow:none;animation:latido 2.2s ease-in-out infinite}
 .hb.ya small{color:#6ee7b7;font-weight:700}
-.hr-met{margin-bottom:18px}.hr-met.ang{padding-top:14px;border-top:1px dashed rgba(167,139,250,.35)}.hr-cab2{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px 12px;margin-bottom:12px}
+.hr-pales.ang{margin-top:18px;padding-top:14px;border-top:1px dashed rgba(167,139,250,.35)}.hr-met{margin-bottom:18px}.hr-met.ang{padding-top:14px;border-top:1px dashed rgba(167,139,250,.35)}.hr-cab2{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px 12px;margin-bottom:12px}
 .hr-tag{font-weight:800;font-size:.95rem;color:#93c5fd}.hr-tag.ang{color:#c4b5fd}
 .hb.ang .hb-n{background:radial-gradient(circle at 32% 26%,#7c4fd8,#2a1458 70%);border-color:#8b5cf6;box-shadow:0 0 0 4px rgba(139,92,246,.18)}
 .hb.ang.ya .hb-n{color:#1e0b3a;border-color:#ddd6fe;background:radial-gradient(circle at 32% 26%,#ede9fe,#8b5cf6 72%);animation:latido 2.2s ease-in-out infinite}.hb.ang.ya small{color:#c4b5fd;font-weight:700}
@@ -536,12 +536,12 @@ function calcularJaladeras(series) {
 }
 
 // 🔗 Súper Palé de hoy en versión compacta (portada y página de palés)
-function superHoyHtml(r) {
+function superHoyHtml(r, et = '') {
   if (!r.hoy || !r.hoy.length) return '';
   const ganados = r.spHoy || [], prim = r.spPrimeros || [];
   const gan = ganados.length ? ganados.map(z => `<div class="sp-fila"><span><strong style="color:#34d399">✅ ${f2(z.x)} · ${f2(z.y)}</strong></span><span>${f2(z.x)} en 1ra de ${esc(nombreLoteria(z.a).replace(/ \(.*\)/, ''))} + ${f2(z.y)} en 1ra de ${esc(nombreLoteria(z.b))}</span></div>`).join('') : '<div class="sp-fila"><span class="leyenda">Todavía no ha salido ningún Súper Palé hoy.</span></div>';
   const pri = prim.length ? `<small class="leyenda">Números del día que ya salieron en 1ra: ${prim.map(x => `<strong>${f2(x.n)}</strong> (${esc(nombreLoteria(x.k).replace(/ \(.*\)/, ''))})`).join(' · ')}. Si dos números distintos del día salen en 1ra de dos loterías distintas, eso es un Súper Palé.</small>` : '<small class="leyenda">Ningún número del día ha salido todavía en 1ra. Un Súper Palé es la 1ra de dos loterías distintas, con dos números del día.</small>';
-  return `<div class="hr-super"><strong>🔗 Súper Palé de hoy</strong>${gan}${pri}</div>`;
+  return `<div class="hr-super"><strong>🔗 Súper Palé de hoy</strong>${et ? ` <span class="hr-tag${/Anguila/.test(et) ? ' ang' : ''}">${et}</span>` : ''}${gan}${pri}</div>`;
 }
 
 const palFichas = (pales, picks) => {
@@ -866,14 +866,15 @@ function heroFila(r, metodo) { // una fila de 5 números: Radar (temprano) o Ang
 
 function heroRadar(dias, dia, titulo) {
   const rR = calcularRadar(dias, 'radar'), rA = calcularRadar(dias, 'anguila');
-  const r = METODO === 'anguila' ? rA : rR; // los palés y el súper palé de abajo son del método principal
+  const r = rR; // el encabezado de palés acertados suma los dos métodos; los bloques de abajo muestran cada uno
   if (!rR.hoy.length && !rA.hoy.length && METODO === 'radar') return '';
   const filas = heroFila(rR, 'radar') + heroFila(rA, 'anguila');
   const pend = dia ? LOTERIAS.filter(l => !dia.quinielas[l.clave]) : LOTERIAS;
   const lista = pend.map(l => [l.nombre, minLoteria(horaHoy(l)), horaHoy(l)]).filter(x => x[1] > 0).sort((a, b) => a[1] - b[1]);
-  const pal = r.pales.filter(x => x.salio.length);
+  const pal = r.pales.filter(x => x.salio.length).concat(rA.pales.filter(x => x.salio.length && !r.pales.some(y => y.p[0] === x.p[0] && y.p[1] === x.p[1])));
   const palTxt = pal.length ? `<p class="hr-pal">🎲 <strong>${pal.length === 1 ? 'Palé acertado' : 'Palés acertados'}:</strong> ${pal.map(x => `<strong>${f2(x.p[0])}-${f2(x.p[1])}</strong> en ${x.salio.map(esc).join(', ')}`).join(' · ')}</p>` : '';
-  const palesHtml = r.pales.length ? `<div class="hr-pales"><strong>🎲 Palés del día</strong> <small class="leyenda">(${METODO === 'anguila' ? 'método Anguila' : 'Radar'})</small>${palFichas(r.pales, r.hoy)}${palLeyenda}</div>${superHoyHtml(r)}` : '';
+  const palBloque = (rr, ang) => rr.pales.length ? `<div class="hr-pales${ang ? ' ang' : ''}"><strong>🎲 Palés del día</strong> <span class="hr-tag${ang ? ' ang' : ''}">${ang ? '🅰️ Anguila' : '📡 Radar'}</span>${palFichas(rr.pales, rr.hoy)}${palLeyenda}</div>${superHoyHtml(rr, ang ? '🅰️ Anguila' : '📡 Radar')}` : (ang ? '<div class="hr-pales ang"><strong>🎲 Palés del día</strong> <span class="hr-tag ang">🅰️ Anguila</span><p class="leyenda">⏳ Salen a las 12:05 PM, junto con los números del Anguila.</p></div>' : '');
+  const palesHtml = palBloque(rR, false) + palBloque(rA, true);
   return `<section class="heroR"><span class="vivo">En vivo · se actualiza minutos después de cada sorteo</span>
 <h1>${esc(titulo)}</h1>
 <div class="hr-panel"><div class="hr-cab"><strong>🎯 Números del día</strong></div>${filas}
