@@ -295,6 +295,15 @@ a.boton{transition:transform .15s,filter .15s,box-shadow .15s}a.boton:hover{tran
 .hb small{font-size:clamp(.58rem,2.3vw,.78rem);color:var(--suave);text-align:center;line-height:1.15;min-height:1.2em}
 .hb.ya .hb-n{color:#03150e;border-color:#a7f3d0;background:radial-gradient(circle at 32% 26%,#a7f3d0,#10b981 72%);text-shadow:none;animation:latido 2.2s ease-in-out infinite}
 .hb.ya small{color:#6ee7b7;font-weight:700}
+.hr-met{margin-bottom:18px}.hr-met.ang{padding-top:14px;border-top:1px dashed rgba(167,139,250,.35)}.hr-cab2{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px 12px;margin-bottom:12px}
+.hr-tag{font-weight:800;font-size:.95rem;color:#93c5fd}.hr-tag.ang{color:#c4b5fd}
+.hb.ang .hb-n{background:radial-gradient(circle at 32% 26%,#7c4fd8,#2a1458 70%);border-color:#8b5cf6;box-shadow:0 0 0 4px rgba(139,92,246,.18)}
+.hb.ang.ya .hb-n{color:#1e0b3a;border-color:#ddd6fe;background:radial-gradient(circle at 32% 26%,#ede9fe,#8b5cf6 72%);animation:latido 2.2s ease-in-out infinite}.hb.ang.ya small{color:#c4b5fd;font-weight:700}
+.hr-prog.ang i.on{background:#a78bfa;box-shadow:0 0 10px rgba(167,139,250,.8)}
+.bola.yaA{border-color:#c4b5fd;color:#1e0b3a;background:radial-gradient(circle at 32% 28%,#ddd6fe,#7c3aed);box-shadow:0 0 14px rgba(167,139,250,.5)}
+.bola.ya.yaA{border-color:#fde68a;color:#04130c;background:linear-gradient(135deg,#34d399 0 50%,#a78bfa 50% 100%);box-shadow:0 0 14px rgba(167,139,250,.5)}
+.tarjeta .bola.p1.yaA,.tarjeta .bola.p2.yaA,.tarjeta .bola.p3.yaA{box-shadow:0 0 0 3px #a78bfa,0 0 18px rgba(167,139,250,.8),inset 0 -5px 8px rgba(0,0,0,.28),inset 0 4px 6px rgba(255,255,255,.55)!important}
+.tarjeta .bola.p1.ya.yaA,.tarjeta .bola.p2.ya.yaA,.tarjeta .bola.p3.ya.yaA{box-shadow:0 0 0 3px #34d399,0 0 0 6px #a78bfa,0 0 18px rgba(167,139,250,.8),inset 0 -5px 8px rgba(0,0,0,.28),inset 0 4px 6px rgba(255,255,255,.55)!important}
 @keyframes latido{0%,100%{box-shadow:0 0 0 4px rgba(52,211,153,.2),0 0 22px rgba(52,211,153,.5)}50%{box-shadow:0 0 0 9px rgba(52,211,153,.08),0 0 44px rgba(52,211,153,.95)}}
 .hr-prog{display:flex;justify-content:center;gap:8px;margin:14px 0 6px}.hr-prog i{width:28px;height:6px;border-radius:99px;background:rgba(255,255,255,.14)}.hr-prog i.on{background:#34d399;box-shadow:0 0 10px rgba(52,211,153,.8)}
 .hr-next{text-align:center;margin:10px 0 4px;font-size:.95rem}.hr-next b{color:var(--ojo)}.hr-pal{text-align:center;margin:8px 0 2px;font-size:.92rem}
@@ -458,8 +467,8 @@ function horaClave(k) {
   const l = LOTERIAS.find(x => x.clave === k), mm = l && /(\d+):(\d+)\s*(AM|PM)/i.exec(l.hora || ''); if (!mm) return null;
   let h = +mm[1] % 12; if (/PM/i.test(mm[3])) h += 12; return h + (+mm[2]) / 60;
 }
-function desdeCorte(obj) { // con el Anguila solo cuentan los sorteos desde la 1:00 PM
-  if (METODO !== 'anguila') return obj;
+function desdeCorte(obj, metodo = METODO) { // con el Anguila solo cuentan los sorteos desde la 1:00 PM
+  if (metodo !== 'anguila') return obj;
   const o = {}; for (const [k, v] of Object.entries(obj || {})) { const h = horaClave(k); if (h == null || h >= DESDE_ANG) o[k] = v; } return o;
 }
 function picksAnguilaDia(d) { // mismos pesos 60/8/4 que el bot, con las Anguila de antes de las 12:00
@@ -469,18 +478,25 @@ function picksAnguilaDia(d) { // mismos pesos 60/8/4 que el bot, con las Anguila
   const top = [...pts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).map(x => x[0]); return top.length === 5 ? top : null;
 }
 const TOP_RADAR = new Map(); // fecha → Set de los números del día del Radar (para marcarlos en verde donde salgan)
+const TOP_M = { radar: new Map(), anguila: new Map() }; // fecha → números del día de cada método (anillo verde = Radar, violeta = Anguila)
+const claseMarca = (fecha, clave, n) => {
+  let c = ''; const r = TOP_M.radar.get(fecha), a = TOP_M.anguila.get(fecha);
+  if (r && r.has(n)) c += ' ya';
+  if (a && a.has(n)) { const h = horaClave(clave); if (h == null || h >= DESDE_ANG) c += ' yaA'; } // el Anguila solo marca desde la 1:00 PM
+  return c;
+};
 const marcadosRadar = (fecha, clave) => { // con el Anguila, el anillo verde solo va en las loterías desde la 1:00 PM (los números del día salen a las 12:05)
   if (METODO === 'anguila' && clave) { const h = horaClave(clave); if (h != null && h < DESDE_ANG) return new Set(); }
   return TOP_RADAR.get(fecha) || new Set();
 };
-function calcularRadar(dias) {
+function calcularRadar(dias, metodo = METODO) {
   const hoy = fechaRD();
   const idxHoy = dias.findIndex(d => d.fecha === hoy);
   const fin = idxHoy >= 0 ? idxHoy : dias.length; // el marcador solo usa días ya terminados
   const diaHoy = idxHoy >= 0 ? dias[idxHoy] : null;
-  const ang = METODO === 'anguila';
+  const ang = metodo === 'anguila';
   const hoyNums = ang ? (diaHoy && minutosRD() >= CORTE_ANG * 60 + 5 ? (picksAnguilaDia(diaHoy) || []) : []) : (fin >= 10 ? topN(puntajes(dias, fin)) : []);
-  const qHoy = diaHoy ? desdeCorte(diaHoy.quinielas) : {}, qpHoy = diaHoy ? desdeCorte(diaHoy.qps) : {};
+  const qHoy = diaHoy ? desdeCorte(diaHoy.quinielas, metodo) : {}, qpHoy = diaHoy ? desdeCorte(diaHoy.qps, metodo) : {};
   const yaSalio = n => diaHoy ? Object.entries(qHoy).filter(([, nums]) => nums.includes(n)).map(([k]) => nombreLoteria(k)) : [];
   const picks = hoyNums.map(n => ({ n, yaSalio: yaSalio(n) }));
   const pales = paresDe(hoyNums).map(p => ({ p, salio: diaHoy ? parSalio(p, qpHoy) : [] }));
@@ -492,7 +508,7 @@ function calcularRadar(dias) {
     if (Object.keys(dias[i].quinielas).length < 8) continue; // día incompleto
     const top = ang ? picksAnguilaDia(dias[i]) : topN(puntajes(dias, i));
     if (!top) continue;
-    const qs = desdeCorte(dias[i].quinielas), qp = desdeCorte(dias[i].qps), L = Object.keys(qs).length;
+    const qs = desdeCorte(dias[i].quinielas, metodo), qp = desdeCorte(dias[i].qps, metodo), L = Object.keys(qs).length;
     if (ang && L < 3) continue;
     const salidos = new Set(Object.values(qs).flat());
     const hits = top.filter(n => salidos.has(n));
@@ -833,26 +849,34 @@ sd.onchange=$('vfl').onchange=function(){go(true)};$('vfb').onclick=function(){g
 
 
 // ✨ Portada: los 5 Números del día grandes y brillantes arriba, con contador y próximo sorteo
-function heroRadar(dias, dia, titulo) {
-  const r = calcularRadar(dias);
-  if (!r.hoy.length) return '';
+function heroFila(r, metodo) { // una fila de 5 números: Radar (temprano) o Anguila (desde las 12:05 PM)
+  const ang = metodo === 'anguila', cls = ang ? ' ang' : '';
+  const etiqueta = ang ? '🅰️ Anguila · sale a las 12:05 PM' : '📡 Radar · sale temprano';
+  if (!r.hoy.length) return `<div class="hr-met${cls}"><div class="hr-cab2"><span class="hr-tag${cls}">${etiqueta}</span><span class="hr-cuenta">${ang ? '⏳ pendiente hasta las 12:05 PM' : 'sin datos'}</span></div></div>`;
   const salidos = r.hoy.filter(x => x.yaSalio.length).length;
   const bolasH = r.hoy.map(x => {
     const ya = x.yaSalio.length;
     const donde = ya ? '✓ ' + esc(x.yaSalio[0].replace(/^Lotería /, '')) + (x.yaSalio.length > 1 ? ' +' + (x.yaSalio.length - 1) : '') : 'pendiente';
-    return `<a class="hb${ya ? ' ya' : ''}" href="${url('/numeros/' + f2(x.n) + '/')}"><span class="hb-n">${f2(x.n)}</span><small>${donde}</small></a>`;
+    return `<a class="hb${cls}${ya ? ' ya' : ''}" href="${url('/numeros/' + f2(x.n) + '/')}"><span class="hb-n">${f2(x.n)}</span><small>${donde}</small></a>`;
   }).join('');
   const puntos = r.hoy.map(x => `<i class="${x.yaSalio.length ? 'on' : ''}"></i>`).join('');
   const cuenta = salidos === 0 ? 'Ninguno ha salido todavía' : `${salidos} de ${r.hoy.length} ya salieron hoy`;
+  return `<div class="hr-met${cls}"><div class="hr-cab2"><span class="hr-tag${cls}">${etiqueta}</span><span class="hr-cuenta${salidos ? ' ok' : ''}">${cuenta}</span></div><div class="hr-bolas">${bolasH}</div><div class="hr-prog${cls}" aria-hidden="true">${puntos}</div></div>`;
+}
+
+function heroRadar(dias, dia, titulo) {
+  const rR = calcularRadar(dias, 'radar'), rA = calcularRadar(dias, 'anguila');
+  const r = METODO === 'anguila' ? rA : rR; // los palés y el súper palé de abajo son del método principal
+  if (!rR.hoy.length && !rA.hoy.length && METODO === 'radar') return '';
+  const filas = heroFila(rR, 'radar') + heroFila(rA, 'anguila');
   const pend = dia ? LOTERIAS.filter(l => !dia.quinielas[l.clave]) : LOTERIAS;
   const lista = pend.map(l => [l.nombre, minLoteria(horaHoy(l)), horaHoy(l)]).filter(x => x[1] > 0).sort((a, b) => a[1] - b[1]);
   const pal = r.pales.filter(x => x.salio.length);
   const palTxt = pal.length ? `<p class="hr-pal">🎲 <strong>${pal.length === 1 ? 'Palé acertado' : 'Palés acertados'}:</strong> ${pal.map(x => `<strong>${f2(x.p[0])}-${f2(x.p[1])}</strong> en ${x.salio.map(esc).join(', ')}`).join(' · ')}</p>` : '';
-  const palesHtml = r.pales.length ? `<div class="hr-pales"><strong>🎲 Palés del día</strong>${palFichas(r.pales, r.hoy)}${palLeyenda}</div>${superHoyHtml(r)}` : '';
+  const palesHtml = r.pales.length ? `<div class="hr-pales"><strong>🎲 Palés del día</strong> <small class="leyenda">(${METODO === 'anguila' ? 'método Anguila' : 'Radar'})</small>${palFichas(r.pales, r.hoy)}${palLeyenda}</div>${superHoyHtml(r)}` : '';
   return `<section class="heroR"><span class="vivo">En vivo · se actualiza minutos después de cada sorteo</span>
 <h1>${esc(titulo)}</h1>
-<div class="hr-panel"><div class="hr-cab"><strong>🎯 Números del día</strong><span class="hr-cuenta${salidos ? ' ok' : ''}">${cuenta}</span></div>
-<div class="hr-bolas">${bolasH}</div><div class="hr-prog" aria-hidden="true">${puntos}</div>
+<div class="hr-panel"><div class="hr-cab"><strong>🎯 Números del día</strong></div>${filas}
 <p class="hr-next" id="hr-next" data-l="${esc(JSON.stringify(lista))}"><span id="hr-nt"></span></p>${palTxt}
 <a class="hr-tg" href="https://t.me/reydis_resultados" target="_blank" rel="noopener">📲 Recibe los resultados en Telegram · gratis, solo información</a>
 <p class="hr-pie"><a href="${url('/jugadas/')}">Ver jugadas y marcador →</a><span>Con unas 20 loterías al día, cada número sale casi la mitad de los días solo por azar. Es información, no una promesa.</span></p>${palesHtml}</div></section>
@@ -877,7 +901,7 @@ function paginaInicio(dias, series) {
   const tarjetasDe = (d, c) => LOTERIAS.filter(l => series[l.clave].length).map(l => {
     const nums = d && d.quinielas[l.clave];
     const marc = d ? marcadosRadar(d.fecha, l.clave) : new Set();
-    const cont = nums ? `<span class="bolas">${nums.map((n, i) => bola(f2(n), (nums.length === 3 ? ' p' + (i + 1) : '') + (marc.has(n) ? ' ya' : '') + (c[n] && c[n].length >= 2 ? ' rep' : ''))).join('')}</span>` : (() => { const u = series[l.clave][series[l.clave].length - 1]; return `<span class="pend">Pendiente</span>` + (u ? `<span class="ult">Último (${esc(fechaCorta(u.fecha))}): ${u.nums.map(n => f2(n)).join(' · ')}</span>` : ''); })();
+    const cont = nums ? `<span class="bolas">${nums.map((n, i) => bola(f2(n), (nums.length === 3 ? ' p' + (i + 1) : '') + claseMarca(d.fecha, l.clave, n) + (c[n] && c[n].length >= 2 ? ' rep' : ''))).join('')}</span>` : (() => { const u = series[l.clave][series[l.clave].length - 1]; return `<span class="pend">Pendiente</span>` + (u ? `<span class="ult">Último (${esc(fechaCorta(u.fecha))}): ${u.nums.map(n => f2(n)).join(' · ')}</span>` : ''); })();
     return `<div class="tarjeta" data-k="${esc(l.clave)}"><button type="button" class="fav" aria-label="Marcar ${esc(l.nombre)} como favorita" title="Favorita">☆</button><h3><a href="${url(`/loterias/${l.slug}/`)}">${esc(l.nombre)}</a></h3><div class="hora">${esc(horaHoy(l))}</div><p>${cont}</p></div>`;
   }).join('');
   const repsDe = (rep, cuando, marc = new Set()) => rep.length ? `<h2>⚡ Repetidos en varias loterías ${cuando}</h2><div class="tabla"><table><tr><th>Número</th><th>Salió en</th></tr>${rep.map(([n, ks]) => `<tr><td><a href="${url(`/numeros/${f2(n)}/`)}">${bola(f2(n), (marc.has(+n) ? ' ya' : '') + ' rep')}</a></td><td>${ks.map(k => esc(nombre(k))).join(', ')}</td></tr>`).join('')}</table></div>` : '';
@@ -947,7 +971,7 @@ fb.addEventListener('click',function(){solo=!solo;apply()});apply()})();</script
 <p class="sub">Quinielas dominicanas y de afuera con estadísticas reales de los últimos ${VENTANA} sorteos. Sin promesas, solo datos.</p>
 ${muroTeaser(dias)}
 ${verificadorTicket(dias)}
-${TOP_RADAR.has(hoy) ? '<p class="leyenda">🟢 La bola con <strong>anillo verde</strong> es uno de los <strong>Números del día</strong> del ' + nomMetodo() + ' que ya salió en esa lotería.</p>' : ''}${selectorDias}${favScript}
+${TOP_M.radar.has(hoy) || TOP_M.anguila.has(hoy) ? '<p class="leyenda">🟢 Anillo <strong>verde</strong>: uno de los números del <strong>Radar</strong> que ya salió en esa lotería. 🟣 Anillo <strong>violeta</strong>: uno de los del <strong>Anguila</strong> (cuenta desde la 1:00 PM).</p>' : ''}${selectorDias}${favScript}
 <p class="leyenda" style="margin-top:6px">⭐ Toca la estrella de una lotería para marcarla como favorita: queda guardada en tu teléfono y sale de primera.</p>
 <p class="leyenda" style="margin-top:4px">Bolas: 🟡 1.er premio · ⚪ 2.º premio · 🟤 3.er premio · ⚡ = ese número salió en 2 o más loterías hoy.</p>
 ${seccionEspeciales}
@@ -1564,7 +1588,7 @@ ${jugada}${frec}${reg && /kino/i.test(j.nombre) ? kinoExtra(validos, reg) + kino
 
 function paginaFecha(dia, anterior, siguiente) {
   const marc0 = marcadosRadar(dia.fecha);
-  const filas = LOTERIAS.filter(l => dia.quinielas[l.clave]).map(l => { const marc = marcadosRadar(dia.fecha, l.clave); return `<tr><td><a href="${url(`/loterias/${l.slug}/`)}">${esc(l.nombre)}</a></td><td>${esc((new Date(dia.fecha + 'T12:00:00Z').getUTCDay() === 0 && HORA_DOMINGO[l.clave]) || l.hora)}</td><td>${marc.size ? `<span class="bolas">${dia.quinielas[l.clave].map(n => bola(f2(n), marc.has(n) ? ' ya' : '')).join('')}</span>` : bolas(dia.quinielas[l.clave])}</td></tr>`; }).join('');
+  const filas = LOTERIAS.filter(l => dia.quinielas[l.clave]).map(l => { const marc = marcadosRadar(dia.fecha, l.clave); return `<tr><td><a href="${url(`/loterias/${l.slug}/`)}">${esc(l.nombre)}</a></td><td>${esc((new Date(dia.fecha + 'T12:00:00Z').getUTCDay() === 0 && HORA_DOMINGO[l.clave]) || l.hora)}</td><td><span class="bolas">${dia.quinielas[l.clave].map(n => bola(f2(n), claseMarca(dia.fecha, l.clave, n))).join('')}</span></td></tr>`; }).join('');
   const otros = dia.otros.length ? `<h2>Otros juegos</h2><div class="tabla"><table><tr><th>Juego</th><th>Números</th></tr>${dia.otros.map(o => `<tr><td>${esc(o.nombre)}${o.empresa ? ` <span class="leyenda">${esc(o.empresa)}</span>` : ''}</td><td>${numerosJuego(o)}</td></tr>`).join('')}</table></div>` : '';
   const nav = `<p class="chips">${anterior ? `<a href="${url(`/resultados/${anterior}/`)}">← ${esc(fechaCorta(anterior))}</a>` : ''}${siguiente ? `<a href="${url(`/resultados/${siguiente}/`)}">${esc(fechaCorta(siguiente))} →</a>` : ''}</p>`;
   const cuerpo = `<p class="migas"><a href="${url('/resultados/')}">Historial</a> › ${esc(fechaCorta(dia.fecha))}</p>
@@ -2624,7 +2648,8 @@ async function main() {
 
   escribir('estilos.css', CSS.trim());
   escribir('.nojekyll', '');
-  { const rd = calcularRadar(dias); rd.detalle.forEach(x => TOP_RADAR.set(x.fecha, new Set(x.top))); if (rd.hoy.length) TOP_RADAR.set(fechaRD(), new Set(rd.hoy.map(x => x.n))); }
+  { const rd = calcularRadar(dias); rd.detalle.forEach(x => TOP_RADAR.set(x.fecha, new Set(x.top))); if (rd.hoy.length) TOP_RADAR.set(fechaRD(), new Set(rd.hoy.map(x => x.n)));
+    for (const m of ['radar', 'anguila']) { const rm = calcularRadar(dias, m); rm.detalle.forEach(x => TOP_M[m].set(x.fecha, new Set(x.top))); if (rm.hoy.length) TOP_M[m].set(fechaRD(), new Set(rm.hoy.map(x => x.n))); } }
   guardar('/', paginaInicio(dias, series));
   guardar('/loterias/', paginaLoterias(series));
   for (const l of LOTERIAS) if (series[l.clave].length) guardar(`/loterias/${l.slug}/`, paginaLoteria(l, series[l.clave]));
