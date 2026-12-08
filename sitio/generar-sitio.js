@@ -2135,6 +2135,7 @@ const pesosP = x => 'RD$' + Math.round(x).toLocaleString('en-US');
 const PAGO_PALE = 1000;            // pago por peso jugado en un palé (ajustable según la banca)
 const CARTERA_PALES_DESDE = process.env.CARTERA_DESDE || '2026-11-28';
 const BANCA_PALES = 1000, N_LOT_PALES = 5, VENT_LOT_PALES = 14, INI_PALES = 30;
+let CARTERA_PALES_RES = null; // resultado de la cartera virtual de palés (lo lee la página /fondos/)
 function histPales(dias) {
   const hoy = fechaRD(); const idxHoy = dias.findIndex(d => d.fecha === hoy); const fin = idxHoy >= 0 ? idxHoy : dias.length;
   const hist = [];
@@ -2195,6 +2196,7 @@ function carteraPales(dias) {
     let g = 0, h = 0; for (const k of sel) { g += hist[j].por[k] * PAGO_PALE; h += hist[j].por[k]; }
     saldo += g - cost; gast += cost; gan += g; jug++; acier += h; log.push({ f: hist[j].fecha, sel, h, g });
   }
+  CARTERA_PALES_RES = { saldo, gast, gan, jug, acier, desde: CARTERA_PALES_DESDE };
   const selHoy = hist.length ? eligeLots(hist, hist.length, N_LOT_PALES) : [];
   const empieza = hoy < CARTERA_PALES_DESDE;
   const ultimos = log.slice(-7).reverse().map(x => `<tr><td>${esc(fechaMini(x.f))}</td><td>${x.sel.map(nombre).join(', ')}</td><td>${x.h ? `<strong style="color:var(--bien)">${x.h} palé${x.h > 1 ? 's' : ''}</strong>` : '—'}</td><td>${x.g ? pesosP(x.g) : '—'}</td></tr>`).join('');
@@ -2587,6 +2589,64 @@ ${l.cuerpo}
   return pagina({ ruta: `/lectura/${l.slug}/`, titulo: `${l.titulo} | ${NOMBRE_SITIO}`, descripcion: l.resumen, cuerpo });
 }
 
+
+// 💰 Página privada /fondos/ (sin enlace, noindex): todos los fondos juntos, con lo jugado, lo cobrado y lo que queda en cada uno
+const FONDOS_DESDE = '2026-12-08'; // el demo nuevo del Ojo cuenta desde este día
+async function leerTicketsFondos() {
+  if (DEMO) return [
+    { origen: 'pale-demo', fecha: '2026-12-07', metodo: 'a', numeros: '1,2,3,4,5', pago: 0 }, { origen: 'pale-demo', fecha: '2026-12-08', metodo: 'a', numeros: '1,2,3,4,5', pago: 1000 },
+    { origen: 'super-demo', fecha: '2026-12-07', metodo: 'dia', numeros: '1,2,3,4,5|a,b,c,d', pago: 0 }, { origen: 'super-demo', fecha: '2026-12-08', metodo: 'dia', numeros: '1,2,3,4,5|a,b,c,d,e', pago: 3000 },
+    { origen: 'kino-personal', fecha: '2026-12-07', numeros: '1,2', pago: 80 }, { origen: 'kino-personal', fecha: '2026-12-07', numeros: '3,4', pago: 0 }];
+  const out = [], origenes = 'pale-demo,super-demo,pale-ang,super-ang,kino-personal,kino-virtual';
+  for (let off = 0; off < 100000; off += 1000) {
+    const r = await fetch(`${SUPABASE_URL}/rest/v1/tickets?origen=in.(${origenes})&select=id,origen,fecha,numeros,pago&order=id.asc&limit=1000&offset=${off}`, { headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` } });
+    if (!r.ok) throw new Error('tickets HTTP ' + r.status);
+    const j = await r.json(); out.push(...j); if (j.length < 1000) break;
+  }
+  return out;
+}
+function paginaFondos(dias, tk) {
+  carteraPales(dias); // deja en CARTERA_PALES_RES el saldo de la cartera de palés
+  const rd = n => 'RD$' + Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 });
+  const signo = n => (n >= 0 ? '+' : '−') + rd(Math.abs(n));
+  const clavesSuper = f => String(f.numeros || '').split('|')[1] ? String(f.numeros).split('|')[1].split(',').filter(Boolean).length : 0;
+  const costoPale = () => 10, costoSuperNuevo = f => { const k = clavesSuper(f); return 10 * (k < 2 ? 0 : k === 2 ? 1 : k); }, costoSuperViejo = f => { const k = clavesSuper(f); return 10 * (k * (k - 1) / 2); };
+  const suma = (arr, fn) => arr.reduce((a, f) => a + fn(f), 0), cobr = arr => suma(arr, f => Number(f.pago) || 0);
+  const fila = (n, banca, jug, cob, nota) => ({ n, banca, jug, cob, saldo: banca - jug + cob, nota });
+  const defs = [['pale-demo', 'Palé · Radar', costoPale, costoPale, 1000], ['super-demo', 'Súper Palé · Radar', costoSuperNuevo, costoSuperViejo, 6000], ['pale-ang', 'Palé · Anguila', costoPale, costoPale, 1000], ['super-ang', 'Súper Palé · Anguila', costoSuperNuevo, costoSuperViejo, 6000]];
+  const nuevas = [], viejas = [];
+  for (const [o, nombre, cN, cV, bViejo] of defs) {
+    const rs = tk.filter(f => f.origen === o), nu = rs.filter(f => f.fecha >= FONDOS_DESDE), vi = rs.filter(f => f.fecha < FONDOS_DESDE);
+    nuevas.push(fila(nombre, 750, suma(nu, cN), cobr(nu), `${nu.length} ${o.startsWith('pale') ? 'sorteos jugados' : 'tickets'}`));
+    if (vi.length) viejas.push(fila(nombre, bViejo, suma(vi, cV), cobr(vi), `${vi.length} ${o.startsWith('pale') ? 'sorteos jugados' : 'tickets'}`));
+  }
+  const tabla = (filas, conTotal) => {
+    const tot = filas.reduce((a, f) => ({ banca: a.banca + f.banca, jug: a.jug + f.jug, cob: a.cob + f.cob, saldo: a.saldo + f.saldo }), { banca: 0, jug: 0, cob: 0, saldo: 0 });
+    const tr = f => `<tr><td>${esc(f.n)}<br><small class="leyenda">${esc(f.nota || '')}</small></td><td>${rd(f.banca)}</td><td>${rd(f.jug)}</td><td>${rd(f.cob)}</td><td><strong>${rd(f.saldo)}</strong><br><small class="leyenda">${signo(f.cob - f.jug)}</small></td></tr>`;
+    return `<div class="tabla"><table><tr><th>Banca</th><th>Empezó</th><th>Jugado</th><th>Cobrado</th><th>Le queda</th></tr>${filas.map(tr).join('')}${conTotal ? tr({ n: 'TOTAL', banca: tot.banca, jug: tot.jug, cob: tot.cob, saldo: tot.saldo, nota: 'las 4 bancas juntas' }) : ''}</table></div>`;
+  };
+  const kp = tk.filter(f => f.origen === 'kino-personal'), kv = tk.filter(f => f.origen === 'kino-virtual');
+  const kino = [fila('Kino personal', 0, kp.length * 25, cobr(kp), `${kp.length} tickets de RD$25`), fila('Kino virtual (11 métodos)', 0, kv.length * 25, cobr(kv), `${kv.length} tickets virtuales de RD$25`)];
+  const filaK = f => `<tr><td>${esc(f.n)}<br><small class="leyenda">${esc(f.nota)}</small></td><td>${rd(f.jug)}</td><td>${rd(f.cob)}</td><td><strong>${signo(f.cob - f.jug)}</strong></td></tr>`;
+  let sv = null; try { const seg = seguimientoVirtual(dias); const g = seg.reduce((a, f) => a + f.gastado, 0), n = seg.reduce((a, f) => a + f.ganado, 0); sv = fila('Cartera de sesgos', BANCA_VIRTUAL, g, n, 'Florida Día y New York Noche · virtual'); } catch (e) { sv = null; }
+  const cp = CARTERA_PALES_RES ? fila('Cartera de palés', BANCA_PALES, CARTERA_PALES_RES.gast, CARTERA_PALES_RES.gan, `desde el ${CARTERA_PALES_RES.desde} · virtual`) : null;
+  const virt = [sv, cp].filter(Boolean);
+  const cuerpo = `<section class="hero"><h1>💰 Todos los fondos</h1>
+<p class="sub">Página privada de trabajo. Todo es dinero ficticio. Las cifras salen de la base de datos y se actualizan cada vez que se publica el sitio.</p></section>
+<h2>Demo del Ojo · desde el ${esc(fechaMini(FONDOS_DESDE))}</h2>
+<p>4 bancas de RD$750 (RD$3,000 en total). Palé de RD$1 por pareja y Súper Palé de RD$1 por combinación (paga RD$3,000). Los tickets de ${esc(fechaMini(FONDOS_DESDE))} ya cuentan; el reporte de profit llega al Ojo cada 3 días.</p>
+${tabla(nuevas, true)}
+<h2>Demo viejo · cerrado antes del ${esc(fechaMini(FONDOS_DESDE))}</h2>
+<p>Las bancas de antes (Palé RD$1,000 y Súper Palé RD$6,000 cada una), con lo que jugaron hasta el día anterior. Quedan solo como registro.</p>
+${viejas.length ? tabla(viejas, false) : '<p class="leyenda">No hay tickets anteriores guardados.</p>'}
+<h2>Kino</h2>
+<div class="tabla"><table><tr><th>Fondo</th><th>Jugado</th><th>Cobrado</th><th>Balance</th></tr>${kino.map(filaK).join('')}</table></div>
+<p class="leyenda">El Kino personal y el virtual no tienen banca fija: aquí se ve lo jugado y lo cobrado.</p>
+${virt.length ? `<h2>Carteras virtuales del sitio</h2>${tabla(virt, false)}` : ''}
+<p class="leyenda">Si no hay ventaja real, lo normal es que todo lo jugado devuelva menos de lo que cuesta. Esta página sirve para llevar la cuenta con claridad.</p>`;
+  return pagina({ ruta: '/fondos/', titulo: `Fondos | ${NOMBRE_SITIO}`, descripcion: 'Página privada de trabajo.', indexar: false, cuerpo });
+}
+
 // ── Principal ───────────────────────────────────────────────────────────────
 async function main() {
   const t0 = Date.now();
@@ -2656,6 +2716,7 @@ async function main() {
   for (const l of LOTERIAS) if (series[l.clave].length) guardar(`/loterias/${l.slug}/`, paginaLoteria(l, series[l.clave]));
   guardar('/jugadas/', paginaJugadas(dias, series));
   escribir(path.join('/aciertos/', 'index.html'), paginaAciertos(dias)); // privada
+  { let tkf = []; try { tkf = await leerTicketsFondos(); } catch (e) { console.log('[FONDOS] no pude leer los tickets:', e.message); } try { escribir(path.join('/fondos/', 'index.html'), paginaFondos(dias, tkf)); } catch (e) { console.log('[FONDOS] página no generada:', e.message); } } // privada
   escribir(path.join('/sesgos/', 'index.html'), paginaSesgos(dias)); // privada: sin enlace, noindex y fuera del sitemap // privada: sin enlace, noindex y fuera del sitemap
   guardar('/numeros/', paginaNumeros(series));
   guardar('/mis-numeros/', paginaMisNumeros(dias, series));
