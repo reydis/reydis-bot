@@ -2618,7 +2618,10 @@ function backtestTicketReal(dias) {
       for (const k of ks) { const nums = qp[k].slice(0, 3); for (const [a, b] of pares) { const pa = nums.indexOf(a), pb = nums.indexOf(b); if (pa < 0 || pb < 0) continue; const p = PAGO[[pa + 1, pb + 1].sort().join('-')] || 0; if (p) { cobP += p; hitsP++; } } }
       const n = ks.length, pl = ks.map((k, j) => [k, ks[(j + 1) % n]]); let hitsS = 0;
       for (const [x, y] of pl) { const u = qp[x][0], v = qp[y][0]; if (u !== v && top.includes(u) && top.includes(v)) hitsS++; }
-      filas.push({ fecha: d.fecha, L: n, costP: pares.length * n, cobP, hitsP, costS: 10 * pl.length, cobS: hitsS * 3000, hitsS });
+      // ticket ampliado (solo para comparar): además de la vecina de al lado, cada lotería con la de dos puestos más allá (sin repetir parejas)
+      const vistos = new Set(), pl2 = []; for (const st of [1, 2]) for (let j = 0; j < n; j++) { const o = (j + st) % n, key = Math.min(j, o) + '-' + Math.max(j, o); if (o !== j && !vistos.has(key)) { vistos.add(key); pl2.push([ks[j], ks[o]]); } }
+      let hitsS2 = 0; for (const [x, y] of pl2) { const u = qp[x][0], v = qp[y][0]; if (u !== v && top.includes(u) && top.includes(v)) hitsS2++; }
+      filas.push({ fecha: d.fecha, L: n, costP: pares.length * n, cobP, hitsP, costS: 10 * pl.length, cobS: hitsS * 3000, hitsS, costS2: 10 * pl2.length, cobS2: hitsS2 * 3000, hitsS2, parejasS: pl.length, parejasS2: pl2.length });
     }
     res[metodo] = filas;
   }
@@ -2684,10 +2687,19 @@ function paginaFondos(dias, tk) {
       const ag = h => { const a = aguanteBanca(f, cost, cob, 750, h), b = aguanteBanca(f, cost, cob, 1500, h); return `${a.total ? Math.round(100 * a.vivos / a.total) + '%' : '—'} / ${b.total ? Math.round(100 * b.vivos / b.total) + '%' : '—'}`; };
       console.log(`[BACKTEST] ${m} ${juego}: ${f.length} días, jugado ${J}, cobrado ${C} (${pct(C, J)}), ${H} aciertos, ${dc} días con cobro; aguanta 10d (750/1500): ${ag(10)}; 20d: ${ag(20)}`);
       return `<tr><td>${m === 'radar' ? '📡 Radar' : '🅰️ Anguila'} · ${juego === 'P' ? 'Palé' : 'Súper Palé'}</td><td>${f.length}</td><td>${rd(J)}</td><td>${rd(C)}</td><td><strong>${pct(C, J)}</strong></td><td>${H}</td><td>${dc} de ${f.length}</td><td>${ag(10)}</td><td>${ag(20)}</td></tr>`; };
+    const compara = (m, juego) => { const f = bt[m], cost = juego === 'S2' ? 'costS2' : 'costS', cob = juego === 'S2' ? 'cobS2' : 'cobS', hits = juego === 'S2' ? 'hitsS2' : 'hitsS', par = juego === 'S2' ? 'parejasS2' : 'parejasS';
+      const J = f.reduce((a, x) => a + x[cost], 0), C = f.reduce((a, x) => a + x[cob], 0), H = f.reduce((a, x) => a + x[hits], 0), P = f.length ? Math.round(f.reduce((a, x) => a + x[par], 0) / f.length) : 0;
+      const ag = h => { const a = aguanteBanca(f, cost, cob, 750, h), b = aguanteBanca(f, cost, cob, 1500, h); return `${a.total ? Math.round(100 * a.vivos / a.total) + '%' : '—'} / ${b.total ? Math.round(100 * b.vivos / b.total) + '%' : '—'}`; };
+      console.log(`[BACKTEST] ${m} ${juego}: ${f.length} días, ~${P} parejas de loterías por día, jugado ${J}, cobrado ${C} (${pct(C, J)}), ${H} aciertos, neto ${C - J}; aguanta 10d (750/1500): ${ag(10)}`);
+      return `<tr><td>${m === 'radar' ? '📡 Radar' : '🅰️ Anguila'} · Súper Palé ${juego === 'S2' ? '<strong>ampliado</strong>' : 'actual'}</td><td>~${P}</td><td>${rd(J)}</td><td>${rd(C)}</td><td><strong>${pct(C, J)}</strong></td><td>${signo(C - J)}</td><td>${H}</td><td>${ag(10)}</td></tr>`; };
     backtestHtml = `<h2>🧪 Qué habría pasado con el ticket real (últimos 60 días)</h2>
 <p>Se aplica hacia atrás el ticket de ahora: las 10 parejas en cada lotería (Palé) y las 10 parejas en cada par de loterías vecinas por hora (Súper Palé), a RD$1. El Anguila solo juega los sorteos de después de las 12:05 PM. Es un cálculo con datos ya conocidos, no una promesa.</p>
 <div class="tabla"><table><tr><th>Ticket</th><th>Días</th><th>Jugado</th><th>Cobrado</th><th>Devolvió</th><th>Aciertos</th><th>Días con cobro</th><th>Aguanta 10 días<br><small class="leyenda">banca 750 / 1,500</small></th><th>Aguanta 20 días<br><small class="leyenda">banca 750 / 1,500</small></th></tr>${resumen('radar', 'P')}${resumen('radar', 'S')}${resumen('anguila', 'P')}${resumen('anguila', 'S')}</table></div>
-<p class="leyenda">Referencia del puro azar: el Palé devuelve unos <strong>42 de cada 100</strong> pesos jugados y el Súper Palé unos <strong>60 de cada 100</strong>. «Aguanta» es el porcentaje de arranques posibles en que la banca seguía con dinero para jugar después de ese número de días.</p>`;
+<p class="leyenda">Referencia del puro azar: el Palé devuelve unos <strong>42 de cada 100</strong> pesos jugados y el Súper Palé unos <strong>60 de cada 100</strong>. «Aguanta» es el porcentaje de arranques posibles en que la banca seguía con dinero para jugar después de ese número de días.</p>
+<h3>¿Y si el Súper Palé jugara el doble de parejas de loterías?</h3>
+<p>Comparación aparte, solo en esta página: el ticket actual (cada lotería con la vecina de al lado) contra uno ampliado (además, cada lotería con la de dos puestos más allá). El demo en vivo no cambia.</p>
+<div class="tabla"><table><tr><th>Ticket</th><th>Parejas de loterías por día</th><th>Jugado</th><th>Cobrado</th><th>Devolvió</th><th>Balance</th><th>Aciertos</th><th>Aguanta 10 días<br><small class="leyenda">banca 750 / 1,500</small></th></tr>${compara('radar', 'S')}${compara('radar', 'S2')}${compara('anguila', 'S')}${compara('anguila', 'S2')}</table></div>
+<p class="leyenda">Jugar más parejas sube lo jugado y también las probabilidades de acertar. Con el puro azar el porcentaje devuelto queda casi igual: lo que cambia es cuánto se mueve el dinero y cuántas veces se cobra.</p>`;
   } catch (e) { console.log('[BACKTEST] error:', e.message); }
   const cuerpo = `<section class="hero"><h1>💰 Todos los fondos</h1>
 <p class="sub">Página privada de trabajo. Todo es dinero ficticio. Las cifras salen de la base de datos y se actualizan cada vez que se publica el sitio.</p></section>
