@@ -4384,10 +4384,35 @@ async function loto5DemoResumen() {
   if (!sd.filas.length) return '🎱 El Loto 5 demo todavía no ha jugado.';
   return `🎱 <b>Loto 5 demo</b>\n${loto5DemoTexto(sd)}`;
 }
+// ── 🎰 KINO · TICKET EXTRA "NÚMEROS DEL DÍA" (desde 10 dic 2026): con las quinielas que ya salieron hoy, antes del sorteo de las 8:55 PM ──
+// Sale entre 8:10 y 8:50 PM, aparte de los 4 tickets del día (RD$25 más). Primero van los 1.os premios de hoy (los que más se repiten en las quinielas), luego los demás números.
+// El backtest (81 días) no mostró ventaja sobre el azar: es una prueba hacia adelante, medida igual que los otros métodos (promedio del azar: 2.38 aciertos).
+async function kinoDiaExtra() {
+  const hoy = fechaRD(), ahora = minutosActualesRD();
+  if (hoy < '2026-12-10' || ahora < 20 * 60 + 10 || ahora > 20 * 60 + 50 || yaEnviado('kino-dia|' + hoy)) return;
+  const { lo, hi, pick } = KINO_TICKET;
+  try { const ya = await axios.get(sbTickets(`?origen=eq.kino-personal&metodo=eq.dia&fecha=eq.${hoy}&select=id&limit=1`), { headers: SB_HEADERS(), timeout: 15000 }); if (ya.data.length) { await marcarEnviado('kino-dia|' + hoy); return; } } catch (e) { return; }
+  const cuenta = {}, primeros = [];
+  for (const [k, s] of Object.entries(estado.sorteos || {})) {
+    const n = (s && s.numeros || []).slice(0, 3).map(Number); if (n.length < 3 || n.some(v => !Number.isInteger(v))) continue;
+    n.forEach(v => { if (v >= lo && v <= hi) cuenta[v] = (cuenta[v] || 0) + 1; });
+    if (n[0] >= lo && n[0] <= hi && !primeros.includes(n[0])) primeros.push(n[0]);
+  }
+  const resto = Object.keys(cuenta).map(Number).filter(v => !primeros.includes(v));
+  const ord = (a) => a.map((v, i) => ({ v, i })).sort((x, y) => (cuenta[y.v] - cuenta[x.v]) || (x.i - y.i)).map(x => x.v);
+  const nums = [...ord(primeros), ...ord(resto)].slice(0, pick);
+  if (nums.length < pick) return; // todavía hay pocas quinielas del día
+  nums.sort((a, b) => a - b);
+  try { await axios.post(sbTickets(), [{ chat_id: TG_CHAT_IDS[0], juego: 'superkino', numeros: nums.join(','), fecha: hoy, metodo: 'dia', origen: 'kino-personal' }], { headers: { ...SB_HEADERS(), Prefer: 'return=minimal' }, timeout: 15000 }); }
+  catch (e) { console.error('⚠️ kino-dia:', e.response ? JSON.stringify(e.response.data).slice(0, 200) : e.message); return; }
+  await marcarEnviado('kino-dia|' + hoy);
+  await ojoEnviar(`🎰 <b>Ticket extra del Súper Kino de hoy</b> (${horaKinoDe(hoy)})\nMétodo nuevo: los números que ya salieron en las quinielas de hoy.\n\n` + rcKino(hoy, [{ metodo: 'numeros del dia', numeros: nums }]) + `\n<i>Es un ticket más (RD$${KINO_TICKET.precio}). Mañana te digo cuántos acertó, junto a los otros 4. /kinohistorial</i>`);
+}
 async function ojoTick() {
   if (!TG_ACTIVO || !SUPABASE_ACTIVO) return;
   const hoy = fechaRD(), ahora = minutosActualesRD();
   try { await ojoEvaluar(); } catch (e) {}
+  try { await kinoDiaExtra(); } catch (e) { console.error('⚠️ kino-dia:', e.message); }
   try { await loto5DemoLiquidar(); await loto5DemoArmar(); } catch (e) { console.error('⚠️ loto5-demo:', e.response ? JSON.stringify(e.response.data).slice(0, 200) : e.message); }
   const vig = await ojoVigilados();
   if (!vig.todos.length && !vig.radarReal.length) return; // con el Anguila, antes de las 12:05 PM no hay números del día, pero las demos del Radar siguen
