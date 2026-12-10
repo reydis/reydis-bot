@@ -4299,7 +4299,9 @@ async function ojoPostSorteo(nuevos) {
 // Sin la bola extra (Loto 5+). Premios oficiales de La Primera por RD$20: 2 aciertos RD$20 · 3 RD$100 · 4 RD$5,000 · 5 RD$3,000,000. El sorteo es a las 7:00 PM.
 // Se guarda en tickets (origen 'loto5-demo', una fila por ticket). Si la banca baja de lo que cuesta el día, sigue contando de forma virtual (lo importante es lo jugado y lo cobrado).
 const L5_DEMO = { banca: 1000, costo: 20, desde: '2026-12-10', sorteoMin: 19 * 60, limiteArmar: 18 * 60 + 30, pagos: { 2: 20, 3: 100, 4: 5000, 5: 3000000 } };
-const L5_NOMBRE = { 'l5-calientes10': 'CALIENTES 10', 'l5-frios10': 'FRÍOS 10', 'l5-atrasados': 'ATRASADOS', 'l5-terminacion': 'TERMINACIÓN', combinado: 'COMBINADO', azar: 'AZAR (CONTROL)' };
+// Solo los métodos que el azar NO le ganó en el backtest de 132 sorteos (z >= 0): terminación de ayer, calientes de 30 y los 5 de ayer. Se quitaron fríos 10, atrasados y calientes 10 (z negativo).
+const L5_DEMO_METODOS = [{ id: 'l5-terminacion', w: { term: 1 } }, { id: 'l5-calientes30', w: { f30: 1 } }, { id: 'l5-ayer', w: { ayer: 1 } }];
+const L5_NOMBRE = { 'l5-calientes30': 'CALIENTES 30', 'l5-ayer': 'LOS 5 DE AYER', 'l5-calientes10': 'CALIENTES 10', 'l5-frios10': 'FRÍOS 10', 'l5-atrasados': 'ATRASADOS', 'l5-terminacion': 'TERMINACIÓN', combinado: 'COMBINADO', azar: 'AZAR (CONTROL)' };
 const l5Premio = k => L5_DEMO.pagos[k] || 0;
 const l5f = x => String(x).padStart(2, '0');
 function l5Azar(fecha) { // ticket de control: 5 números al azar, siempre el mismo para una misma fecha (si el servidor reinicia no cambia)
@@ -4327,7 +4329,7 @@ async function loto5DemoArmar() { // una vez al día, a primera hora y antes de 
   if (estado.especiales && estado.especiales.loto5 && (estado.especiales.loto5.numeros || []).length >= 5) { await marcarEnviado('l5-demo-ticket'); return; } // hoy ya salió
   await cargarHistTeoria(); const serie = loto5Serie(hoy);
   if (serie.length < 15) return;
-  const tk = LOTO5_LAB.slice(0, 4).map(k => ({ metodo: k.id, nums: loto5Ticket(k.w, serie) })).filter(t => t.nums && t.nums.length === 5);
+  const tk = L5_DEMO_METODOS.map(k => ({ metodo: k.id, nums: loto5Ticket(k.w, serie) })).filter(t => t.nums && t.nums.length === 5);
   { // ticket 5 = combinado: los números que más métodos repiten; si hay empate, se toma de cada método por turnos
     const votos = {}; tk.forEach(t => t.nums.forEach(n => { votos[n] = (votos[n] || 0) + 1; }));
     const orden = []; for (let i = 0; i < 5; i++) tk.forEach(t => { const n = t.nums[i]; if (!orden.includes(n)) orden.push(n); });
@@ -4380,7 +4382,7 @@ function loto5DemoTexto(sd) {
 async function loto5DemoResumen() {
   const sd = await loto5DemoSaldo();
   if (!sd.filas.length) return '🎱 El Loto 5 demo todavía no ha jugado.';
-  return `🎱 <b>Loto 5 demo (5 líneas al día)</b>\n${loto5DemoTexto(sd)}`;
+  return `🎱 <b>Loto 5 demo</b>\n${loto5DemoTexto(sd)}`;
 }
 async function ojoTick() {
   if (!TG_ACTIVO || !SUPABASE_ACTIVO) return;
