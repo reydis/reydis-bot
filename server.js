@@ -4289,10 +4289,93 @@ async function ojoPostSorteo(nuevos) {
 }
 
 // Mañana, antes de cada sorteo y cierre del día
+// ── 🎱 LOTO 5 DEMO (desde 10 dic 2026): 5 tickets al día de RD$20 (los 4 métodos del laboratorio + 1 de azar como control), banca ficticia de RD$1,000 ──
+// Sin la bola extra (Loto 5+). Premios oficiales de La Primera por RD$20: 2 aciertos RD$20 · 3 RD$100 · 4 RD$5,000 · 5 RD$3,000,000. El sorteo es a las 7:00 PM.
+// Se guarda en tickets (origen 'loto5-demo', una fila por ticket). Si la banca baja de lo que cuesta el día, sigue contando de forma virtual (lo importante es lo jugado y lo cobrado).
+const L5_DEMO = { banca: 1000, costo: 20, desde: '2026-12-10', sorteoMin: 19 * 60, limiteArmar: 18 * 60 + 30, pagos: { 2: 20, 3: 100, 4: 5000, 5: 3000000 } };
+const L5_NOMBRE = { 'l5-calientes10': 'CALIENTES 10', 'l5-frios10': 'FRÍOS 10', 'l5-atrasados': 'ATRASADOS', 'l5-terminacion': 'TERMINACIÓN', azar: 'AZAR (CONTROL)' };
+const l5Premio = k => L5_DEMO.pagos[k] || 0;
+const l5f = x => String(x).padStart(2, '0');
+function l5Azar(fecha) { // ticket de control: 5 números al azar, siempre el mismo para una misma fecha (si el servidor reinicia no cambia)
+  let h = 2166136261; for (const c of 'l5-' + fecha) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); }
+  const rnd = () => { h = Math.imul(h ^ (h >>> 15), 2246822519) ^ Math.imul(h ^ (h >>> 13), 3266489917); h ^= h >>> 16; return (h >>> 0) / 4294967296; };
+  const s = new Set(); while (s.size < 5) s.add(1 + Math.floor(rnd() * 38)); return [...s].sort((a, b) => a - b);
+}
+function l5ResultadoDia(fecha) { // los 5 números principales del Loto 5 de esa fecha (sin la bola extra), o null si todavía no sale
+  const ok = n => (Array.isArray(n) && n.length >= 5 ? n.map(Number).slice(0, 5) : null);
+  let r = null;
+  if (fecha === fechaRD()) r = ok(estado.especiales && estado.especiales.loto5 && estado.especiales.loto5.numeros);
+  if (!r) { const d = (estado.historico || []).find(x => x.fecha === fecha); r = ok(d && d.especiales && d.especiales.loto5 && d.especiales.loto5.numeros); }
+  if (!r) { const d = ((histTeoria && histTeoria.filas) || []).find(x => x.fecha === fecha); r = ok(d && d.especiales && d.especiales.loto5 && d.especiales.loto5.numeros); }
+  return r;
+}
+async function loto5DemoSaldo() {
+  const r = await axios.get(sbTickets(`?origen=eq.loto5-demo&fecha=gte.${L5_DEMO.desde}&select=id,fecha,metodo,numeros,revisado,aciertos,pago&order=id.asc&limit=20000`), { headers: SB_HEADERS(), timeout: 15000 });
+  const filas = r.data, jugado = filas.length * L5_DEMO.costo, cobrado = filas.reduce((s, x) => s + (Number(x.pago) || 0), 0);
+  return { filas, jugado, cobrado, saldo: L5_DEMO.banca - jugado + cobrado };
+}
+async function loto5DemoArmar() { // una vez al día, a primera hora y antes de las 6:30 PM: 4 métodos + control
+  const hoy = fechaRD(), ahora = minutosActualesRD();
+  if (hoy < L5_DEMO.desde || ahora < 7 * 60 || ahora > L5_DEMO.limiteArmar || yaEnviado('l5-demo-ticket')) return;
+  try { const ya = await axios.get(sbTickets(`?origen=eq.loto5-demo&fecha=eq.${hoy}&select=id&limit=1`), { headers: SB_HEADERS(), timeout: 15000 }); if (ya.data.length) { await marcarEnviado('l5-demo-ticket'); return; } } catch (e) { return; }
+  if (estado.especiales && estado.especiales.loto5 && (estado.especiales.loto5.numeros || []).length >= 5) { await marcarEnviado('l5-demo-ticket'); return; } // hoy ya salió
+  await cargarHistTeoria(); const serie = loto5Serie(hoy);
+  if (serie.length < 15) return;
+  const tk = LOTO5_LAB.slice(0, 4).map(k => ({ metodo: k.id, nums: loto5Ticket(k.w, serie) })).filter(t => t.nums && t.nums.length === 5);
+  tk.push({ metodo: 'azar', nums: l5Azar(hoy) });
+  const sd = await loto5DemoSaldo(), antes = sd.saldo, costo = tk.length * L5_DEMO.costo, despues = antes - costo;
+  try {
+    await axios.post(sbTickets(), tk.map(t => ({ chat_id: 0, juego: 'loto5', numeros: t.nums.join(','), fecha: hoy, metodo: t.metodo, origen: 'loto5-demo' })), { headers: { ...SB_HEADERS(), Prefer: 'return=minimal' }, timeout: 15000 });
+  } catch (e) {
+    console.error('⚠️ loto5-demo:', e.response ? JSON.stringify(e.response.data).slice(0, 200) : e.message);
+    if (!yaEnviado('l5-demo-error')) { await marcarEnviado('l5-demo-error'); await ojoEnviar('⚠️ No pude guardar los tickets demo del Loto 5. Aviso a Claude para revisarlo.'); }
+    return;
+  }
+  await marcarEnviado('l5-demo-ticket');
+  const L = [rcLinea('='), rcCentro('REYDIS RADAR PRO'), rcCentro('LOTO 5 · LA PRIMERA'), rcCentro('DEMO · SIN BOLA EXTRA'), rcLinea('='), rcDer('SORTEO', `${rcFecha(hoy)} 07:00 PM`), rcLinea()];
+  tk.forEach((t, i) => L.push(`LÍNEA ${i + 1} · ${L5_NOMBRE[t.metodo] || t.metodo}`.slice(0, 32), ' ' + t.nums.map(l5f).join('  '), ''));
+  L.pop(); L.push(rcLinea(), rcDer(`${tk.length} LÍNEAS x RD$${L5_DEMO.costo}`, dinero(costo)), rcDer('TOTAL', dinero(costo)), rcLinea(), rcDer('BANCA ANTES', dinero(Math.max(0, antes))), rcDer('BANCA DESPUÉS', dinero(Math.max(0, despues))));
+  if (despues < 0) L.push(rcCentro('SIN FONDO · SIGUE VIRTUAL'));
+  L.push(rcLinea(), 'PAGA POR RD$20:', ' 2 aciertos      RD$20', ' 3 aciertos     RD$100', ' 4 aciertos   RD$5,000', ' 5 aciertos RD$3,000,000', rcLinea('='), rcCentro('SOLO PRÁCTICA · SIN DINERO'), rcLinea('='));
+  await ojoEnviar(rcEnvolver(L) + `\n<i>El sorteo es hoy a las 7:00 PM. Cuando salga te digo cuánto acertó cada línea. /demo</i>`);
+}
+async function loto5DemoLiquidar() { // cuando sale el Loto 5: aciertos y pago de cada línea, y un solo mensaje por día
+  const sd = await loto5DemoSaldo(), hoy = fechaRD(), pend = sd.filas.filter(x => !x.revisado);
+  if (!pend.length) return;
+  const porFecha = {}; for (const f of pend) (porFecha[f.fecha] = porFecha[f.fecha] || []).push(f);
+  for (const [fecha, filas] of Object.entries(porFecha)) {
+    const res = l5ResultadoDia(fecha);
+    if (!res && fecha >= hoy) continue; // todavía no sortea
+    const salio = new Set(res || []), lin = []; let cob = 0, jug = 0;
+    for (const f of filas) {
+      const nums = String(f.numeros).split(',').map(Number), k = res ? nums.filter(n => salio.has(n)).length : 0, pago = l5Premio(k);
+      await axios.patch(sbTickets(`?id=eq.${f.id}`), { revisado: true, aciertos: k, pago }, { headers: { ...SB_HEADERS(), Prefer: 'return=minimal' }, timeout: 15000 });
+      cob += pago; jug += L5_DEMO.costo;
+      lin.push(`${(L5_NOMBRE[f.metodo] || f.metodo).padEnd(15).slice(0, 15)} ${nums.map(n => (salio.has(n) ? '*' : '') + l5f(n)).join(' ')}`.slice(0, 40) + `\n   ${k} acierto${k === 1 ? '' : 's'}${pago ? ' · ' + dinero(pago) : ''}`);
+    }
+    const nuevo = await loto5DemoSaldo();
+    if (yaEnviado('l5-demo-res|' + fecha)) continue; await marcarEnviado('l5-demo-res|' + fecha);
+    const mejor = Math.max(0, ...filas.map(f => (res ? String(f.numeros).split(',').map(Number).filter(n => salio.has(n)).length : 0)));
+    await ojoEnviar(`🎱 <b>LOTO 5 DEMO — ${fecha}</b>\n${res ? `Salieron: <b>${res.map(l5f).join(' · ')}</b>` : 'Sin resultado guardado de ese sorteo'}\n\n<pre>${lin.join('\n').replace(/&/g, '&amp;').replace(/</g, '&lt;')}</pre>\n(* = número que salió)\n\nJugó ${dinero(jug)} · cobró ${dinero(cob)} → <b>${signoRD(cob - jug)}</b>${mejor >= 3 ? '\n🎉 ¡Hubo una línea con 3 o más aciertos!' : ''}\n🏦 Banca: <b>${dinero(Math.max(0, nuevo.saldo))}</b>${nuevo.saldo < 0 ? ` (sin fondo; resultado acumulado ${signoRD(nuevo.saldo - L5_DEMO.banca)}, sigue virtual)` : ''}`);
+  }
+}
+function loto5DemoTexto(sd) {
+  const por = {}; for (const f of sd.filas) { const d = (por[f.fecha] = por[f.fecha] || { jug: 0, cob: 0, k: 0, pend: 0 }); d.jug += L5_DEMO.costo; d.cob += Number(f.pago) || 0; d.k += f.aciertos || 0; if (!f.revisado) d.pend++; }
+  const dias = Object.entries(por).sort((a, b) => (a[0] < b[0] ? 1 : -1)).slice(0, 7);
+  const aciertos = sd.filas.reduce((s, x) => s + (x.aciertos || 0), 0), con2 = sd.filas.filter(x => (x.aciertos || 0) >= 2).length;
+  return `Jugado ${dinero(sd.jugado)} · cobrado ${dinero(sd.cobrado)} → <b>${signoRD(sd.cobrado - sd.jugado)}</b>\n🏦 Banca: <b>${dinero(Math.max(0, sd.saldo))}</b> (empezó con ${dinero(L5_DEMO.banca)})${sd.saldo < 0 ? ' · sin fondo, sigue virtual' : ''}\n🎯 Aciertos: <b>${aciertos}</b> en ${sd.filas.length} líneas jugadas · líneas con 2 o más: <b>${con2}</b>\n\n` +
+    dias.map(([f, d]) => `• ${f}: jugó ${dinero(d.jug)} · cobró ${dinero(d.cob)}${d.pend ? ' · en juego' : ''}`).join('\n');
+}
+async function loto5DemoResumen() {
+  const sd = await loto5DemoSaldo();
+  if (!sd.filas.length) return '🎱 El Loto 5 demo todavía no ha jugado.';
+  return `🎱 <b>Loto 5 demo (5 líneas al día)</b>\n${loto5DemoTexto(sd)}`;
+}
 async function ojoTick() {
   if (!TG_ACTIVO || !SUPABASE_ACTIVO) return;
   const hoy = fechaRD(), ahora = minutosActualesRD();
   try { await ojoEvaluar(); } catch (e) {}
+  try { await loto5DemoLiquidar(); await loto5DemoArmar(); } catch (e) { console.error('⚠️ loto5-demo:', e.response ? JSON.stringify(e.response.data).slice(0, 200) : e.message); }
   const vig = await ojoVigilados();
   if (!vig.todos.length && !vig.radarReal.length) return; // con el Anguila, antes de las 12:05 PM no hay números del día, pero las demos del Radar siguen
   const sal = ojoSalidasHoy(), pend = ojoPendientes();
@@ -4936,7 +5019,7 @@ async function comandoPrueba(chatId) {
 async function comandoDemo(chatId) {
   if (!TG_CHAT_IDS.includes(String(chatId)) && String(chatId) !== String(process.env.OJO_CHAT_ID || '')) return 'Este comando es personal.';
   if (!SUPABASE_ACTIVO) return 'No disponible en este momento.';
-  try { const [a, b, c, d] = await Promise.all([paleDemoSaldo(), superDemoSaldo(), paleAngSaldo(), superAngSaldo()]); const tot = a.saldo + b.saldo + c.saldo + d.saldo, ini = PALE_DEMO.banca + SUPER_DEMO.banca + PALE_ANG.banca + SUPER_ANG.banca; return `💰 <b>FONDO DEMO TOTAL: ${dinero(tot)}</b> (empezó con ${dinero(ini)} el ${DEMO_DESDE}) → <b>${signoRD(tot - ini)}</b>\n\n` + await paleDemoResumen() + '\n\n' + await superDemoResumen() + '\n\n' + await paleAngResumen() + '\n\n' + await superAngResumen(); } catch (e) { console.error('⚠️ demo:', e.message); return 'No pude leer la banca demo ahora. Intenta en un momento.'; }
+  try { const [a, b, c, d] = await Promise.all([paleDemoSaldo(), superDemoSaldo(), paleAngSaldo(), superAngSaldo()]); const tot = a.saldo + b.saldo + c.saldo + d.saldo, ini = PALE_DEMO.banca + SUPER_DEMO.banca + PALE_ANG.banca + SUPER_ANG.banca; return `💰 <b>FONDO DEMO TOTAL: ${dinero(tot)}</b> (empezó con ${dinero(ini)} el ${DEMO_DESDE}) → <b>${signoRD(tot - ini)}</b>\n\n` + await paleDemoResumen() + '\n\n' + await superDemoResumen() + '\n\n' + await paleAngResumen() + '\n\n' + await superAngResumen() + '\n\n' + await loto5DemoResumen(); } catch (e) { console.error('⚠️ demo:', e.message); return 'No pude leer la banca demo ahora. Intenta en un momento.'; }
 }
 
 // Comando /ojo (solo dueño): estado, agregar números, quitar, récord
