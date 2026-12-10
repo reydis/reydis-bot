@@ -2810,7 +2810,7 @@ function paginaFondos(dias, tk) {
   const nuevas = [], viejas = [];
   for (const [o, nombre, cN, cV, bViejo] of defs) {
     const rs = tk.filter(f => f.origen === o), nu = rs.filter(f => f.fecha >= FONDOS_DESDE), vi = rs.filter(f => f.fecha < FONDOS_DESDE);
-    nuevas.push(fila(nombre, 750, suma(nu, cN), cobr(nu), `${nu.length} ${o.startsWith('pale') ? 'sorteos jugados' : 'tickets'}`));
+    nuevas.push(fila(nombre, 2750, suma(nu, cN), cobr(nu), `${nu.length} ${o.startsWith('pale') ? 'sorteos jugados' : 'tickets'}`));
     if (vi.length) viejas.push(fila(nombre, bViejo, suma(vi, cV), cobr(vi), `${vi.length} ${o.startsWith('pale') ? 'sorteos jugados' : 'tickets'}`));
   }
   const tabla = (filas, conTotal) => {
@@ -2851,7 +2851,7 @@ function paginaFondos(dias, tk) {
   const cuerpo = `<section class="hero"><h1>💰 Todos los fondos</h1>
 <p class="sub">Página privada de trabajo. Todo es dinero ficticio. Las cifras salen de la base de datos y se actualizan cada vez que se publica el sitio.</p></section>
 <h2>Demo del Ojo · desde el ${esc(fechaMini(FONDOS_DESDE))}</h2>
-<p>4 bancas de RD$750 (RD$3,000 en total). Palé de RD$1 por pareja y Súper Palé de RD$1 por combinación (paga RD$3,000). Los tickets de ${esc(fechaMini(FONDOS_DESDE))} ya cuentan; el reporte de profit llega al Ojo cada 3 días.</p>
+<p>4 bancas de RD$2,750 (RD$11,000 en total: RD$750 al empezar y RD$2,000 más agregados a cada una el 10 dic). Palé de RD$1 por pareja y Súper Palé de RD$1 por combinación (paga RD$3,000). Los tickets de ${esc(fechaMini(FONDOS_DESDE))} ya cuentan; el reporte de profit llega al Ojo cada 3 días.</p>
 ${tabla(nuevas, true)}
 <h2>Demo viejo · cerrado antes del ${esc(fechaMini(FONDOS_DESDE))}</h2>
 <p>Las bancas de antes (Palé RD$1,000 y Súper Palé RD$6,000 cada una), con lo que jugaron hasta el día anterior. Quedan solo como registro.</p>

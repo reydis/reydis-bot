@@ -4512,7 +4512,7 @@ function rcKino(fecha, tickets) {
 }
 // ── 💵 PALÉ DEMO: dinero ficticio (banca RD$1,000). Cada día juega las 10 parejas de los 5 números en cada lotería que falta ──
 // Paga por RD$1: 1ra+2da o 1ra+3ra → RD$1,000 · 2da+3ra → RD$100. Se guarda en la tabla tickets (origen 'pale-demo', una fila por lotería).
-const PALE_DEMO = { banca: 750, apuesta: 1, pagos: { '1-2': 1000, '1-3': 1000, '2-3': 100 }, etiqueta: { '1-2': '1ra y 2da', '1-3': '1ra y 3ra', '2-3': '2da y 3ra' } };
+const PALE_DEMO = { banca: 2750, apuesta: 1, pagos: { '1-2': 1000, '1-3': 1000, '2-3': 100 }, etiqueta: { '1-2': '1ra y 2da', '1-3': '1ra y 3ra', '2-3': '2da y 3ra' } };
 const PALE_DEMO_FILA = 10 * PALE_DEMO.apuesta; // 10 parejas por lotería
 const signoRD = n => (n >= 0 ? '+' : '−') + dinero(Math.abs(n));
 function paleDemoPares(nums) { const o = []; for (let i = 0; i < nums.length; i++) for (let j = i + 1; j < nums.length; j++) o.push([nums[i], nums[j]]); return o; }
@@ -4590,7 +4590,7 @@ async function paleDemoCierre() { // después del cierre del día: lo jugado, lo
   const jug = h.length * PALE_DEMO_FILA, cob = h.reduce((s, x) => s + (Number(x.pago) || 0), 0), hits = h.reduce((s, x) => s + (x.aciertos || 0), 0), sinRes = h.filter(x => !x.revisado).length;
   await ojoEnviar(`💵 <b>Demo Palé — cierre de hoy</b>\n\nJugó ${dinero(jug)} en ${h.length} loterías · cobró ${dinero(cob)} → <b>${signoRD(cob - jug)}</b>\n🎲 Palés que salieron hoy: <b>${hits}</b>${sinRes ? `\n(${sinRes} sorteo${sinRes > 1 ? 's' : ''} sin resultado)` : ''}\n\n🏦 Banca: <b>${dinero(sd.saldo)}</b> · acumulado ${signoRD(sd.cobrado - sd.jugado)}`);
 }
-// ── 💰 DEMO NUEVO (desde 9 dic 2026): 4 bancas de RD$750 (Palé y Súper Palé × Radar y Anguila) = RD$3,000, ~RD$1,000 al día en total ──
+// ── 💰 DEMO NUEVO (desde 9 dic 2026): 4 bancas (Palé y Súper Palé × Radar y Anguila). Empezaron con RD$750 c/u (RD$3,000) y el 10 dic se les agregaron RD$2,000 a cada una: RD$2,750 c/u = RD$11,000. ~RD$1,000 al día en total ──
 // Súper Palé: cada lotería se junta con la siguiente por hora (la última con la primera) → 25 pares x 10 parejas = 250 jugadas de RD$1.
 const DEMO_DESDE = '2026-12-08'; // el día 1 cuenta los tickets de hoy 8 dic (Radar temprano y Anguila 12:05), jugados con las predicciones publicadas antes de los sorteos
 const superParesLot = claves => { const n = claves.length; if (n < 2) return []; if (n === 2) return [[claves[0], claves[1]]]; return claves.map((k, i) => [k, claves[(i + 1) % n]]); };
@@ -4621,7 +4621,7 @@ async function demoReporte3Dias() { // cada 3 días de demo (11, 14, 17 dic…),
 // ── 🔗 SÚPER PALÉ DEMO: dinero ficticio (banca RD$6,000). Cada día juega las 10 parejas de números en cada pareja de loterías que faltan ──
 // Boleto = una pareja de números + dos loterías distintas; gana si cada número sale de 1ra en una de las dos. Paga RD$3,000 por RD$1.
 // Se guarda en tickets (origen 'super-demo', una fila por día: números|loterías jugadas|aciertos ya avisados).
-const SUPER_DEMO = { banca: 750, apuesta: 1, pago: 3000 };
+const SUPER_DEMO = { banca: 2750, apuesta: 1, pago: 3000 };
 const superDemoBoletos = superBoletosAnillo;
 function superDemoParse(f) { const [n = '', l = '', a = ''] = String(f.numeros || '').split('|'); return { radar: n.split(',').filter(Boolean).map(Number), claves: l.split(',').filter(Boolean), avisados: new Set(a.split(';').filter(Boolean)) }; }
 function superDemoHits(radar, claves, fuente) {
@@ -4702,7 +4702,7 @@ async function superDemoCierre() {
 
 // ── 🅰️ DEMOS DEL MÉTODO ANGUILA: las mismas bancas demo de Palé (RD$1,000) y Súper Palé (RD$6,000), pero jugando los 5 números de la prueba de las Anguila de la mañana ──
 // Es una copia de las demos del Radar con otro origen en la tabla tickets ('pale-ang' y 'super-ang'), otras etiquetas y otro horario (se arman entre las 12:05 PM y la 1:30 PM).
-const PALE_ANG = { banca: 750, apuesta: 1, pagos: { '1-2': 1000, '1-3': 1000, '2-3': 100 }, etiqueta: { '1-2': '1ra y 2da', '1-3': '1ra y 3ra', '2-3': '2da y 3ra' } };
+const PALE_ANG = { banca: 2750, apuesta: 1, pagos: { '1-2': 1000, '1-3': 1000, '2-3': 100 }, etiqueta: { '1-2': '1ra y 2da', '1-3': '1ra y 3ra', '2-3': '2da y 3ra' } };
 const PALE_ANG_FILA = 10 * PALE_ANG.apuesta; // 10 parejas por lotería
 function paleAngPares(nums) { const o = []; for (let i = 0; i < nums.length; i++) for (let j = i + 1; j < nums.length; j++) o.push([nums[i], nums[j]]); return o; }
 function paleAngPago(nums5, salio) { // salio = [1ra, 2da, 3ra]
@@ -4783,7 +4783,7 @@ async function paleAngCierre() { // después del cierre del día: lo jugado, lo 
 // (cabecera original:) SÚPER PALÉ DEMO: dinero ficticio (banca RD$6,000). Cada día juega las 10 parejas de números en cada pareja de loterías que faltan ──
 // Boleto = una pareja de números + dos loterías distintas; gana si cada número sale de 1ra en una de las dos. Paga RD$3,000 por RD$1.
 // Se guarda en tickets (origen 'super-ang', una fila por día: números|loterías jugadas|aciertos ya avisados).
-const SUPER_ANG = { banca: 750, apuesta: 1, pago: 3000 };
+const SUPER_ANG = { banca: 2750, apuesta: 1, pago: 3000 };
 const superAngBoletos = superBoletosAnillo;
 function superAngParse(f) { const [n = '', l = '', a = ''] = String(f.numeros || '').split('|'); return { radar: n.split(',').filter(Boolean).map(Number), claves: l.split(',').filter(Boolean), avisados: new Set(a.split(';').filter(Boolean)) }; }
 function superAngHits(radar, claves, fuente) {
