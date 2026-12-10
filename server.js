@@ -2236,6 +2236,8 @@ async function cargarEnviados() {
   if (!SUPABASE_ACTIVO) return;
   try { (await leerJugadas(`fecha=eq.${hoy}&origen=eq.sistema&select=grupo`)).forEach(f => f.grupo && enviadosHoy.add(f.grupo)); }
   catch (e) { console.log('[ENVIADOS] no se pudo leer:', e.message); }
+  // Solo 10 dic 2026: las bancas del Radar estaban en RD$0 y hoy no jugaron; con los RD$2,000 nuevos se arma el ticket de hoy con las loterías que todavía no han sorteado (los números del Radar son los de la mañana). Los tickets ya guardados evitan duplicados.
+  if (hoy === '2026-12-10' && minutosActualesRD() < 20 * 60) { enviadosHoy.delete('pale-demo-ticket'); enviadosHoy.delete('super-demo-ticket'); }
 }
 function yaEnviado(tag) { return enviadosFecha === fechaRD() && enviadosHoy.has(tag); }
 async function marcarEnviado(...tags) {
