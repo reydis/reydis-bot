@@ -113,9 +113,13 @@ function datosDemo() {
       const pendiente = i === 0 && j > 12; // hoy: las de la noche todavía no han salido
       sorteos[l.clave] = { nombre: l.nombre, hora: l.hora, numeros: pendiente ? [] : [rnd(100), rnd(100), rnd(100)], estado: pendiente ? 'pendiente' : 'disponible' };
     });
-    const especiales = i === 0 ? {} : {
+    const especiales = i === 0 ? {
+      pega3mas: { nombre: 'Pega 3 Más', empresa: 'LEIDSA', hora: '9:00 PM', tipo: 'pega3', numeros: [rnd(10), rnd(10), rnd(10)] },
+      superkino: { nombre: 'Super Kino TV', empresa: 'LEIDSA', hora: '8:55 PM', tipo: 'kino', numeros: (() => { const set = new Set(); while (set.size < 20) set.add(1 + rnd(84)); return [...set]; })() },
+    } : {
       loto: { nombre: 'Loto', empresa: 'LEIDSA', hora: '9:00 PM', tipo: 'loto', numeros: Array.from({ length: 6 }, () => 1 + rnd(40)) },
       pega3mas: { nombre: 'Pega 3 Más', empresa: 'LEIDSA', hora: '9:00 PM', tipo: 'pega3', numeros: [rnd(10), rnd(10), rnd(10)] },
+      loto5: { nombre: 'Loto 5', empresa: 'LA PRIMERA', hora: '7:00 PM', tipo: 'loto5', numeros: (() => { const set = new Set(); while (set.size < 5) set.add(1 + rnd(38)); return [...set, 1 + rnd(10)]; })() },
       superkino: { nombre: 'Super Kino TV', empresa: 'LEIDSA', hora: '8:55 PM', tipo: 'kino', numeros: (() => { const R = fecha >= '2026-09-20' ? 84 : 80, set = new Set(); while (set.size < 20) set.add(1 + rnd(R)); return [...set]; })() }, // 80 bolas antes del 20 sept, 84 después
     };
     filas.push({ fecha, sorteos, cuartetas: {}, especiales });
@@ -259,13 +263,13 @@ a.boton{display:inline-block;background:linear-gradient(135deg,var(--acento),var
 .bola.nuevo{background:linear-gradient(135deg,#38bdf8,#0284c7);color:#04121f;border-color:#7dd3fc;box-shadow:0 0 12px rgba(56,189,248,.45)}.tarjeta.hoy{border-color:#38bdf8;box-shadow:0 0 18px rgba(56,189,248,.25)}.insignia{display:inline-block;background:#38bdf8;color:#04121f;font-size:.7rem;font-weight:800;border-radius:999px;padding:2px 8px;margin-left:6px;vertical-align:middle}tr.fila-hoy td{background:rgba(56,189,248,.08)}
 .pales{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}.pal{display:inline-flex;align-items:center;gap:5px;background:var(--panel2);border:1px solid var(--borde);border-radius:999px;padding:4px 10px 4px 5px}.pal .bola{min-width:2em;height:2em;font-size:.82rem}.pal.medio{border-color:#10b981}.pal.completo{border-color:var(--ojo);box-shadow:0 0 14px rgba(251,191,36,.4);background:rgba(251,191,36,.08)}.pal small{color:var(--suave);font-size:.72rem}.pal.completo small{color:var(--ojo);font-weight:700}
 @keyframes meneo{0%,100%{transform:rotate(0)}25%{transform:rotate(-7deg) scale(1.12)}75%{transform:rotate(7deg) scale(1.12)}}
-@media(hover:hover){
 .tarjeta .bola.p1,.tarjeta .bola.p2,.tarjeta .bola.p3,.tarjeta .bola.pg{position:relative;font-weight:900;border-width:1px;box-shadow:inset 0 -5px 8px rgba(0,0,0,.28),inset 0 4px 6px rgba(255,255,255,.55),0 3px 9px rgba(0,0,0,.5)!important}
 .tarjeta .bola.p1,.tarjeta .bola.pg{background:radial-gradient(circle at 32% 26%,#fff7b8,#facc15 55%,#b8860b)!important;color:#2a1d00!important;border-color:#fde047!important}
 .tarjeta .bola.p2{background:radial-gradient(circle at 32% 26%,#ffffff,#d4d8de 55%,#6b7280)!important;color:#111827!important;border-color:#e5e7eb!important}
 .tarjeta .bola.p3{background:radial-gradient(circle at 32% 26%,#ffe0b5,#d6903f 55%,#8a4b12)!important;color:#2a1300!important;border-color:#e6aa6a!important}
 .tarjeta .bola.p1.ya,.tarjeta .bola.p2.ya,.tarjeta .bola.p3.ya{box-shadow:0 0 0 3px #34d399,0 0 18px rgba(52,211,153,.8),inset 0 -5px 8px rgba(0,0,0,.28),inset 0 4px 6px rgba(255,255,255,.55)!important}
 .tarjeta .bola.rep::after{content:"\\26A1";position:absolute;top:-9px;right:-6px;font-size:.78em;filter:drop-shadow(0 1px 2px rgba(0,0,0,.6))}
+@media(hover:hover){
 .bola{transition:transform .18s,box-shadow .18s}.bola:hover{transform:translateY(-3px) scale(1.14);box-shadow:0 8px 18px -4px rgba(34,211,238,.55);cursor:default}
 .tarjeta:hover .bola{animation:meneo .5s ease-in-out 1}
 .tarjeta{transition:transform .18s,border-color .18s,box-shadow .18s}.tarjeta:hover{transform:translateY(-4px) scale(1.015);border-color:var(--acento);box-shadow:0 16px 34px -14px rgba(34,211,238,.5)}
@@ -310,6 +314,23 @@ a.boton{transition:transform .15s,filter .15s,box-shadow .15s}a.boton:hover{tran
 .hr-pie{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 14px;align-items:center;margin:10px 0 0;font-size:.78rem;color:var(--suave)}.hr-pie a{font-weight:700;font-size:.9rem}
 .hr-super{margin-top:12px;padding-top:12px;border-top:1px solid rgba(255,255,255,.1);font-size:.9rem}.sp-fila{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid rgba(255,255,255,.06);flex-wrap:wrap}.sp-fila:last-of-type{border-bottom:0}.hr-pales{margin-top:12px;padding-top:12px;border-top:1px solid rgba(255,255,255,.1);font-size:.9rem}.hr-pales .pales{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;justify-items:stretch}.hr-pales .pal{justify-content:center;flex-wrap:wrap;gap:5px;padding:5px 6px}.hr-pales .pal small{flex-basis:100%;text-align:center;font-size:.64rem;line-height:1.1}@media(min-width:700px){.hr-pales .pales{grid-template-columns:repeat(5,minmax(0,1fr))}}.hr-pales .leyenda{text-align:center;margin:6px 0 0}
 .tarjeta .ult{display:block;margin-top:6px;font-size:.74rem;color:var(--suave);font-variant-numeric:tabular-nums}
+.tarjeta.salio{position:relative;overflow:hidden;border-color:rgba(250,204,21,.5);background:linear-gradient(160deg,rgba(250,204,21,.10),rgba(20,30,58,.92) 46%);box-shadow:0 0 0 1px rgba(250,204,21,.10),0 14px 34px -16px rgba(250,204,21,.55)}
+.tarjeta.salio:before{content:'';position:absolute;inset:0;pointer-events:none;background:linear-gradient(115deg,transparent 38%,rgba(255,255,255,.10) 50%,transparent 62%);transform:translateX(-120%);animation:brillo 7s ease-in-out 1.2s infinite}
+@keyframes brillo{0%,55%{transform:translateX(-120%)}100%{transform:translateX(120%)}}
+.insig{display:inline-flex;align-items:center;gap:6px;margin:0 0 8px;padding:3px 10px 3px 8px;border-radius:999px;font-size:.66rem;font-weight:800;letter-spacing:.07em;text-transform:uppercase}
+.insig i{width:7px;height:7px;border-radius:50%;background:currentColor;box-shadow:0 0 0 0 currentColor;animation:latido 1.8s ease-out infinite}
+.insig.hoy{color:#34d399;background:rgba(52,211,153,.12);border:1px solid rgba(52,211,153,.4)}
+.insig.esp{color:#fbbf24;background:rgba(251,191,36,.10);border:1px solid rgba(251,191,36,.35)}
+@keyframes latido{0%{box-shadow:0 0 0 0 rgba(255,255,255,.45)}70%,100%{box-shadow:0 0 0 7px rgba(255,255,255,0)}}
+.tarjeta.espera{border-style:dashed;border-color:rgba(251,191,36,.35)}
+.tarjeta .cuenta{display:block;margin:2px 0 8px;font-size:.84rem;font-weight:700;color:#fbbf24;font-variant-numeric:tabular-nums}
+.bolas.fant{gap:7px;margin-bottom:2px}
+.bola.fant{color:rgba(148,163,184,.55);background:linear-gradient(100deg,rgba(148,163,184,.10) 30%,rgba(148,163,184,.26) 50%,rgba(148,163,184,.10) 70%) 0 0/220% 100%;border:1px dashed rgba(148,163,184,.4);box-shadow:none;animation:cargando 1.7s linear infinite;animation-delay:calc(var(--i,0)*.12s)}
+@keyframes cargando{to{background-position:-220% 0}}
+.js .tarjeta.salio:not(.vista) .bola{opacity:0;transform:scale(.3) translateY(8px)}
+.tarjeta.salio.vista .bola{animation:aparece .6s cubic-bezier(.2,.9,.3,1.35) both;animation-delay:calc(var(--i,0)*45ms)}
+@keyframes aparece{0%{opacity:0;transform:scale(.3) translateY(8px)}100%{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.tarjeta.salio:before,.insig i,.bola.fant,.tarjeta.salio.vista .bola{animation:none!important}.js .tarjeta.salio:not(.vista) .bola{opacity:1;transform:none}}
 .tarjeta .viejo{display:block;margin-top:4px;opacity:.8}
 .tarjeta .viejo .bola,.tarjeta .viejo .bola.p1,.tarjeta .viejo .bola.p2,.tarjeta .viejo .bola.p3,.tarjeta .viejo .bola.pg{background:radial-gradient(circle at 32% 26%,#cbd5e1,#94a3b8 60%,#64748b)!important;color:#0f172a!important;border-color:#e2e8f0!important;box-shadow:none!important;filter:grayscale(1);opacity:1}
 @media(max-width:560px){.heroR{padding-top:16px}.heroR h1{font-size:1.18rem;margin:.4em 0 .5em}.heroR .vivo{font-size:.74rem;padding:4px 10px}}
@@ -927,18 +948,19 @@ function paginaInicio(dias, series) {
   const esKino = o => /kino/i.test(o.nombre);
   const juegosEsp = (() => { const m = new Map(); dias.slice(-14).forEach(d => d.otros.forEach(o => m.set(o.clave, o))); return [...m.values()]; })();
   const ultimoEsp = (clave, antesDe) => { for (let i = dias.length - 1; i >= 0; i--) { const d = dias[i]; if (d.fecha >= antesDe) continue; const o = d.otros.find(x => x.clave === clave); if (o) return { o, fecha: d.fecha }; } return null; };
-  const tarjetaEsp = (o, cont, alta) => `<div class="tarjeta${alta ? ' alta' : ''}"${alta ? ' style="grid-row:span __SPAN__"' : ''}><h3><a href="${url('/juegos/' + slugJuego(o.clave) + '/')}">${esc(o.nombre)}</a></h3><div class="hora">${esc([o.empresa, o.hora || (esKino(o) ? '8:55 PM' : '')].filter(Boolean).join(' · '))}</div><p>${cont}</p></div>`;
-  const pendConUltimo = o => { const u = ultimoEsp(o.clave, hoy); return `<span class="pend">Pendiente</span>` + (u ? `<span class="ult">Último sorteo · ${esc(fechaCorta(u.fecha))}</span><span class="viejo">${numerosJuego(u.o)}</span>` : ''); };
+  const tarjetaEsp = (o, cont, alta, estado) => { const hr = o.hora || (esKino(o) ? '8:55 PM' : ''); const ins = estado === 'salio' ? '<span class="insig hoy"><i></i>Salió hoy</span>' : estado === 'espera' ? '<span class="insig esp"><i></i>Esperando</span>' : '';
+    return `<div class="tarjeta${alta ? ' alta' : ''}${estado ? ' ' + estado : ''}"${alta ? ' style="grid-row:span __SPAN__"' : ''}${estado === 'espera' ? ` data-hora="${esc(hr)}"` : ''}>${ins}<h3><a href="${url('/juegos/' + slugJuego(o.clave) + '/')}">${esc(o.nombre)}</a></h3><div class="hora">${esc([o.empresa, hr].filter(Boolean).join(' · '))}</div><p>${cont}</p></div>`; };
+  const pendConUltimo = o => { const u = ultimoEsp(o.clave, hoy); const nf = u ? Math.min(u.o.numeros.length, 6) : 3; return `<span class="cuenta">Pendiente</span><span class="bolas fant">${Array.from({ length: nf }, (_, i) => `<span class="bola fant" style="--i:${i}">?</span>`).join('')}</span>` + (u ? `<span class="ult">Último sorteo · ${esc(fechaCorta(u.fecha))}</span><span class="viejo">${numerosJuego(u.o)}</span>` : ''); };
   const horaEspDia = (o, f) => (f && new Date(f + 'T12:00:00Z').getUTCDay() === 0 && /leidsa/i.test((o.empresa || '') + (o.nombre || '') + o.clave) && /kino|pega ?3|loto ?pool/i.test((o.nombre || '') + o.clave)) ? '3:55 PM' : o.hora; // domingos: Leidsa 3:55 PM
   const especialesDe = (d, esHoyPanel) => {
     const hechos = d ? d.otros : [], fechaPanel = esHoyPanel ? hoy : (d && d.fecha), jd = j => ({ ...j, hora: horaEspDia(j, fechaPanel) });
     const lista = juegosEsp.map(j => ({ j, r: hechos.find(x => x.clave === j.clave) }));
     hechos.forEach(o => { if (!lista.some(x => x.j.clave === o.clave)) lista.push({ j: o, r: o }); });
     const kino = lista.filter(x => esKino(x.j)), resto = lista.filter(x => !esKino(x.j));
-    const tarjK = kino.map(x => x.r ? tarjetaEsp(x.r, numerosJuego(x.r), true)
-      : tarjetaEsp(jd(x.j), esHoyPanel ? pendConUltimo(x.j) : '<span class="pend">Sin resultado guardado ese día</span>', true));
-    const conR = resto.filter(x => x.r).map(x => tarjetaEsp(x.r, numerosJuego(x.r)));
-    const sinR = esHoyPanel ? resto.filter(x => !x.r).map(x => tarjetaEsp(jd(x.j), pendConUltimo(x.j))) : [];
+    const tarjK = kino.map(x => x.r ? tarjetaEsp(x.r, numerosJuego(x.r, esHoyPanel), true, esHoyPanel ? 'salio' : '')
+      : tarjetaEsp(jd(x.j), esHoyPanel ? pendConUltimo(x.j) : '<span class="pend">Sin resultado guardado ese día</span>', true, esHoyPanel ? 'espera' : ''));
+    const conR = resto.filter(x => x.r).map(x => tarjetaEsp(x.r, numerosJuego(x.r, esHoyPanel), false, esHoyPanel ? 'salio' : ''));
+    const sinR = esHoyPanel ? resto.filter(x => !x.r).map(x => tarjetaEsp(jd(x.j), pendConUltimo(x.j), false, 'espera')) : [];
     const n = conR.length + sinR.length;
     if (!tarjK.length && !n) return '';
     return `<div class="rejilla">${tarjK.join('').replace(/__SPAN__/g, Math.min(3, Math.ceil((n + 5) / 4)))}${conR.join('')}${sinR.join('')}${herramientasEsp}</div>`;
@@ -969,6 +991,13 @@ function paginaInicio(dias, series) {
 <p class="leyenda">Super Kino TV, Loto, Pega 3 Más y los demás juegos de bolillas, con las herramientas para armar tus tickets. Usa Hoy / Ayer / Anteayer de arriba para ver los de otro día.</p>
 ${paneles.length > 1 ? panelesEsp.map((h, i) => `<div class="dpan" data-p="${i}"${i ? ' hidden' : ''}>${h || `<div class="rejilla">${herramientasEsp}</div>`}</div>`).join('') : (panelesEsp[0] || `<div class="rejilla">${herramientasEsp}</div>`)}
 ` : '';
+  const espScript = `<script>(function(){document.documentElement.classList.add('js');
+var s=document.querySelectorAll('.tarjeta.salio');if('IntersectionObserver' in window){var io=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){e.target.classList.add('vista');io.unobserve(e.target)}})},{threshold:.25});s.forEach(function(c){io.observe(c)})}else{s.forEach(function(c){c.classList.add('vista')})}
+function rd(){var d=new Date(Date.now()-4*3600*1000);return d.getUTCHours()*60+d.getUTCMinutes()+d.getUTCSeconds()/60}
+function mins(t){var m=/(\\d+):(\\d+)\\s*(AM|PM)/i.exec(t||'');if(!m)return null;var h=+m[1]%12;if(/PM/i.test(m[3]))h+=12;return h*60+ +m[2]}
+function tic(){var n=rd();document.querySelectorAll('.tarjeta.espera').forEach(function(c){var h=mins(c.getAttribute('data-hora')),o=c.querySelector('.cuenta');if(h==null||!o)return;var f=Math.ceil(h-n);
+if(f>0){o.textContent='⏳ Sale '+(f>=60?'en '+Math.floor(f/60)+' h '+(f%60)+' min':'en '+f+' min')+' · '+c.getAttribute('data-hora')}else if(n-h<20){o.textContent='🔴 Sorteando ahora · sale en minutos'}else{o.textContent='Resultado aún no publicado'}})}
+tic();setInterval(tic,30000)})();</script>`;
   const favScript = `<script>(function(){var K='reydis_fav',f=[];try{f=JSON.parse(localStorage.getItem(K)||'[]')}catch(e){}
 var bar=document.querySelector('.dtabs');if(!bar){var g=document.querySelector('.tarjeta[data-k]');if(!g)return;bar=document.createElement('div');bar.className='dtabs';g.parentNode.parentNode.insertBefore(bar,g.parentNode)}
 var solo=false,fb=document.createElement('button');fb.type='button';fb.className='dfav';fb.textContent='★ Mis favoritas';fb.hidden=true;bar.appendChild(fb);
@@ -985,7 +1014,7 @@ ${verificadorTicket(dias)}
 ${TOP_M.radar.has(hoy) || TOP_M.anguila.has(hoy) ? '<p class="leyenda">🟢 Anillo <strong>verde</strong>: uno de los números del <strong>Radar</strong> que ya salió en esa lotería. 🟣 Anillo <strong>violeta</strong>: uno de los del <strong>Anguila</strong> (cuenta desde la 1:00 PM).</p>' : ''}${selectorDias}${favScript}
 <p class="leyenda" style="margin-top:6px">⭐ Toca la estrella de una lotería para marcarla como favorita: queda guardada en tu teléfono y sale de primera.</p>
 <p class="leyenda" style="margin-top:4px">Bolas: 🟡 1.er premio · ⚪ 2.º premio · 🟤 3.er premio · ⚡ = ese número salió en 2 o más loterías hoy.</p>
-${seccionEspeciales}
+${seccionEspeciales}${espScript}
 ${tarjetaLectura(dias)}
 ${ctaTelegram()}
 <h2>Busca tu número</h2>
@@ -999,8 +1028,8 @@ ${avisoHonesto()}`;
 // Bolas de juegos especiales: de 3 números (Pega 3) → oro/plata/bronce por posición; el resto (Kino, Loto, Pega 4…) → oro 3D
 const clsEsp = (o, i) => (o.numeros.length === 3 ? ' p' + (i + 1) : ' pg');
 const fmtEsp = (o, n) => (o.tipo === 'pega3' || o.tipo === 'pega4' ? n : f2(n));
-function numerosJuego(o) {
-  return `<span class="bolas">${o.numeros.map((n, i) => bola(fmtEsp(o, n), clsEsp(o, i))).join('')}</span>`;
+function numerosJuego(o, anim) {
+  return `<span class="bolas">${o.numeros.map((n, i) => anim ? bola(fmtEsp(o, n), clsEsp(o, i)).replace('<span class="bola', `<span style="--i:${i}" class="bola`) : bola(fmtEsp(o, n), clsEsp(o, i))).join('')}</span>`;
 }
 
 const numerosJuegoHoy = o => numerosJuego(o);
@@ -2638,6 +2667,76 @@ function aguanteBanca(filas, cost, cob, B, horizonte) {
   return { vivos, total };
 }
 
+
+// 🎱 Loto 5 (La Primera) SIN la bola extra: ¿se le gana al azar? + prueba de 4 tickets diarios con RD$1,000 (solo análisis, nada se juega)
+function analisisLoto5(dias) {
+  const j = juegosDe(dias).find(x => /loto ?5/i.test(x.nombre));
+  if (!j) return { html: '', logs: ['no hay datos de Loto 5'] };
+  const porFecha = new Map();
+  for (const x of j.sorteos) { const n = (x.numeros || []).slice(0, 5).map(Number); if (n.length === 5 && n.every(v => Number.isInteger(v) && v >= 1 && v <= 38) && new Set(n).size === 5) porFecha.set(x.fecha, n.slice().sort((a, b) => a - b)); }
+  const fechas = [...porFecha.keys()].sort(), S = fechas.map(f => porFecha.get(f)), N = S.length;
+  if (N < 40) return { html: `<h2>🎱 Loto 5 (La Primera)</h2><p>Solo hay ${N} sorteos guardados y hacen falta al menos 40 para analizarlo.</p>`, logs: [`solo ${N} sorteos`] };
+  const logs = [], rdm = n => 'RD$' + Math.round(n).toLocaleString('en-US'), f1 = (v, d = 2) => Number(v).toFixed(d);
+  const Phi = z => { const t = 1 / (1 + 0.2316419 * Math.abs(z)), d = 0.3989423 * Math.exp(-z * z / 2), q = d * t * (0.3193815 + t * (-0.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274)))); return z > 0 ? 1 - q : q; };
+  const COSTO = 20, premio = k => (k === 2 ? 20 : k === 3 ? 100 : k === 4 ? 5000 : k === 5 ? 3000000 : 0);
+  const C = [237336, 204600, 54560, 5280, 165, 1], TOT = 501942; // formas de acertar 0..5 de un ticket contra un sorteo (de 501,942)
+  const rtp = C.reduce((a, c, k) => a + premio(k) * c / TOT, 0) / COSTO, rtpSin = C.reduce((a, c, k) => a + (k === 5 ? 0 : premio(k) * c / TOT), 0) / COSTO, p2 = (C[2] + C[3] + C[4] + C[5]) / TOT;
+  const E1 = 25 / 38, V1 = 5 * (5 / 38) * (33 / 38) * (33 / 37); // aciertos esperados y varianza de un ticket contra un sorteo
+  const rng = mulberry32(20261210);
+  const sortAzar = () => { const a = []; while (a.length < 5) { const n = 1 + Math.floor(rng() * 38); if (!a.includes(n)) a.push(n); } return a; };
+  // 1) ¿las 38 bolas salen parejo?
+  const cnt = Array(39).fill(0); S.forEach(s => s.forEach(n => cnt[n]++));
+  const esp = N * 5 / 38; let chi = 0; for (let n = 1; n <= 38; n++) chi += (cnt[n] - esp) ** 2 / esp;
+  const kk = 37, pChi = 1 - Phi((Math.cbrt(chi / kk) - (1 - 2 / (9 * kk))) / Math.sqrt(2 / (9 * kk)));
+  // 2) ¿se repiten números de un sorteo al siguiente?
+  let rep = 0; for (let i = 1; i < N; i++) rep += S[i].filter(n => S[i - 1].includes(n)).length;
+  const repM = rep / (N - 1), zRep = (repM - E1) / Math.sqrt(V1 / (N - 1));
+  // 3) suma de los 5 números y números seguidos (n, n+1)
+  const sumM = S.reduce((a, s) => a + s.reduce((x, y) => x + y, 0), 0) / N, zSum = (sumM - 97.5) / (23.16 / Math.sqrt(N));
+  const adj = s => { let c = 0; for (let i = 1; i < 5; i++) if (s[i] - s[i - 1] === 1) c++; return c; };
+  const sim = Array.from({ length: 20000 }, () => adj(sortAzar().sort((a, b) => a - b))), adjE = sim.reduce((a, b) => a + b, 0) / sim.length, adjV = sim.reduce((a, b) => a + (b - adjE) ** 2, 0) / sim.length;
+  const adjM = S.reduce((a, s) => a + adj(s), 0) / N, zAdj = (adjM - adjE) / Math.sqrt(adjV / N);
+  logs.push(`${N} sorteos ${fechas[0]} → ${fechas[N - 1]} · uniformidad chi2=${f1(chi, 1)} (37 gl) p=${f1(pChi, 3)} · repetidos de un sorteo al otro ${f1(repM, 3)} vs ${f1(E1, 3)} (z ${f1(zRep)}) · suma ${f1(sumM, 1)} vs 97.5 (z ${f1(zSum)}) · seguidos ${f1(adjM, 3)} vs ${f1(adjE, 3)} (z ${f1(zAdj)})`);
+  // 4) métodos hacia adelante: solo mira sorteos anteriores a cada día
+  const nums = Array.from({ length: 38 }, (_, i) => i + 1);
+  const mejor5 = (score) => { const r = new Map(nums.map(n => [n, rng()])); return nums.slice().sort((a, b) => score(b) - score(a) || r.get(a) - r.get(b)).slice(0, 5).sort((a, b) => a - b); };
+  const frec = (i, w) => { const c = Array(39).fill(0); for (let t = Math.max(0, i - w); t < i; t++) S[t].forEach(n => c[n]++); return c; };
+  const atras = i => { const g = Array(39).fill(i); for (let t = 0; t < i; t++) S[t].forEach(n => { g[n] = i - 1 - t; }); return g; };
+  const MET = [
+    ['Calientes de 10 sorteos', i => { const c = frec(i, 10); return mejor5(n => c[n]); }],
+    ['Calientes de 30 sorteos', i => { const c = frec(i, 30); return mejor5(n => c[n]); }],
+    ['Fríos de 10 sorteos', i => { const c = frec(i, 10); return mejor5(n => -c[n]); }],
+    ['Atrasados (más sorteos sin salir)', i => { const g = atras(i); return mejor5(n => g[n]); }],
+    ['Terminación de ayer', i => { const d = Array(10).fill(0); S[i - 1].forEach(n => d[n % 10]++); const m = d.indexOf(Math.max(...d)), c = frec(i, 30); return mejor5(n => (n % 10 === m ? 100 : 0) + c[n]); }],
+    ['Los 5 de ayer (repetir)', i => S[i - 1].slice()],
+  ];
+  const I0 = 30, nd = N - I0, res = [];
+  for (const [nombre, fn] of MET) {
+    const h = [], tk = [];
+    for (let i = I0; i < N; i++) { const t = fn(i); tk.push(t); h.push(t.filter(n => S[i].includes(n)).length); }
+    const media = h.reduce((a, b) => a + b, 0) / nd, z = (media - E1) / Math.sqrt(V1 / nd), cob = h.reduce((a, k) => a + premio(k), 0), cobSin = h.reduce((a, k) => a + (k === 5 ? 0 : premio(k)), 0);
+    res.push({ nombre, h, tk, media, z, r2: h.filter(k => k >= 2).length / nd, cob, cobSin, jug: nd * COSTO, c3: h.filter(k => k === 3).length, c4: h.filter(k => k >= 4).length });
+    logs.push(`método ${nombre}: ${nd} sorteos, aciertos ${f1(media, 3)} vs ${f1(E1, 3)} (z ${f1(z)}) · ≥2 aciertos ${f1(100 * h.filter(k => k >= 2).length / nd, 1)}% vs ${f1(100 * p2, 1)}% · jugado ${rdm(nd * COSTO)} cobrado ${rdm(cob)} → devolvió ${f1(100 * cob / (nd * COSTO), 0)}% (azar ${f1(100 * rtp, 0)}% con el premio mayor, ${f1(100 * rtpSin, 0)}% sin él)`);
+  }
+  // 5) prueba de 4 tickets al día con RD$1,000 de fondo (los 4 métodos que ya están en el laboratorio)
+  const Q = [0, 2, 3, 4].map(k => res[k]), COSTO_DIA = 4 * COSTO, FONDO = 1000;
+  const dia = i => Q.reduce((a, m) => a + premio(m.h[i - I0]), 0);
+  const corre = (cobros, dias_) => { let f = FONDO; for (let d = 0; d < dias_; d++) { if (f < COSTO_DIA) return { vivo: false, f }; f += cobros[d] - COSTO_DIA; } return { vivo: true, f }; };
+  const real = H => { let v = 0, t = 0, fin = []; for (let s = 0; s + H <= nd; s++) { const c = []; for (let d = 0; d < H; d++) c.push(dia(I0 + s + d)); const r = corre(c, H); t++; if (r.vivo) v++; fin.push(r.f); } fin.sort((a, b) => a - b); return { vivos: v, total: t, med: fin[Math.floor(fin.length / 2)] || 0 }; };
+  const mc = H => { const R = 20000; let v = 0, g = 0; const fin = []; for (let r = 0; r < R; r++) { const c = []; for (let d = 0; d < H; d++) { const s = sortAzar(); let q = 0; for (let t = 0; t < 4; t++) q += premio(sortAzar().filter(n => s.includes(n)).length); c.push(q); } const o = corre(c, H); if (o.vivo) v++; if (o.f > FONDO) g++; fin.push(o.f); } fin.sort((a, b) => a - b); return { vivos: v / R, gana: g / R, med: fin[R >> 1], p10: fin[Math.floor(R * .1)], p90: fin[Math.floor(R * .9)] }; };
+  const filas = [15, 30].map(H => ({ H, real: real(H), azar: mc(H) }));
+  filas.forEach(x => logs.push(`4 tickets/día, fondo ${rdm(FONDO)}, ${x.H} días · con datos reales: banca viva en ${x.real.vivos} de ${x.real.total} arranques (mediana final ${rdm(x.real.med)}) · simulando azar: viva ${f1(100 * x.azar.vivos, 0)}%, termina arriba de ${rdm(FONDO)} el ${f1(100 * x.azar.gana, 0)}% (mediana ${rdm(x.azar.med)}, 10%→${rdm(x.azar.p10)}, 90%→${rdm(x.azar.p90)})`));
+  const tabM = `<div class="tabla"><table><tr><th>Método (mira solo sorteos anteriores)</th><th>Aciertos por sorteo</th><th>≥2 aciertos</th><th>Jugado</th><th>Cobrado</th><th>Devolvió</th></tr>${res.map(m => `<tr><td>${esc(m.nombre)}</td><td>${f1(m.media, 3)}<br><small class="leyenda">azar ${f1(E1, 3)} · z ${f1(m.z)}</small></td><td>${f1(100 * m.r2, 1)}%<br><small class="leyenda">azar ${f1(100 * p2, 1)}%</small></td><td>${rdm(m.jug)}</td><td>${rdm(m.cob)}</td><td><strong>${f1(100 * m.cob / m.jug, 0)}%</strong></td></tr>`).join('')}</table></div>`;
+  const tabF = `<div class="tabla"><table><tr><th>Fondo RD$1,000 · 4 tickets al día (RD$80)</th><th>Banca viva con datos reales</th><th>Banca viva si fuera puro azar</th><th>Termina arriba de RD$1,000 (azar)</th><th>Fondo al final (azar: 10% / mitad / 90%)</th></tr>${filas.map(x => `<tr><td>${x.H} días</td><td>${x.real.vivos} de ${x.real.total} arranques<br><small class="leyenda">mediana final ${rdm(x.real.med)}</small></td><td>${f1(100 * x.azar.vivos, 0)}%</td><td>${f1(100 * x.azar.gana, 0)}%</td><td>${rdm(x.azar.p10)} / ${rdm(x.azar.med)} / ${rdm(x.azar.p90)}</td></tr>`).join('')}</table></div>`;
+  const html = `<h2>🎱 Loto 5 de La Primera (sin la bola extra del Loto 5+)</h2>
+<p>Ticket de RD$${COSTO} con 5 números del 01 al 38. Pagos que publican los portales de resultados (confirmar en la banca): 5 aciertos RD$3,000,000 · 4 aciertos RD$5,000 · 3 aciertos RD$100 · 2 aciertos RD$20 (te devuelven el ticket). Sin la bola extra, un ticket al azar devuelve en promedio unos <strong>${f1(100 * rtpSin, 0)} de cada 100 pesos</strong> sin contar el premio mayor (${f1(100 * rtp, 0)} contando el de RD$3 millones, que se reparte si hay varios ganadores) y acierta 2 o más números el ${f1(100 * p2, 1)}% de las veces.</p>
+<p><strong>${N} sorteos</strong> guardados (${esc(fechaCorta(fechas[0]))} → ${esc(fechaCorta(fechas[N - 1]))}). ¿Salen parejo las 38 bolas? chi-cuadrado ${f1(chi, 1)}, p = ${f1(pChi, 2)} (${pChi < 0.05 ? 'raro' : 'normal para el azar'}). ¿Se repiten números de un sorteo al siguiente? ${f1(repM, 2)} por sorteo contra ${f1(E1, 2)} esperados (z ${f1(zRep)}). Suma de los 5 números: ${f1(sumM, 1)} contra 97.5 esperado (z ${f1(zSum)}). Números seguidos: ${f1(adjM, 2)} contra ${f1(adjE, 2)} (z ${f1(zAdj)}).</p>
+<p>Seis métodos probados hacia adelante en ${nd} sorteos. Con 6 pruebas a la vez, algún z de ±2 sale solo por casualidad: para creerle a uno haría falta z mayor a 2.6.</p>${tabM}
+<p>Prueba de dinero con los 4 métodos que ya están en el laboratorio (calientes 10, fríos 10, atrasados y terminación de ayer): 4 tickets de RD$${COSTO} al día, RD$${COSTO_DIA} diarios.</p>${tabF}
+<p class="leyenda">Es un cálculo con datos ya conocidos y una simulación del puro azar. No es una promesa: casi todo el "retorno" teórico del juego viene del premio mayor de RD$3 millones, que casi nunca cae. En la práctica, si ningún método le gana al azar, lo normal es perder cerca de tres cuartas partes de lo jugado.</p>`;
+  return { html, logs };
+}
+
 // 💰 Página privada /fondos/ (sin enlace, noindex): todos los fondos juntos, con lo jugado, lo cobrado y lo que queda en cada uno
 const FONDOS_DESDE = '2026-12-08'; // el demo nuevo del Ojo cuenta desde este día
 async function leerTicketsFondos() {
@@ -2701,6 +2800,7 @@ function paginaFondos(dias, tk) {
 <div class="tabla"><table><tr><th>Ticket</th><th>Parejas de loterías por día</th><th>Jugado</th><th>Cobrado</th><th>Devolvió</th><th>Balance</th><th>Aciertos</th><th>Aguanta 10 días<br><small class="leyenda">banca 750 / 1,500</small></th></tr>${compara('radar', 'S')}${compara('radar', 'S2')}${compara('anguila', 'S')}${compara('anguila', 'S2')}</table></div>
 <p class="leyenda">Jugar más parejas sube lo jugado y también las probabilidades de acertar. Con el puro azar el porcentaje devuelto queda casi igual: lo que cambia es cuánto se mueve el dinero y cuántas veces se cobra.</p>`;
   } catch (e) { console.log('[BACKTEST] error:', e.message); }
+  let loto5Html = ''; try { const a5 = analisisLoto5(dias); loto5Html = a5.html; a5.logs.forEach(l => console.log('[LOTO5] ' + l)); } catch (e) { console.log('[LOTO5] error:', e.message); }
   const cuerpo = `<section class="hero"><h1>💰 Todos los fondos</h1>
 <p class="sub">Página privada de trabajo. Todo es dinero ficticio. Las cifras salen de la base de datos y se actualizan cada vez que se publica el sitio.</p></section>
 <h2>Demo del Ojo · desde el ${esc(fechaMini(FONDOS_DESDE))}</h2>
@@ -2714,6 +2814,7 @@ ${viejas.length ? tabla(viejas, false) : '<p class="leyenda">No hay tickets ante
 <p class="leyenda">El Kino personal y el virtual no tienen banca fija: aquí se ve lo jugado y lo cobrado.</p>
 ${virt.length ? `<h2>Carteras virtuales del sitio</h2>${tabla(virt, false)}` : ''}
 ${backtestHtml}
+${loto5Html}
 <p class="leyenda">Si no hay ventaja real, lo normal es que todo lo jugado devuelva menos de lo que cuesta. Esta página sirve para llevar la cuenta con claridad.</p>`;
   return pagina({ ruta: '/fondos/', titulo: `Fondos | ${NOMBRE_SITIO}`, descripcion: 'Página privada de trabajo.', indexar: false, cuerpo });
 }
