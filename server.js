@@ -3971,13 +3971,19 @@ function kinoGenerar4(serieNums, usos = {}) {
   const completar = a => { const u = [...new Set(a)].slice(0, pick); for (const n of rank) { if (u.length >= pick) break; if (!u.includes(n)) u.push(n); } return ord(u); };
   const nombres = Object.keys(KINO_METODOS);
   const toca = [...nombres].sort((a, b) => (usos[a] || 0) - (usos[b] || 0) || nombres.indexOf(a) - nombres.indexOf(b)).slice(0, 3);
-  const tickets = [...toca.map(m => ({ metodo: m, numeros: completar(KINO_METODOS[m](serieNums, ctx)) })), { metodo: 'azar', numeros: ord(aleatorios(pick, lo, hi)) }];
+  const tickets = toca.map(m => ({ metodo: m, numeros: completar(KINO_METODOS[m](serieNums, ctx)) }));
   const vistos = new Set(); let extra = pick;
   for (const t of tickets) {
     while (vistos.has(t.numeros.join(',')) && extra < rank.length) { t.numeros = ord([...t.numeros.slice(0, -1), rank[extra++]].filter((x, i, a) => a.indexOf(x) === i)); if (t.numeros.length < pick) t.numeros = ord(aleatorios(pick, lo, hi)); }
     vistos.add(t.numeros.join(','));
   }
-  return kinoDiversificar(tickets, rank, lo, hi);
+  kinoDiversificar(tickets, rank, lo, hi);
+  // ticket 4 = combinado: los números que más métodos repiten; si hay empate, se toma de cada ticket por turnos (no se diversifica: la idea es juntar lo de los otros)
+  const votos = {}; tickets.forEach(t => t.numeros.forEach(n => { votos[n] = (votos[n] || 0) + 1; }));
+  const orden = []; for (let i = 0; i < pick; i++) tickets.forEach(t => { const n = t.numeros[i]; if (!orden.includes(n)) orden.push(n); });
+  const comb = orden.map((n, i) => ({ n, i })).sort((x, y) => (votos[y.n] - votos[x.n]) || (x.i - y.i)).slice(0, pick).map(x => x.n);
+  tickets.push({ metodo: 'combinado', numeros: ord(comb.length === pick ? comb : completar(comb)) });
+  return tickets;
 }
 // Veredicto honesto de un método: aciertos totales contra lo que daría el azar (hipergeométrica: 10 de 84, salen 20)
 function kinoVeredicto(n, hits) {
@@ -4003,7 +4009,7 @@ async function kinoPersonalPostSorteo(nuevos) {
   try {
     await axios.post(sbTickets(), tickets.map(t => ({ chat_id: dueno, juego: 'superkino', numeros: t.numeros.join(','), fecha: proxima, metodo: t.metodo, origen: 'kino-personal' })), { headers: { ...SB_HEADERS(), Prefer: 'return=minimal' }, timeout: 15000 });
   } catch (e) { console.error('⚠️ kino-personal:', e.response ? JSON.stringify(e.response.data).slice(0, 200) : e.message); return; }
-  await ojoEnviar(`🤖 <b>Rey, estos son tus 4 tickets para el Súper Kino del ${proxima}</b> (${horaKinoDe(proxima)})\n\n` + rcKino(proxima, tickets) + `\n<i>Mañana, cuando salga el sorteo, te digo cuántos acertó cada uno. /kino · /kinohistorial\nEl ticket "azar" es el de control: sirve para saber si los otros le ganan a la suerte.</i>`);
+  await ojoEnviar(`🤖 <b>Rey, estos son tus 4 tickets para el Súper Kino del ${proxima}</b> (${horaKinoDe(proxima)})\n\n` + rcKino(proxima, tickets) + `\n<i>Mañana, cuando salga el sorteo, te digo cuántos acertó cada uno. /kino · /kinohistorial\nEl "combinado" junta los números que más repiten los otros 3 tickets. Para saber si le ganan a la suerte comparo con el promedio del azar (2.38 aciertos por ticket).</i>`);
 }
 // /kino ahora: analiza el último sorteo que ya salió y arma los 4 tickets para el próximo (sin esperar al sorteo de las 8:55 PM)
 async function kinoPersonalAhora(chatId) {
@@ -4021,7 +4027,7 @@ async function kinoPersonalAhora(chatId) {
     await axios.post(sbTickets(), tickets.map(t => ({ chat_id: chatId, juego: 'superkino', numeros: t.numeros.join(','), fecha: proxima, metodo: t.metodo, origen: 'kino-personal' })), { headers: { ...SB_HEADERS(), Prefer: 'return=minimal' }, timeout: 15000 });
   } catch (e) { console.error('⚠️ kino-ahora:', e.response ? JSON.stringify(e.response.data).slice(0, 200) : e.message); return 'No pude guardar los tickets. Intenta de nuevo.'; }
   const analisisTxt = `🔎 <b>Análisis del último sorteo (${ult.fecha})</b>\n\n` + kinoAnalisis(ult.nums, previas).replace('de hoy', 'del ' + ult.fecha);
-  const ticketsTxt = `🤖 <b>Rey, estos son tus 4 tickets para el Súper Kino del ${proxima}</b> (${horaKinoDe(proxima)})\n\n` + rcKino(proxima, tickets) + `\n<i>Cuando salga el sorteo te digo cuántos acertó cada uno. /kino · /kinohistorial\nEl ticket "azar" es el de control: sirve para saber si los otros le ganan a la suerte.</i>`;
+  const ticketsTxt = `🤖 <b>Rey, estos son tus 4 tickets para el Súper Kino del ${proxima}</b> (${horaKinoDe(proxima)})\n\n` + rcKino(proxima, tickets) + `\n<i>Cuando salga el sorteo te digo cuántos acertó cada uno. /kino · /kinohistorial\nEl "combinado" junta los números que más repiten los otros 3 tickets. Para saber si le ganan a la suerte comparo con el promedio del azar (2.38 aciertos por ticket).</i>`;
   const ojoDest = process.env.OJO_CHAT_ID;
   if (ojoDest && String(chatId) !== String(ojoDest)) { await ojoEnviar(analisisTxt); await ojoEnviar(ticketsTxt); return '👁 Listo, te lo mandé al grupo Ojo.'; } // el Kino personal vive en el grupo Ojo
   try { await axios.post(`https://api.telegram.org/bot${TG_TOKEN}/sendMessage`, { chat_id: chatId, text: analisisTxt, parse_mode: 'HTML', disable_web_page_preview: true }, { timeout: 8000 }); } catch (e) {}
