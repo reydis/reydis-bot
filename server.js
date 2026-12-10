@@ -4293,7 +4293,7 @@ async function ojoPostSorteo(nuevos) {
 // Sin la bola extra (Loto 5+). Premios oficiales de La Primera por RD$20: 2 aciertos RD$20 · 3 RD$100 · 4 RD$5,000 · 5 RD$3,000,000. El sorteo es a las 7:00 PM.
 // Se guarda en tickets (origen 'loto5-demo', una fila por ticket). Si la banca baja de lo que cuesta el día, sigue contando de forma virtual (lo importante es lo jugado y lo cobrado).
 const L5_DEMO = { banca: 1000, costo: 20, desde: '2026-12-10', sorteoMin: 19 * 60, limiteArmar: 18 * 60 + 30, pagos: { 2: 20, 3: 100, 4: 5000, 5: 3000000 } };
-const L5_NOMBRE = { 'l5-calientes10': 'CALIENTES 10', 'l5-frios10': 'FRÍOS 10', 'l5-atrasados': 'ATRASADOS', 'l5-terminacion': 'TERMINACIÓN', azar: 'AZAR (CONTROL)' };
+const L5_NOMBRE = { 'l5-calientes10': 'CALIENTES 10', 'l5-frios10': 'FRÍOS 10', 'l5-atrasados': 'ATRASADOS', 'l5-terminacion': 'TERMINACIÓN', combinado: 'COMBINADO', azar: 'AZAR (CONTROL)' };
 const l5Premio = k => L5_DEMO.pagos[k] || 0;
 const l5f = x => String(x).padStart(2, '0');
 function l5Azar(fecha) { // ticket de control: 5 números al azar, siempre el mismo para una misma fecha (si el servidor reinicia no cambia)
@@ -4322,7 +4322,12 @@ async function loto5DemoArmar() { // una vez al día, a primera hora y antes de 
   await cargarHistTeoria(); const serie = loto5Serie(hoy);
   if (serie.length < 15) return;
   const tk = LOTO5_LAB.slice(0, 4).map(k => ({ metodo: k.id, nums: loto5Ticket(k.w, serie) })).filter(t => t.nums && t.nums.length === 5);
-  tk.push({ metodo: 'azar', nums: l5Azar(hoy) });
+  { // ticket 5 = combinado: los números que más métodos repiten; si hay empate, se toma de cada método por turnos
+    const votos = {}; tk.forEach(t => t.nums.forEach(n => { votos[n] = (votos[n] || 0) + 1; }));
+    const orden = []; for (let i = 0; i < 5; i++) tk.forEach(t => { const n = t.nums[i]; if (!orden.includes(n)) orden.push(n); });
+    const comb = orden.map((n, i) => ({ n, i })).sort((a, b) => (votos[b.n] - votos[a.n]) || (a.i - b.i)).slice(0, 5).map(x => x.n).sort((a, b) => a - b);
+    if (comb.length === 5) tk.push({ metodo: 'combinado', nums: comb });
+  }
   const sd = await loto5DemoSaldo(), antes = sd.saldo, costo = tk.length * L5_DEMO.costo, despues = antes - costo;
   try {
     await axios.post(sbTickets(), tk.map(t => ({ chat_id: 0, juego: 'loto5', numeros: t.nums.join(','), fecha: hoy, metodo: t.metodo, origen: 'loto5-demo' })), { headers: { ...SB_HEADERS(), Prefer: 'return=minimal' }, timeout: 15000 });
