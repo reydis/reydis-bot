@@ -157,7 +157,7 @@ function preparar(filas) {
         const nums = j.numeros.map(x => parseInt(x, 10)).filter(Number.isInteger);
         if (!nums.length) continue;
         const esLeidsaDom = /kino|pega ?3|loto ?pool.*leidsa/i.test(j.nombre || k) && /leidsa/i.test((j.empresa || '') + (j.nombre || '') + k), domDia = new Date(f.fecha + 'T12:00:00Z').getUTCDay() === 0;
-        const horaBase = /kino|pega ?3/i.test(j.nombre || k) ? '8:55 PM' : (j.hora || ''); // horas oficiales de Leidsa
+        const horaBase = /kino|pega ?3/i.test(j.nombre || k) ? '8:55 PM' : /^loto ?5$/i.test((j.nombre || k).trim()) ? '7:00 PM' : (j.hora || ''); // Loto 5 de La Primera sortea a las 7:00 PM (tabla oficial) // horas oficiales de Leidsa
         const horaReal = esLeidsaDom && domDia ? '3:55 PM' : horaBase; // los domingos Leidsa sortea a las 3:55 PM
         otros.push({ clave: k, nombre: j.nombre || k, empresa: j.empresa || '', hora: horaReal, horaBase, tipo: j.tipo || grupo, numeros: nums });
       }
