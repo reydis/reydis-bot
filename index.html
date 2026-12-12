@@ -1483,6 +1483,12 @@
         </div>
         <div class="grid-loterias" id="anguila-horas-body"></div>
 
+        <!-- ══ LOTERÍAS NUEVAS (Haití, Georgia, New Jersey, Texas, etc.) ══ -->
+        <div style="margin-top: 22px; font-size: 13px; font-weight: 800; color: var(--gold); display: flex; align-items: center; gap: 6px;">
+          🌎 Loterías nuevas <span style="font-size:11px;color:var(--muted2);font-weight:600">· solo consulta, no entran en predicciones</span>
+        </div>
+        <div class="grid-loterias" id="ext-body"></div>
+
         <!-- ══ JUEGOS ESPECIALES ══ -->
         <div
           style="
@@ -2618,6 +2624,7 @@
           renderHoy(s);
           renderCuartetas(c);
           renderAnguilasHora(an);
+          renderExtras(an);
           renderEspeciales(e);
         } catch (e) {
           const to = e.name === "TimeoutError" || e.name === "AbortError";
@@ -2714,6 +2721,30 @@
           return `<div class="card-lot" id="card-${l.k}" onclick="verHistorial('${l.k}','${l.n}')" style="cursor:pointer">
       <div class="cl-hdr"><div class="cl-tit">${l.n}</div>
         <span class="cl-live ${ok ? "ok" : "pend"}">${ok ? "✓ EN VIVO" : "⏳ " + l.h}</span></div>
+      <div class="esferas">${ok ? bolas(nums, "esf e").replace(/<span/g, "<div").replace(/<\/span>/g, "</div>") : '<div class="esf wait">?</div><div class="esf wait">?</div><div class="esf wait">?</div>'}</div>
+      <div class="hist-block"><div class="hist-tit">📊 Sorteos Anteriores</div>${histHTML}</div>
+    </div>`;
+        }).join("");
+      }
+
+      function renderExtras(an) {
+        const grid = document.getElementById("ext-body");
+        if (!grid) return;
+        const hist = getHist();
+        const minH = (t) => { const m = /(\d+):(\d+)\s*(AM|PM)/i.exec(t || ""); if (!m) return 9999; let h = +m[1] % 12; if (/PM/i.test(m[3])) h += 12; return h * 60 + +m[2]; };
+        const claves = Object.keys(an).filter((k) => k.indexOf("ext_") === 0);
+        claves.sort((a, b) => minH(an[a].hora) - minH(an[b].hora) || String(an[a].nombre).localeCompare(String(an[b].nombre)));
+        if (!claves.length) { grid.innerHTML = '<div style="font-size:11px;color:var(--muted2)">Sin loterías nuevas todavía.</div>'; return; }
+        const bolas = (n, cls) => [0, 1, 2].map((i) => `<span class="${cls}${i + 1}">${p2(n[i])}</span>`).join("");
+        grid.innerHTML = claves.map((k) => {
+          const l = an[k], nums = l.numeros || [], ok = nums.length >= 3;
+          const prev = hist.filter((d) => d.f !== fechaHoyAPI && (d[k] || []).length >= 3).slice(0, 3);
+          const histHTML = prev.length
+            ? prev.map((d) => `<div class="hist-row"><span class="hist-fecha">${fmtFShort(d.f)}</span><div class="hist-bolas">${bolas(d[k], "mini-esf mini-e")}</div></div>`).join("")
+            : `<div style="font-size:11px;color:var(--muted2)">Sin historial aún.</div>`;
+          return `<div class="card-lot" id="card-${k}" onclick="verHistorial('${k}','${String(l.nombre).replace(/'/g, "")}')" style="cursor:pointer">
+      <div class="cl-hdr"><div class="cl-tit">${l.nombre}</div>
+        <span class="cl-live ${ok ? "ok" : "pend"}">${ok ? "✓ EN VIVO" : "⏳ " + (l.hora || "")}</span></div>
       <div class="esferas">${ok ? bolas(nums, "esf e").replace(/<span/g, "<div").replace(/<\/span>/g, "</div>") : '<div class="esf wait">?</div><div class="esf wait">?</div><div class="esf wait">?</div>'}</div>
       <div class="hist-block"><div class="hist-tit">📊 Sorteos Anteriores</div>${histHTML}</div>
     </div>`;
