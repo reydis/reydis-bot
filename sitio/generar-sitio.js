@@ -166,7 +166,9 @@ function preparar(filas) {
     for (const k of Object.keys(ANGUILAS_PS)) { const nums = numsValidos(f.anguilas && f.anguilas[k] && f.anguilas[k].numeros); if (nums) qps[k] = nums; }
     const angH = {}; // todas las Anguila por hora del día: { hora en 24 h: [3 números] } (solo para pruebas)
     for (const [k, v] of Object.entries(f.anguilas || {})) { const m = /^ang_(\d+)$/.exec(k); const nums = m && numsValidos(v && v.numeros); if (nums) angH[parseInt(m[1], 10)] = nums; }
-    if (Object.keys(quinielas).length || otros.length) dias.push({ fecha: f.fecha, quinielas, qps, angH, otros });
+    const ext = {}; // loterías extra solo-historial (Georgia, NJ, Haití, Loteka Tarde, Real Noche, LoteDom Noche)
+    for (const [k, v] of Object.entries(f.anguilas || {})) { if (/^ext_/.test(k)) { const nums = numsValidos(v && v.numeros); if (nums) ext[k] = nums; } }
+    if (Object.keys(quinielas).length || otros.length) dias.push({ fecha: f.fecha, quinielas, qps, angH, ext, otros });
   }
   dias.sort((a, b) => a.fecha.localeCompare(b.fecha));
   const series = {};
@@ -2947,6 +2949,10 @@ async function main() {
     try { backtestPalesSuper(dias).forEach(l => console.log(l)); } catch (e) { console.log('[BACKTEST-PS] error', e.message); }
     try { backtestAnguilas(dias).forEach(l => console.log(l)); } catch (e) { console.log('[BACKTEST-ANG] error', e.message); }
     try { backtestTamano(dias).forEach(l => console.log(l)); } catch (e) { console.log('[TAMANO] error', e.message); }
+    try { // [EXTRAS] control: cuántos días trae cada extra y si los números varían (no se publica)
+      const r = {}; dias.forEach(d => Object.entries(d.ext || {}).forEach(([k, n]) => { (r[k] = r[k] || []).push(d.fecha + ':' + n.join('-')); }));
+      Object.entries(r).forEach(([k, a]) => console.log(`[EXTRAS] ${k}: ${a.length} días, ${new Set(a.map(x => x.split(':')[1])).size} combinaciones distintas, último ${a[a.length - 1]}`));
+    } catch (e) { console.log('[EXTRAS] error', e.message); }
     try { const hd = dias.find(d => d.fecha === fechaRD()); if (hd) console.log('[HOY] ' + hd.fecha + ' ' + Object.entries(hd.quinielas).map(([k, n]) => k + '=' + n.join('-')).join(' ')); } catch (e) { /* solo diagnóstico */ }
     try { // ¿un palé / súper palé que sale hoy vuelve a salir 1 o 2 días después? (todas las parejas, comparado con el azar)
       const ms = f => Date.parse(f + 'T12:00:00Z'), fm = m => new Date(m).toISOString().slice(0, 10);
