@@ -354,7 +354,7 @@ function pagina({ ruta, titulo, descripcion, cuerpo, indexar = true }) {
 <meta name="google-site-verification" content="6MC7HwNcVNURJxS10NwuWc8ULNkpL6qQSwQKE6moCt8" /><link rel="stylesheet" href="${url('/estilos.css')}?v=${require('crypto').createHash('md5').update(CSS).digest('hex').slice(0,8)}">${ads}<script data-goatcounter="https://reydisradar.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
 </head><body>
 <header class="cab"><div class="in"><a class="logo" href="${url('/')}">Reydis <span>Radar</span></a>
-<nav class="menu"><a href="${url('/')}">Hoy</a><a href="${url('/muro/')}">Muro</a><a href="${url('/jugadas/')}">Jugadas</a><a href="${url('/jugadas2/')}">Jugadas 2</a><a href="${url('/pales/')}">Palés</a><a href="${url('/loterias/')}">Loterías</a><a href="${url('/juegos/')}">Kino y más</a><a class="amplio" href="${url('/numeros/')}">Números</a><a class="amplio" href="${url('/repeticiones/')}">Repetidos</a><a class="amplio" href="${url('/resultados/')}">Historial</a><a class="amplio" href="${url('/guias/')}">Guías</a><a class="amplio" href="${url('/como-funciona/')}">Cómo funciona</a><details class="mas estrecho"><summary>Más ▾</summary><div><a href="${url('/numeros/')}">Números</a><a href="${url('/repeticiones/')}">Repetidos</a><a href="${url('/resultados/')}">Historial</a><a href="${url('/guias/')}">Guías</a><a href="${url('/como-funciona/')}">Cómo funciona</a></div></details></nav></div></header>
+<nav class="menu"><a href="${url('/')}">Hoy</a><a href="${url('/muro/')}">Muro</a><a href="${url('/jugadas/')}">Jugadas</a><a href="${url('/jugadas2/')}">Jugadas 2</a><a href="${url('/jugadas3/')}">Jugadas 3</a><a href="${url('/pales/')}">Palés</a><a href="${url('/loterias/')}">Loterías</a><a href="${url('/juegos/')}">Kino y más</a><a class="amplio" href="${url('/numeros/')}">Números</a><a class="amplio" href="${url('/repeticiones/')}">Repetidos</a><a class="amplio" href="${url('/resultados/')}">Historial</a><a class="amplio" href="${url('/guias/')}">Guías</a><a class="amplio" href="${url('/como-funciona/')}">Cómo funciona</a><details class="mas estrecho"><summary>Más ▾</summary><div><a href="${url('/numeros/')}">Números</a><a href="${url('/repeticiones/')}">Repetidos</a><a href="${url('/resultados/')}">Historial</a><a href="${url('/guias/')}">Guías</a><a href="${url('/como-funciona/')}">Cómo funciona</a></div></details></nav></div></header>
 <main>${cuerpo}</main>
 <footer><div class="in"><p><strong>${NOMBRE_SITIO}</strong> · Resultados y estadísticas reales de las loterías dominicanas. Vende claridad, no esperanza.</p>
 <p>Los resultados se publican tal como los dan las fuentes; ante cualquier duda, el resultado oficial es el de cada lotería. Las estadísticas describen el pasado y <strong>no predicen</strong> el próximo sorteo. Juega con responsabilidad y solo lo que puedas perder. Solo mayores de 18 años.</p>
@@ -2916,6 +2916,79 @@ function analisisLoto5(dias) {
   return { html, logs };
 }
 
+// 🔺 Página «Jugadas 3»: torneo demo de 60 días con 3 números (datos de la tabla tickets: origen j3-demo y j3-recarga)
+const J3_DESDE = '2026-12-13';
+const J3_LOT = ['florida_d', 'gana_mas', 'new_york_t', 'suerte_t2', 'laprimera_n', 'loteka', 'leidsa', 'nacional'];
+const J3_MET = [['calientes', '🔥 Calientes de las 8', 'Método propio de Jugadas 3: los 3 que más salieron en esas 8 loterías en 30 días'], ['radar', '📡 Radar', 'Los 3 primeros números del Radar del día (Jugadas)'], ['anguila', '🅰️ Anguila', 'Los 3 primeros del método Anguila (Jugadas 2, salen a las 12:05 PM)'], ['azar', '🎲 Azar (control)', 'Tres números al azar: es la vara contra la que se mide todo']];
+const J3_JG = [['pale', 'Palé', 24], ['super', 'Súper Palé', 24], ['tripleta', 'Tripleta', 8]];
+async function leerTicketsJ3() {
+  if (DEMO) {
+    const f = [], met = ['radar', 'anguila', 'calientes', 'azar'], nums = { radar: '12,34,56', anguila: '07,34,81', calientes: '05,19,63', azar: '22,40,77' };
+    for (const fecha of ['2026-12-13', '2026-12-14', '2026-12-15']) for (const m of met) for (const [jg] of J3_JG) f.push({ origen: 'j3-demo', fecha, metodo: `${m}|${jg}|${J3_LOT.join(',')}`, numeros: nums[m].replace(/\b0/g, ''), revisado: fecha < '2026-12-15', aciertos: fecha === '2026-12-14' && m === 'radar' && jg === 'pale' ? 1 : 0, pago: fecha === '2026-12-14' && m === 'radar' && jg === 'pale' ? 1000 : 0 });
+    f.push({ origen: 'j3-recarga', fecha: '2026-12-15', metodo: 'azar|tripleta', numeros: '-', revisado: true, pago: 1000 });
+    return f;
+  }
+  const out = [];
+  for (let off = 0; off < 100000; off += 1000) {
+    const r = await fetch(`${SUPABASE_URL}/rest/v1/tickets?origen=in.(j3-demo,j3-recarga)&fecha=gte.${J3_DESDE}&select=id,origen,fecha,metodo,numeros,revisado,aciertos,pago&order=id.asc&limit=1000&offset=${off}`, { headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` } });
+    if (!r.ok) throw new Error('tickets j3 HTTP ' + r.status);
+    const j = await r.json(); out.push(...j); if (j.length < 1000) break;
+  }
+  return out;
+}
+function paginaJugadas3(tk) {
+  const rd = n => 'RD$' + Number(n).toLocaleString('en-US', { maximumFractionDigits: 0 });
+  const signo = n => (n >= 0 ? '+' : '−') + rd(Math.abs(n));
+  const costo = (jg, n) => (jg === 'pale' ? 3 * n : jg === 'super' ? 3 * (n >= 3 ? n : n === 2 ? 1 : 0) : n);
+  const nombreLot = k => ((LOTERIAS.find(l => l.clave === k) || {}).nombre) || k;
+  const horaLot = k => ((LOTERIAS.find(l => l.clave === k) || {}).hora) || '';
+  const B = {}; for (const [m] of J3_MET) for (const [jg] of J3_JG) B[m + '|' + jg] = { m, jg, jug: 0, cob: 0, rec: 0, nrec: 0, n: 0 };
+  const dia = {}; // fecha → método → { jug, cob, pend }
+  for (const f of tk) {
+    if (f.origen === 'j3-recarga') { const x = B[f.metodo]; if (x) { x.rec += Number(f.pago) || 0; x.nrec++; } continue; }
+    const [m, jg, cl] = String(f.metodo).split('|'), x = B[m + '|' + jg]; if (!x) continue;
+    const c = costo(jg, String(cl || '').split(',').filter(Boolean).length), p = Number(f.pago) || 0;
+    x.jug += c; x.cob += p; x.n++;
+    const d = ((dia[f.fecha] = dia[f.fecha] || {})[m] = dia[f.fecha][m] || { jug: 0, cob: 0, pend: 0 }); d.jug += c; d.cob += p; if (!f.revisado) d.pend++;
+  }
+  const fechas = Object.keys(dia).sort(), ultima = fechas[fechas.length - 1];
+  const tot = m => J3_JG.reduce((a, [jg]) => { const x = B[m + '|' + jg]; return { jug: a.jug + x.jug, cob: a.cob + x.cob, rec: a.rec + x.rec, nrec: a.nrec + x.nrec }; }, { jug: 0, cob: 0, rec: 0, nrec: 0 });
+  let hoyHtml = '<p>Todavía no hay boletos: el primer día es el <strong>13 de diciembre</strong>, a las 12:05 PM.</p>';
+  if (ultima) {
+    const filas = tk.filter(f => f.origen === 'j3-demo' && f.fecha === ultima);
+    const nums = m => { const f = filas.find(x => String(x.metodo).startsWith(m + '|pale|')); return f ? String(f.numeros).split(',').map(Number) : null; };
+    const cl = (filas[0] ? String(filas[0].metodo).split('|')[2].split(',') : J3_LOT);
+    hoyHtml = `<p>Boletos del <strong>${esc(fechaMini(ultima))}</strong>. Cada método juega los mismos 3 números en Palé, Súper Palé y Tripleta.</p>
+<div class="tabla"><table><tr><th>Método</th><th>Sus 3 números</th></tr>${J3_MET.map(([m, nom, desc]) => `<tr><td>${esc(nom)}<br><small class="leyenda">${esc(desc)}</small></td><td>${nums(m) ? bolas(nums(m)) : '—'}</td></tr>`).join('')}</table></div>
+<p class="leyenda">Las 8 loterías de todos los días: ${cl.map(k => `${esc(nombreLot(k))} (${esc(horaLot(k))})`).join(' · ')}.</p>`;
+  }
+  const marcador = J3_MET.map(([m, nom]) => { const t = tot(m), dj = fechas.filter(f => dia[f][m]).length; return `<tr${m === 'azar' ? ' class="azar"' : ''}><td>${esc(nom)}</td><td>${dj}</td><td>${rd(t.jug)}</td><td>${rd(t.cob)}</td><td><strong>${t.jug ? Math.round(100 * t.cob / t.jug) + '%' : '—'}</strong></td><td>${signo(t.cob - t.jug)}</td></tr>`; }).join('');
+  const bancos = J3_MET.flatMap(([m, nom]) => J3_JG.map(([jg, njg]) => { const x = B[m + '|' + jg], saldo = 1000 + x.rec - x.jug + x.cob; return `<tr><td>${esc(nom)} · ${esc(njg)}</td><td>${rd(x.jug)}</td><td>${rd(x.cob)}</td><td>${rd(saldo)}</td><td>${x.nrec ? x.nrec + (x.nrec === 1 ? ' recarga' : ' recargas') : '—'}</td></tr>`; })).join('');
+  const porDia = fechas.slice().reverse().slice(0, 14).map(f => `<tr><td>${esc(fechaMini(f))}</td>${J3_MET.map(([m]) => { const d = dia[f][m]; return `<td>${d ? (d.pend ? '<small class="leyenda">pendiente</small>' : signo(d.cob - d.jug)) : '—'}</td>`; }).join('')}</tr>`).join('');
+  const cuerpo = `<section class="hero"><h1>🔺 Jugadas 3 · tres números del día</h1>
+<p class="sub">Tres números por día, y con ellos se juegan Palé, Súper Palé y Tripleta en 8 loterías. Es un torneo demo de 60 días con dinero ficticio y un boleto al azar como vara. <strong>No es una ventaja</strong>: se mide y se publica lo que salga.</p></section>
+<h2>🎯 Números del día</h2>
+${hoyHtml}
+<h2>Marcador</h2>
+<p>«Devolvió» es lo cobrado entre lo jugado: de cada RD$100 que se juegan, cuántos vuelven. Con el puro azar, el Palé devuelve unos 42, el Súper Palé unos 55 a 60 y la Tripleta unos 29. Si ningún método le gana al azar, aquí se verá.</p>
+<div class="tabla"><table><tr><th>Boleto</th><th>Días</th><th>Jugado</th><th>Cobrado</th><th>Devolvió</th><th>Balance</th></tr>${marcador}</table></div>
+<h2>Los 12 bancos</h2>
+<p>Cada método tiene un banco de RD$1,000 por juego. Si no alcanza para el día, se recarga solo RD$1,000 y la recarga queda anotada: lo que cuenta es lo cobrado menos lo jugado, no el saldo.</p>
+<div class="tabla"><table><tr><th>Banco</th><th>Jugado</th><th>Cobrado</th><th>Le queda</th><th>Recargas</th></tr>${bancos}</table></div>
+<h2>Día por día</h2>
+<div class="tabla"><table><tr><th>Día</th>${J3_MET.map(([, nom]) => `<th>${esc(nom)}</th>`).join('')}</tr>${porDia || '<tr><td colspan="5">Todavía sin días jugados.</td></tr>'}</table></div>
+<h2>Las reglas, fijas</h2>
+<ul><li>Un solo boleto por método, armado cada día a las 12:05 PM con lo que ya salió esa mañana.</li>
+<li>Cada boleto juega las mismas 8 loterías: Florida Día, Gana Más, New York Tarde, La Suerte Tarde, La Primera Noche, Loteka, Leidsa y Nacional.</li>
+<li>Palé: las 3 parejas de los 3 números en cada lotería. Súper Palé: esas 3 parejas con cada lotería y la siguiente por hora. Tripleta: los 3 números juntos, en cada lotería.</li>
+<li>Pagos por RD$1 de referencia: Palé 1,000 (1ra con 2da o 3ra) y 100 (2da con 3ra); Súper Palé 3,000; Tripleta 20,000 con 3 aciertos y 100 con 2. Faltan por confirmar con la banca.</li>
+<li>Las reglas no se cambian durante los 60 días. Pasados los 60 días se compara cada boleto con el azar.</li></ul>
+<h2>Qué decía la prueba hacia atrás</h2>
+<p>Antes de empezar se aplicó el mismo procedimiento a 556 días de 2025 y 2026 y se comparó con 300 simulaciones de pura suerte. Con 3 números el Anguila devolvió 83 de cada 100 y el Radar 69; la suerte sola da unos 46 a 51. La suerte igualó o superó al Anguila en 17 de 300 simulaciones y al Radar en 52 de 300. Es una señal débil que no alcanza para una conclusión, y ningún método llegó a 100: todos perdieron plata. Por eso este torneo es solo práctica y se mide con días nuevos.</p>
+<p class="leyenda">Es estadística y entretenimiento. No predice el próximo sorteo ni promete ganancias. Los pagos son de referencia.</p>`;
+  return pagina({ ruta: '/jugadas3/', titulo: `Jugadas 3 · tres números del día | ${NOMBRE_SITIO}`, descripcion: 'Torneo demo de 3 números en Palé, Súper Palé y Tripleta, con un boleto al azar de control.', indexar: true, cuerpo });
+}
+
 // 💰 Página privada /fondos/ (sin enlace, noindex): todos los fondos juntos, con lo jugado, lo cobrado y lo que queda en cada uno
 const FONDOS_DESDE = '2026-12-08'; // el demo nuevo del Ojo cuenta desde este día
 async function leerTicketsFondos() {
@@ -3076,6 +3149,7 @@ async function main() {
   guardar('/jugadas/', paginaJugadas(dias, series, 'radar', '/jugadas/', 'Números del día y jaladeras'));
   escribir(path.join('/jugadas2/', 'index.html'), paginaJugadas(dias, series, 'anguila', '/jugadas2/', 'Jugadas 2 · números del día con el método Anguila'));
   escribir(path.join('/aciertos/', 'index.html'), paginaAciertos(dias)); // privada
+  { let tj3 = []; try { tj3 = await leerTicketsJ3(); } catch (e) { console.log('[J3] no pude leer los tickets:', e.message); } try { guardar('/jugadas3/', paginaJugadas3(tj3)); } catch (e) { console.log('[J3] página no generada:', e.message); } } // vista previa privada
   { let tkf = []; try { tkf = await leerTicketsFondos(); } catch (e) { console.log('[FONDOS] no pude leer los tickets:', e.message); } try { escribir(path.join('/fondos/', 'index.html'), paginaFondos(dias, tkf)); } catch (e) { console.log('[FONDOS] página no generada:', e.message); } } // privada
   escribir(path.join('/sesgos/', 'index.html'), paginaSesgos(dias)); // privada: sin enlace, noindex y fuera del sitemap // privada: sin enlace, noindex y fuera del sitemap
   guardar('/numeros/', paginaNumeros(series));
