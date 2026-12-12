@@ -304,6 +304,15 @@ const EXTRA_LOT_LIST = [
   ['ext_loteka_t', 'Loteka Tarde', '1:30 PM', 'loteka-tarde', 13 * 60 + 30],
   ['ext_real_n', 'Real Noche', '8:00 PM', 'real-noche', 20 * 60],
   ['ext_lotedom_n', 'LoteDom Noche', '10:00 PM', 'lotedom-noche', 22 * 60],
+  ['ext_georgia_d', 'Georgia Día', '1:30 PM', 'georgia-dia', 13 * 60 + 30],
+  ['ext_nj_t', 'New Jersey Tarde', '2:00 PM', 'new-jersey-tarde', 14 * 60],
+  ['ext_georgia_t', 'Georgia Tarde', '8:00 PM', 'georgia-tarde', 20 * 60],
+  ['ext_haiti_9', 'Haití Bolet 9:30 AM', '9:30 AM', 'haiti-bolet-9-30-am', 9 * 60 + 30],
+  ['ext_haiti_10', 'Haití Bolet 10:30 AM', '10:30 AM', 'haiti-bolet-10-30-am', 10 * 60 + 30],
+  ['ext_haiti_11', 'Haití Bolet 11:30 AM', '11:30 AM', 'haiti-bolet-11-30-am', 11 * 60 + 30],
+  ['ext_haiti_17', 'Haití Bolet 5:30 PM', '5:30 PM', 'haiti-bolet-5-30-pm', 17 * 60 + 30],
+  ['ext_haiti_18', 'Haití Bolet 6:30 PM', '6:30 PM', 'haiti-bolet-6-30-pm', 18 * 60 + 30],
+  ['ext_haiti_19', 'Haití Bolet 7:30 PM', '7:30 PM', 'haiti-bolet-7-30-pm', 19 * 60 + 30],
 ];
 function crearAnguilasHora() { const o = {}; for (const [k, nombre, hora] of ANGUILA_HORA_LIST) o[k] = { nombre, hora, numeros: [], estado: 'pendiente' }; for (const [k, nombre, hora] of EXTRA_LOT_LIST) o[k] = { nombre, hora, numeros: [], estado: 'pendiente' }; return o; }
 const persistido = cargarDeDisco();
