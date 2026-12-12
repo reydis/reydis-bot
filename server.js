@@ -5771,6 +5771,64 @@ app.post('/api/telegram-webhook', async (req, res) => {
 process.on('uncaughtException', (err) => console.error('⚠️ [uncaughtException]', err.message));
 process.on('unhandledRejection', (reason) => console.error('⚠️ [unhandledRejection]', reason));
 
+// ── API oficial de enloteria.com (SOLO OBSERVA: no escribe en el historial; sirve para ver slugs y comparar) ──
+// Token en la variable de entorno ENLOTERIA_TOKEN (nunca en el código ni en logs).
+const ENL_API = { base: 'https://enloteria.com/api/v1', etag: null, vistos: new Set(), eventos: [], slugs: {}, ultimo: null, ultimoError: null, sondeos: 0, n304: 0 };
+const enlHeaders = () => ({ Authorization: `Bearer ${process.env.ENLOTERIA_TOKEN}`, 'User-Agent': 'ReydisRadar/1.0 (+https://reydis.github.io/reydis-bot/)', Accept: 'application/json' });
+function enlRegistrar(evt) {
+  if (!evt || !evt.id || ENL_API.vistos.has(evt.id)) return false;
+  ENL_API.vistos.add(evt.id);
+  const l = (evt.data && evt.data.lottery) || {}, d = (evt.data && evt.data.drawing) || {};
+  const slug = l.slug || '?';
+  const r = ENL_API.slugs[slug] = ENL_API.slugs[slug] || { nombre: l.name, pais: l.country, eventos: 0 };
+  r.eventos++; r.ultimo = { fecha: d.date, numeros: d.numbers, cierra: d.closes_at, tipo: evt.type };
+  ENL_API.eventos.push({ id: evt.id, tipo: evt.type, test: !!evt.test, slug, fecha: d.date, numeros: d.numbers, cierra: d.closes_at });
+  if (ENL_API.eventos.length > 600) ENL_API.eventos.shift();
+  return true;
+}
+async function enlSondear() {
+  if (!process.env.ENLOTERIA_TOKEN) return;
+  ENL_API.sondeos++;
+  try {
+    const h = enlHeaders(); if (ENL_API.etag) h['If-None-Match'] = ENL_API.etag;
+    const r = await axios.get(`${ENL_API.base}/events/recent`, { headers: h, timeout: 15000, validateStatus: s => s === 200 || s === 304 });
+    if (r.status === 304) { ENL_API.n304++; return; }
+    ENL_API.etag = r.headers.etag || null;
+    let nuevos = 0; for (const e of (r.data && r.data.events) || []) if (enlRegistrar(e)) nuevos++;
+    ENL_API.ultimo = new Date().toISOString(); ENL_API.ultimoError = null;
+    if (nuevos) console.log(`[ENL-API] ${nuevos} eventos nuevos`);
+  } catch (e) { ENL_API.ultimoError = `${e.response?.status || ''} ${e.message}`.trim(); }
+}
+if (process.env.ENLOTERIA_TOKEN) { setTimeout(enlSondear, 5000); setInterval(enlSondear, 30000); }
+app.get('/api/enloteria-eventos', (req, res) => {
+  res.json({ token_configurado: !!process.env.ENLOTERIA_TOKEN, sondeos: ENL_API.sondeos, respuestas_304: ENL_API.n304, ultimo_ok: ENL_API.ultimo, ultimo_error: ENL_API.ultimoError,
+    loterias_vistas: Object.keys(ENL_API.slugs).length, slugs: ENL_API.slugs, ultimos_eventos: ENL_API.eventos.slice(-20) });
+});
+// Trae el historial disponible (30 días) y solo lo CUENTA por slug (no guarda). Uso: /api/enloteria-historico?dias=30
+app.get('/api/enloteria-historico', async (req, res) => {
+  if (!process.env.ENLOTERIA_TOKEN) return res.status(400).json({ error: 'Falta ENLOTERIA_TOKEN en Render' });
+  const dias = Math.min(parseInt(req.query.dias || '30', 10) || 30, 30);
+  const desde = new Date(Date.now() - dias * 86400000).toISOString();
+  const conteo = {}; let total = 0, paginas = 0, cursor = null, masViejo = null, masNuevo = null;
+  try {
+    for (; paginas < 40; paginas++) {
+      const params = { limit: 500, 'types[]': 'drawing.published' };
+      if (cursor) params.since = cursor; else params.since_time = desde;
+      const r = await axios.get(`${ENL_API.base}/events`, { headers: enlHeaders(), params, timeout: 20000 });
+      const evs = (r.data && r.data.events) || [];
+      for (const e of evs) {
+        const l = (e.data && e.data.lottery) || {}, d = (e.data && e.data.drawing) || {};
+        const c = conteo[l.slug || '?'] = conteo[l.slug || '?'] || { nombre: l.name, pais: l.country, sorteos: 0, ejemplo: null };
+        c.sorteos++; if (!c.ejemplo) c.ejemplo = { fecha: d.date, numeros: d.numbers };
+        total++; if (d.date) { if (!masViejo || d.date < masViejo) masViejo = d.date; if (!masNuevo || d.date > masNuevo) masNuevo = d.date; }
+      }
+      cursor = r.data && r.data.next_cursor;
+      if (!r.data || !r.data.has_more) break;
+    }
+    res.json({ dias, eventos: total, paginas: paginas + 1, desde_fecha: masViejo, hasta_fecha: masNuevo, loterias: Object.keys(conteo).length, por_loteria: conteo });
+  } catch (e) { res.status(500).json({ error: `${e.response?.status || ''} ${e.message}`.trim(), detalle: e.response?.data || null, parcial: { total, conteo } }); }
+});
+
 app.listen(PORT, async () => {
   console.log(`\n🚀 Reydis Engine v9.40-LOTO5-EVO en puerto ${PORT}`);
   await inicializarPersistenciaRemota();
