@@ -38,5 +38,22 @@ module.exports = function (url) {
 <h2>Seguimos probando, con las reglas claras</h2>
 <p>Dejamos fijadas unas pocas hipótesis con los datos hasta el 21 de noviembre de 2026 y las seguimos hacia adelante con una banca virtual, sin dinero real. Si alguna aguanta con evidencia fuerte, lo diremos. Si no, también.</p>
 <p>La lotería es entretenimiento, no una inversión: juega solo lo que puedas perder. Más en <a href="${url('/lectura/numero-atrasado-chance/')}">¿Un número atrasado tiene más chance?</a> y <a href="${url('/lectura/ley-de-los-grandes-numeros/')}">la ley de los grandes números</a>.</p>` },
+  { slug: 'probamos-metodos-40-anos-loteria-estados-unidos', titulo: 'Probamos nuestros métodos con casi 40 años de lotería de Estados Unidos: ninguno le ganó al azar', resumen: 'Más de 22,000 sorteos del Pick 10 de Nueva York y el Fantasy 5 de Florida, nueve métodos populares y la misma conclusión: nada supera al azar.', cuerpo: `<p>En Reydis Radar ya habíamos probado miles de ideas con las loterías dominicanas y ninguna le ganó al azar. Nos quedaba una duda: ¿sería por falta de datos? Así que buscamos historiales mucho más largos, en dos juegos de Estados Unidos que se parecen a los nuestros.</p>
+<h2>Los juegos que usamos</h2>
+<p><b>Pick 10 de Nueva York:</b> cada noche salen 20 números del 1 al 80 y el jugador escoge 10, igual que en el Kino. Usamos <b>14,532 sorteos</b>, desde 1987 hasta diciembre de 2026.</p>
+<p><b>Fantasy 5 de Florida:</b> salen 5 números del 1 al 36, parecido al Loto 5. Usamos <b>7,682 sorteos</b>, de 2001 a 2022.</p>
+<h2>Cómo hicimos la prueba</h2>
+<p>Pusimos a competir nueve métodos de los que la gente usa todos los días: números calientes (de los últimos 10, 30 y 100 sorteos), fríos, atrasados, repetir los del sorteo anterior, terminación, decena caliente y un ticket que combina varios. Al lado jugamos siempre un ticket escogido al azar, como control.</p>
+<p>La regla fue estricta: cada método armaba su ticket solo con los sorteos que ya habían pasado, nunca con el que venía, y después contamos los aciertos de verdad. Para no dejarnos engañar por una buena racha, repetimos la prueba en tres períodos distintos del Pick 10 y en dos del Fantasy 5, de 3,000 sorteos cada uno.</p>
+<h2>Lo que encontramos</h2>
+<p><b>Ningún método ganó en todos los períodos.</b> En cada período salía arriba uno distinto, y en el siguiente se caía.</p>
+<p>Los "calientes de 100 sorteos" en el Pick 10 quedaron por encima del azar en el período más reciente, pero por debajo en el anterior. Eso no es una ventaja: es una racha.</p>
+<p>Los atrasados, que mucha gente juega con fe, quedaron en el Fantasy 5 exactamente donde quedaría el azar, en los dos períodos.</p>
+<p>Y el ticket escogido al azar sacó 6 o más aciertos en el Pick 10 reciente más veces que cualquier método.</p>
+<h2>¿Por qué pasa esto?</h2>
+<p>Cuando pruebas muchos métodos a la vez, siempre hay alguno que sale alto por pura suerte. La forma de saber si es de verdad es ver si se repite en otro período, y en casi 40 años de sorteos no se repitió ninguno. Las bolas no tienen memoria: un número que no ha salido en semanas tiene las mismas posibilidades que uno que salió ayer.</p>
+<h2>Entonces, ¿para qué sirve el Radar?</h2>
+<p>Para jugar con claridad. Te mostramos qué ha salido, qué se repite y cómo les va a nuestras propias jugadas, con el marcador a la vista aunque no nos favorezca. Si juegas, hazlo por entretenimiento y con dinero que puedas perder. Y si alguien te vende un método "seguro", ya sabes lo que dicen los números.</p>
+<p>Lee también <a href="${url('/lectura/probamos-4672-ideas-ninguna-le-gano-al-azar/')}">probamos 4,672 ideas con las loterías dominicanas</a> y <a href="${url('/lectura/numero-atrasado-chance/')}">¿un número atrasado tiene más chance?</a></p>` },
   ];
 };
