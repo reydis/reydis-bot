@@ -1062,16 +1062,28 @@ function paginaInicio(dias, series) {
   const nombre = k => (LOTERIAS.find(l => l.clave === k) || { nombre: k }).nombre;
   const conteoDe = d => { const c = {}; if (d) for (const [k, nums] of Object.entries(d.quinielas)) new Set(nums).forEach(n => (c[n] = c[n] || []).push(k)); return c; };
   const repetidosDe = c => Object.entries(c).filter(([, ks]) => ks.length >= 2).sort((a, b) => b[1].length - a[1].length || a[0] - b[0]);
-  const tarjetasDe = (d, c) => LOTERIAS.filter(l => series[l.clave].length).map(l => {
+  // 🌎 Otras loterías (Haití Bolet, Georgia, New Jersey, Texas, Loteka Tarde…): solo consulta, no entran en predicciones
+  const horaTxtDe = h => { const m = Math.round(h * 60), hh = Math.floor(m / 60) % 24, mm = m % 60; return `${hh % 12 || 12}:${String(mm).padStart(2, '0')} ${hh >= 12 ? 'PM' : 'AM'}`; };
+  const extNom = {}, extHr = {};
+  dias.slice(-30).forEach(d => Object.keys(d.ext || {}).forEach(k => { if (k === '_h') return; const h = d.ext._h && d.ext._h[k]; if (h != null && h < 24) extHr[k] = h; if (d.extN && d.extN[k]) extNom[k] = d.extN[k]; }));
+  const extClaves = Object.keys(extHr).sort((a, b) => extHr[a] - extHr[b] || a.localeCompare(b));
+  const nomExt = k => extNom[k] || k.replace(/^ext_/, '').replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+  const horaNum = t => { const m = /(\d+):(\d+)\s*(AM|PM)/i.exec(t || ''); if (!m) return 99; return (+m[1] % 12) + (/PM/i.test(m[3]) ? 12 : 0) + (+m[2]) / 60; };
+  const extCard = (d, k, esHoyPanel) => {
+    const nums = d && d.ext && d.ext[k];
+    const cont = nums ? `<span class="bolas">${nums.map((n, i) => bola(f2(n), ' p' + (i + 1))).join('')}</span>` : (esHoyPanel ? '<span class="pend">Pendiente</span>' : '<span class="pend">Sin resultado guardado</span>');
+    return `<div class="tarjeta"><h3>🌎 ${esc(nomExt(k))}</h3><div class="hora">${esc(horaTxtDe(extHr[k]))}</div><p>${cont}</p></div>`;
+  };
+  const tarjetasDe = (d, c, esHoyPanel = false) => LOTERIAS.filter(l => series[l.clave].length).map(l => {
     const nums = d && d.quinielas[l.clave];
     const marc = d ? marcadosRadar(d.fecha, l.clave) : new Set();
     const cont = nums ? `<span class="bolas">${nums.map((n, i) => bola(f2(n), (nums.length === 3 ? ' p' + (i + 1) : '') + claseMarca(d.fecha, l.clave, n) + (c[n] && c[n].length >= 2 ? ' rep' : ''))).join('')}</span>` : (() => { const u = series[l.clave][series[l.clave].length - 1]; return `<span class="pend">Pendiente</span>` + (u ? `<span class="ult">Último (${esc(fechaCorta(u.fecha))}): ${u.nums.map(n => f2(n)).join(' · ')}</span>` : ''); })();
-    return `<div class="tarjeta" data-k="${esc(l.clave)}"><button type="button" class="fav" aria-label="Marcar ${esc(l.nombre)} como favorita" title="Favorita">☆</button><h3><a href="${url(`/loterias/${l.slug}/`)}">${esc(l.nombre)}</a></h3><div class="hora">${esc(horaHoy(l))}</div><p>${cont}</p></div>`;
-  }).join('');
+    return { h: horaNum(horaHoy(l)), html: `<div class="tarjeta" data-k="${esc(l.clave)}"><button type="button" class="fav" aria-label="Marcar ${esc(l.nombre)} como favorita" title="Favorita">☆</button><h3><a href="${url(`/loterias/${l.slug}/`)}">${esc(l.nombre)}</a></h3><div class="hora">${esc(horaHoy(l))}</div><p>${cont}</p></div>` };
+  }).concat(extClaves.map(k => ({ h: extHr[k], html: extCard(d, k, esHoyPanel) }))).map((x, i) => ({ ...x, i })).sort((x, y) => x.h - y.h || x.i - y.i).map(x => x.html).join('');
   const repsDe = (rep, cuando, marc = new Set()) => rep.length ? `<h2>⚡ Repetidos en varias loterías ${cuando}</h2><div class="tabla"><table><tr><th>Número</th><th>Salió en</th></tr>${rep.map(([n, ks]) => `<tr><td><a href="${url(`/numeros/${f2(n)}/`)}">${bola(f2(n), (marc.has(+n) ? ' ya' : '') + ' rep')}</a></td><td>${ks.map(k => esc(nombre(k))).join(', ')}</td></tr>`).join('')}</table></div>` : '';
 
   const conteo = conteoDe(dia);
-  const tarjetas = tarjetasDe(dia, conteo);
+  const tarjetas = tarjetasDe(dia, conteo, true);
   const herr = (ico, t, d, r) => `<a class="tarjeta herr" href="${url(r)}"><h3>${ico} ${esc(t)}</h3><p class="hora">${esc(d)}</p></a>`;
   const herramientasEsp = `${herr('🎯', 'Jugadas de Kino y Loto 5', 'Los números calientes de cada juego, con su récord real contra el azar.', '/jugadas-especiales/')}${herr('🎟️', 'Generador de tickets', 'Combinaciones al azar, calientes o atrasadas, ya con el rango de cada juego.', '/generador/')}${herr('🔬', '¿Le ganan al azar?', 'El laboratorio prueba cada juego contra el azar puro, sin promesas.', '/laboratorio/')}${herr('📚', 'Todos los juegos', 'Historial y últimos sorteos de Kino, Loto, Loto 5, Pega 3 y las cuartetas.', '/juegos/')}<a class="tarjeta herr" href="https://t.me/reydis_resultados" target="_blank" rel="noopener"><h3>📲 Canal de Telegram</h3><p class="hora">Recibe los resultados apenas salen. Gratis, solo información.</p></a>`;
 
@@ -1098,22 +1110,6 @@ function paginaInicio(dias, series) {
     return `<div class="rejilla">${tarjK.join('').replace(/__SPAN__/g, Math.min(3, Math.ceil((n + 5) / 4)))}${conR.join('')}${sinR.join('')}${herramientasEsp}</div>`;
   };
   const reps = repsDe(repetidosDe(conteo), 'hoy', marcadosRadar(hoy));
-  // 🌎 Otras loterías (Haití Bolet, Georgia, New Jersey, Texas, Loteka Tarde…): solo consulta, no entran en predicciones
-  const horaTxtDe = h => { const m = Math.round(h * 60), hh = Math.floor(m / 60) % 24, mm = m % 60; return `${hh % 12 || 12}:${String(mm).padStart(2, '0')} ${hh >= 12 ? 'PM' : 'AM'}`; };
-  const extNom = {}, extHr = {};
-  dias.slice(-30).forEach(d => Object.keys(d.ext || {}).forEach(k => { if (k === '_h') return; const h = d.ext._h && d.ext._h[k]; if (h != null && h < 24) extHr[k] = h; if (d.extN && d.extN[k]) extNom[k] = d.extN[k]; }));
-  const extClaves = Object.keys(extHr).sort((a, b) => extHr[a] - extHr[b] || a.localeCompare(b));
-  const nomExt = k => extNom[k] || k.replace(/^ext_/, '').replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
-  const extSec = (d, esHoyPanel) => {
-    if (!extClaves.length) return '';
-    const cards = extClaves.map(k => {
-      const nums = d && d.ext && d.ext[k];
-      const cont = nums ? `<span class="bolas">${nums.map((n, i) => bola(f2(n), ' p' + (i + 1))).join('')}</span>` : (esHoyPanel ? '<span class="pend">Pendiente</span>' : '<span class="pend">Sin resultado guardado</span>');
-      return `<div class="tarjeta"><h3>${esc(nomExt(k))}</h3><div class="hora">${esc(horaTxtDe(extHr[k]))}</div><p>${cont}</p></div>`;
-    }).join('');
-    return `<h2>🌎 Otras loterías · Haití, Georgia, New Jersey, Texas y más</h2><p class="leyenda">Solo para consultar: no entran en las predicciones ni en los palés.</p><div class="rejilla">${cards}</div>`;
-  };
-
   let previo = '';
   if (prev) {
     const ayer = new Date(hoy + 'T12:00:00Z'); ayer.setUTCDate(ayer.getUTCDate() - 1);
@@ -1127,8 +1123,8 @@ function paginaInicio(dias, series) {
   const ayerFecha = (() => { const a = new Date(hoy + 'T12:00:00Z'); a.setUTCDate(a.getUTCDate() - 1); return a.toISOString().slice(0, 10); })();
   const antesFecha = (() => { const a = new Date(hoy + 'T12:00:00Z'); a.setUTCDate(a.getUTCDate() - 2); return a.toISOString().slice(0, 10); })();
   const rotuloDia = (d, i) => d.fecha === ayerFecha ? 'Ayer' : d.fecha === antesFecha ? 'Anteayer' : fechaCorta(d.fecha);
-  const paneles = [{ r: 'Hoy', html: `<div class="rejilla">${tarjetas || '<p>Todavía no hay resultados.</p>'}</div>${extSec(dia, true)}${reps}` }]
-    .concat(anteriores.map((d, i) => { const c = conteoDe(d); return { r: rotuloDia(d, i), html: `<p class="leyenda">Resultados del ${esc(fechaLarga(d.fecha))}.</p><div class="rejilla">${tarjetasDe(d, c)}</div>${extSec(d, false)}${repsDe(repetidosDe(c), 'ese día', marcadosRadar(d.fecha))}` }; }));
+  const paneles = [{ r: 'Hoy', html: `<div class="rejilla">${tarjetas || '<p>Todavía no hay resultados.</p>'}</div>${reps}` }]
+    .concat(anteriores.map((d, i) => { const c = conteoDe(d); return { r: rotuloDia(d, i), html: `<p class="leyenda">Resultados del ${esc(fechaLarga(d.fecha))}.</p><div class="rejilla">${tarjetasDe(d, c)}</div>${repsDe(repetidosDe(c), 'ese día', marcadosRadar(d.fecha))}` }; }));
   const selectorDias = paneles.length > 1
     ? `<div class="dtabs" role="tablist" aria-label="Día">${paneles.map((x, i) => `<button type="button" role="tab" class="${i ? '' : 'on'}" data-t="${i}">${esc(x.r)}</button>`).join('')}</div>` + paneles.map((x, i) => `<div class="dpan" data-p="${i}"${i ? ' hidden' : ''}>${x.html}</div>`).join('') +
       `<script>(function(){var b=document.querySelectorAll('.dtabs button');b.forEach(function(x){x.addEventListener('click',function(){var t=x.getAttribute('data-t');b.forEach(function(y){y.classList.toggle('on',y===x)});document.querySelectorAll('.dpan').forEach(function(q){q.hidden=q.getAttribute('data-p')!==t})})})})();</script>`
