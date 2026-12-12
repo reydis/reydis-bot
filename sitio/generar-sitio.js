@@ -460,7 +460,27 @@ function backtestPalesSuper(dias) {
 // 🧪 ¿Cambia algo jugar con menos números (2, 3, 4 o 5) o con menos loterías? Solo registro.
 // Mide dinero real: cuánto se juega y cuánto vuelve (palé 1000/1000/100 por RD$1, súper palé 3000, tripleta 20000 con 3 y 100 con 2), contra números al azar.
 // "top8" = las 8 loterías donde mejor salieron los números de ese método en los 30 días ANTERIORES (nunca mira el futuro); "azar8" = 8 loterías al azar.
-function backtestSeleccion(dias) { // FASE 1: ¿cuánto saca la suerte pura eligiendo las 8 mejores loterías? (solo registro privado)
+// Une el historial de enloteria (CSV bajado de su portal) a los días de la base, SOLO para las pruebas privadas de Jugadas 3. No cambia nada de lo publicado.
+function diasAmpliados(dias) {
+  let H; try { H = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, 'datos', 'historial-3.json'), 'utf8')); } catch (e) { console.log('[HIST3] sin archivo:', e.message); return dias; }
+  const extH = {}; for (const d of dias) { const eh = (d.ext && d.ext._h) || {}; for (const k of Object.keys(eh)) if (eh[k] != null) extH[k] = eh[k]; }
+  const horaFija = { ext_georgia_noche: 24.6, ext_new_jersey_noche: 24 };
+  const porFecha = new Map(dias.map(d => [d.fecha, { ...d, quinielas: { ...d.quinielas }, qps: { ...d.qps }, angH: { ...d.angH }, ext: { ...(d.ext || {}), _h: { ...((d.ext && d.ext._h) || {}) } } }]));
+  let nuevos = 0, rellenos = 0;
+  for (const [fecha, reg] of Object.entries(H)) {
+    let d = porFecha.get(fecha); if (!d) { d = { fecha, quinielas: {}, qps: {}, angH: {}, ext: { _h: {} }, otros: [] }; porFecha.set(fecha, d); nuevos++; }
+    for (const [k, nums] of Object.entries(reg)) {
+      if (k.startsWith('q:')) { const c = k.slice(2); if (!d.quinielas[c]) { d.quinielas[c] = nums; d.qps[c] = nums; rellenos++; } }
+      else if (k.startsWith('h:')) { const h = +k.slice(2); if (!d.angH[h]) { d.angH[h] = nums; rellenos++; } }
+      else if (k.startsWith('e:')) { const e = k.slice(2); if (!d.ext[e]) { d.ext[e] = nums; const hh = extH[e] != null ? extH[e] : horaFija[e]; if (hh != null) d.ext._h[e] = hh; rellenos++; } }
+    }
+  }
+  const lista = [...porFecha.values()].sort((a, b) => (a.fecha < b.fecha ? -1 : 1));
+  console.log(`[HIST3] ${lista.length} días (${nuevos} días nuevos, ${rellenos} sorteos añadidos) · ${lista[0].fecha} → ${lista[lista.length - 1].fecha}`);
+  return lista;
+}
+
+function backtestSeleccion(diasBase) { const dias = diasAmpliados(diasBase); // FASE 1: ¿cuánto saca la suerte pura eligiendo las 8 mejores loterías? (solo registro privado)
   const hh = t => { const m = /(\d+):(\d+)\s*(AM|PM)/i.exec(t || ''); if (!m) return null; let h = +m[1] % 12; if (/PM/i.test(m[3])) h += 12; return h + (+m[2]) / 60; };
   const horaDe = {}; for (const l of LOTERIAS) horaDe[l.clave] = hh(l.hora);
   let sem = 4242; const rnd = () => { sem |= 0; sem = (sem + 0x6D2B79F5) | 0; let t = Math.imul(sem ^ (sem >>> 15), 1 | sem); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -474,8 +494,9 @@ function backtestSeleccion(dias) { // FASE 1: ¿cuánto saca la suerte pura elig
   const regs = [];
   for (const d of dias) {
     const hs = Object.keys(d.angH || {}).map(Number).filter(h => h < corte); if (hs.length < 3) continue;
-    const draws = []; for (const [k, nums] of Object.entries(d.qps || {})) { const m = /^ang_(\d+)$/.exec(k); const h = m ? +m[1] : horaDe[k]; if (h != null && h >= desde && nums && nums.length >= 3) draws.push({ k, h, nums: nums.slice(0, 3) }); }
-    const eh = (d.ext && d.ext._h) || {}; for (const [k, nums] of Object.entries(d.ext || {})) { if (k === '_h') continue; const h = eh[k]; if (h != null && h >= desde && nums.length >= 3) draws.push({ k, h, nums: nums.slice(0, 3) }); }
+    const draws = []; for (const [k, nums] of Object.entries(d.qps || {})) { if (/^ang_\d+$/.test(k)) continue; const h = horaDe[k]; if (h != null && h >= desde && nums && nums.length >= 3) draws.push({ k, h, nums: nums.slice(0, 3) }); }
+    for (const [hk, nums] of Object.entries(d.angH || {})) { const h = +hk; if (h >= desde && h < 24 && nums && nums.length >= 3) draws.push({ k: 'ang_' + h, h, nums: nums.slice(0, 3) }); }
+    const eh = (d.ext && d.ext._h) || {}; for (const [k, nums] of Object.entries(d.ext || {})) { if (k === '_h') continue; const h = eh[k]; if (h != null && h >= desde && h < 24 && nums.length >= 3) draws.push({ k, h, nums: nums.slice(0, 3) }); }
     if (draws.length < 8) continue;
     const pts = new Map(); hs.forEach(h => d.angH[h].forEach((n, i) => pts.set(n, (pts.get(n) || 0) + (PESOS[i] || 0))));
     const ang = [...pts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(x => x[0]); const i = idx.get(d.fecha);
