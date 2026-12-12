@@ -2642,7 +2642,7 @@ app.get('/api/backfill-anguila', async (req, res) => {
       await pausa(800);
     }
     if (desde && hasta) {
-      const ENL = [['anguilla-10am', 'anguila_m'], ['anguilla-1pm', 'anguila_t'], ['anguilla-6pm', 'anguila_n'], ['anguilla-9pm', 'anguila_nn'], ...ANGUILA_HORA_LIST.map(x => [x[4], x[0]])];
+      const ENL = [['anguilla-10am', 'anguila_m'], ['anguilla-1pm', 'anguila_t'], ['anguilla-6pm', 'anguila_n'], ['anguilla-9pm', 'anguila_nn'], ...ANGUILA_HORA_LIST.map(x => [x[4], x[0]]), ...EXTRA_LOT_LIST.map(x => [x[3], x[0]])];
       for (const f of listaFechas(desde, hasta)) {
         if (f >= hoy) continue;
         let n = 0;
@@ -2676,7 +2676,8 @@ app.get('/api/backfill-anguila', async (req, res) => {
       base.anguilas = { ...crearAnguilasHora(), ...(base.anguilas || {}) };
       let cambio = false;
       for (const [k, nums] of Object.entries(datos[f])) {
-        if (k.startsWith('ang_')) {
+        if (k.startsWith('ang_') || k.startsWith('ext_')) {
+          if (!base.anguilas[k]) base.anguilas[k] = { nombre: k, hora: '', numeros: [], estado: 'pendiente' };
           if (!base.anguilas[k].numeros || base.anguilas[k].numeros.length < 3) { base.anguilas[k] = { ...base.anguilas[k], numeros: nums, estado: 'disponible' }; horas++; cambio = true; }
           continue;
         }
