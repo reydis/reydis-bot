@@ -4446,15 +4446,15 @@ async function kinoDiaExtra() {
   await ojoEnviar(`🎰 <b>Ticket extra del Súper Kino de hoy</b> (${horaKinoDe(hoy)})\nMétodo nuevo: los números que ya salieron en las quinielas de hoy.\n\n` + rcKino(hoy, [{ metodo: 'numeros del dia', numeros: nums }]) + `\n<i>Es un ticket más (RD$${KINO_TICKET.precio}). Mañana te digo cuántos acertó, junto a los otros 4. /kinohistorial</i>`);
 }
 // ── 🔺 JUGADAS 3 DEMO (desde 13 dic 2026): torneo de 60 días con 3 números ──
-// 4 boletos de 3 números (Radar, Anguila, Calientes de las 8, Azar como control). Cada uno juega SOLO la Tripleta (los 3 números juntos, 1 tripleta por lotería)
+// 4 boletos de 3 números (Radar, Anguila, Calientes de las 8, Azar como control). Cada uno juega Palé (3 parejas), Súper Palé (3 parejas) y Tripleta (1 tripleta)
 // en las MISMAS 8 loterías fijas (las 8 loterías grandes de la lista con sorteo entre 1:00 PM y 9:00 PM; King queda fuera hasta confirmar su hora). Reglas fijas: no se cambian durante los 60 días.
-// Cada método tiene 1 banco demo de RD$1,000. Si un banco no alcanza para el día, se recarga solo RD$1,000 y la recarga queda anotada: la ganancia real es cobrado − jugado, no el saldo.
+// Cada método tiene 3 bancos demo de RD$1,000 (uno por juego). Si un banco no alcanza para el día, se recarga solo RD$1,000 y la recarga queda anotada: la ganancia real es cobrado − jugado, no el saldo.
 // Se guarda en tickets: origen 'j3-demo' (una fila por método y juego; metodo = "metodo|juego|loterías") y origen 'j3-recarga' (una fila por recarga).
 const J3 = { desde: '2026-12-13', banca: 1000, recarga: 1000, armarMin: 12 * 60 + 5, armarMax: 13 * 60, tope: 23 * 60 + 30,
   loterias: ['florida_d', 'gana_mas', 'new_york_t', 'suerte_t2', 'laprimera_n', 'loteka', 'leidsa', 'nacional'], // en orden de hora (el Súper Palé empareja cada una con la siguiente)
   palePaga: { '0-1': 1000, '0-2': 1000, '1-2': 100 }, superPaga: 3000, tripPaga: { 3: 20000, 2: 100 } };
 const J3_METODOS = [['radar', 'RADAR'], ['anguila', 'ANGUILA'], ['calientes', 'CALIENTES 8'], ['azar', 'AZAR (CONTROL)']];
-const J3_JUEGOS = [['tripleta', 'TRIPLETA']]; // Jugadas 3 solo juega la Tripleta (los 3 números juntos); el Palé y el Súper Palé son de Jugadas 1 y 2
+const J3_JUEGOS = [['pale', 'PALÉ'], ['super', 'SÚPER PALÉ'], ['tripleta', 'TRIPLETA']];
 const j3f = n => String(n).padStart(2, '0');
 const j3Comb = (a, k) => { const r = []; const f = (i, cur) => { if (cur.length === k) { r.push(cur.slice()); return; } for (let j = i; j < a.length; j++) { cur.push(a[j]); f(j + 1, cur); cur.pop(); } }; f(0, []); return r; };
 function j3Costo(juego, n) { return juego === 'pale' ? 3 * n : juego === 'super' ? 3 * (n >= 3 ? n : n === 2 ? 1 : 0) : n; }
@@ -4518,14 +4518,14 @@ async function j3Armar() { // una vez al día entre las 12:05 PM y la 1:00 PM, c
   }
   await marcarEnviado('j3-ticket');
   const costoMet = J3_JUEGOS.reduce((s, [jg]) => s + j3Costo(jg, J3.loterias.length), 0);
-  const L = [rcLinea('='), rcCentro('REYDIS RADAR PRO'), rcCentro('JUGADAS 3 · TRIPLETA · DEMO'), rcLinea('='), rcDer('FECHA', rcFecha(hoy)), rcLinea()];
+  const L = [rcLinea('='), rcCentro('REYDIS RADAR PRO'), rcCentro('JUGADAS 3 · DEMO'), rcLinea('='), rcDer('FECHA', rcFecha(hoy)), rcLinea()];
   for (const [m, nom] of J3_METODOS) L.push(nom, ' ' + pick[m].map(j3f).join('  '), '');
   L.pop(); L.push(rcLinea(), 'LAS 8 LOTERÍAS DE HOY:');
   for (const k of J3.loterias) L.push(rcDer(' ' + j3Nombre(k).slice(0, 20), (estado.sorteos[k] && estado.sorteos[k].hora) || ''));
-  L.push(rcLinea(), rcDer('TRIPLETA x 8 LOTERÍAS', dinero(costoMet)), rcDer('TOTAL DEL DÍA (4)', dinero(costoMet * J3_METODOS.length)));
+  L.push(rcLinea(), rcDer('POR MÉTODO', dinero(costoMet)), rcDer(' Palé (3 parejas)', dinero(j3Costo('pale', 8))), rcDer(' Súper (3 parejas)', dinero(j3Costo('super', 8))), rcDer(' Tripleta', dinero(j3Costo('tripleta', 8))), rcDer('TOTAL DEL DÍA', dinero(costoMet * J3_METODOS.length)));
   if (recargas.length) L.push(rcCentro(`${recargas.length} RECARGA(S) DE BANCO`));
   L.push(rcLinea('='), rcCentro('SOLO PRÁCTICA · SIN DINERO'), rcLinea('='));
-  await ojoEnviar(rcEnvolver(L) + `\n<i>Un solo boleto por método (la tripleta de los 3 números), mismas 8 loterías para todos. Cuando salgan te digo cómo le fue a cada uno. /demo</i>`);
+  await ojoEnviar(rcEnvolver(L) + `\n<i>Un solo boleto por método, mismas 8 loterías para todos. Cuando salgan te digo cómo le fue a cada uno. /demo</i>`);
 }
 async function j3Liquidar() { // cuando salen las 8 loterías (o a las 11:30 PM): aciertos y pago de cada boleto, un solo mensaje por día
   const filas = await j3Filas(), pend = filas.filter(f => f.origen === 'j3-demo' && !f.revisado); if (!pend.length) return;
@@ -4549,7 +4549,7 @@ async function j3Liquidar() { // cuando salen las 8 loterías (o a las 11:30 PM)
       const x = por[m]; if (!x) continue; let jug = 0, cob = 0; for (const jg of Object.keys(x.jg)) { jug += x.jg[jg].costo; cob += x.jg[jg].pago; }
       jugT += jug; cobT += cob;
       const acum = J3_JUEGOS.reduce((s, [g]) => s + bancos[m + '|' + g].cob - bancos[m + '|' + g].jug, 0);
-      L.push(`${nom}  ${x.p.map(j3f).join(' ')}`, rcDer(' Loterías con premio', String(x.jg.tripleta.ac)), rcDer(' Jugó / cobró', `${dinero(jug)} / ${dinero(cob)}`), rcDer(' Acumulado', signoRD(acum)), '');
+      L.push(`${nom}  ${x.p.map(j3f).join(' ')}`, rcDer(' Palé · Súper · Tripleta', `${x.jg.pale.ac}·${x.jg.super.ac}·${x.jg.tripleta.ac}`), rcDer(' Jugó / cobró', `${dinero(jug)} / ${dinero(cob)}`), rcDer(' Acumulado', signoRD(acum)), '');
     }
     L.pop(); L.push(rcLinea(), rcDer('TOTAL DEL DÍA', `${dinero(jugT)} / ${dinero(cobT)}`));
     if (faltan) L.push(rcCentro(`${faltan} LOTERÍA(S) SIN RESULTADO`));
