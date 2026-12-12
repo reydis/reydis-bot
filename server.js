@@ -4519,10 +4519,10 @@ async function j3Armar() { // una vez al día entre las 12:05 PM y la 1:00 PM, c
   await marcarEnviado('j3-ticket');
   const costoMet = J3_JUEGOS.reduce((s, [jg]) => s + j3Costo(jg, J3.loterias.length), 0);
   const L = [rcLinea('='), rcCentro('REYDIS RADAR PRO'), rcCentro('JUGADAS 3 · DEMO'), rcLinea('='), rcDer('FECHA', rcFecha(hoy)), rcLinea()];
-  for (const [m, nom] of J3_METODOS) L.push(nom, ' ' + pick[m].map(j3f).join('  '), '');
-  L.pop(); L.push(rcLinea(), 'LAS 8 LOTERÍAS DE HOY:');
+  for (const [m, nom] of J3_METODOS) { const q = pick[m].map(j3f); L.push(nom, ' ' + q.join('  '), ` Parejas: ${q[0]}-${q[1]} ${q[0]}-${q[2]} ${q[1]}-${q[2]}`, ` Tripleta: ${q.join('-')}`, ''); }
+  L.pop(); L.push(rcLinea(), 'JUEGA ESOS NÚMEROS EN CADA UNA:');
   for (const k of J3.loterias) L.push(rcDer(' ' + j3Nombre(k).slice(0, 20), (estado.sorteos[k] && estado.sorteos[k].hora) || ''));
-  L.push(rcLinea(), rcDer('POR MÉTODO', dinero(costoMet)), rcDer(' Palé (3 parejas)', dinero(j3Costo('pale', 8))), rcDer(' Súper (3 parejas)', dinero(j3Costo('super', 8))), rcDer(' Tripleta', dinero(j3Costo('tripleta', 8))), rcDer('TOTAL DEL DÍA', dinero(costoMet * J3_METODOS.length)));
+  L.push(rcLinea(), 'PALÉ: las 3 parejas, en cada lotería.', 'SÚPER: las 3 parejas, en cada par de', ' loterías seguidas de la lista', ' (la última con la primera).', 'TRIPLETA: los 3 juntos, en cada una.', rcLinea(), rcDer('POR MÉTODO', dinero(costoMet)), rcDer(' Palé (3 parejas)', dinero(j3Costo('pale', 8))), rcDer(' Súper (3 parejas)', dinero(j3Costo('super', 8))), rcDer(' Tripleta', dinero(j3Costo('tripleta', 8))), rcDer('TOTAL DEL DÍA', dinero(costoMet * J3_METODOS.length)));
   if (recargas.length) L.push(rcCentro(`${recargas.length} RECARGA(S) DE BANCO`));
   L.push(rcLinea('='), rcCentro('SOLO PRÁCTICA · SIN DINERO'), rcLinea('='));
   await ojoEnviar(rcEnvolver(L) + `\n<i>Un solo boleto por método, mismas 8 loterías para todos. Cuando salgan te digo cómo le fue a cada uno. /demo</i>`);
