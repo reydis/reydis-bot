@@ -455,6 +455,50 @@ function backtestPalesSuper(dias) {
   }
   return out;
 }
+// 🧪 ¿Cambia algo jugar con menos números (2, 3, 4 o 5) o con menos loterías? Solo registro.
+// Mide dinero real: cuánto se juega y cuánto vuelve (palé 1000/1000/100 por RD$1, súper palé 3000, tripleta 20000 con 3 y 100 con 2), contra números al azar.
+// "top8" = las 8 loterías donde mejor salieron los números de ese método en los 30 días ANTERIORES (nunca mira el futuro); "azar8" = 8 loterías al azar.
+function backtestTamano(dias) {
+  const hh = t => { const m = /(\d+):(\d+)\s*(AM|PM)/i.exec(t || ''); if (!m) return null; let h = +m[1] % 12; if (/PM/i.test(m[3])) h += 12; return h + (+m[2]) / 60; };
+  const horaDe = {}; for (const l of LOTERIAS) horaDe[l.clave] = hh(l.hora);
+  let sem = 4242; const rnd = () => { sem |= 0; sem = (sem + 0x6D2B79F5) | 0; let t = Math.imul(sem ^ (sem >>> 15), 1 | sem); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const azarK = k => { const x = new Set(); while (x.size < k) x.add(Math.floor(rnd() * 100)); return [...x]; };
+  const comb = (a, k) => { const r = []; const f = (i, cur) => { if (cur.length === k) { r.push(cur.slice()); return; } for (let j = i; j < a.length; j++) { cur.push(a[j]); f(j + 1, cur); cur.pop(); } }; f(0, []); return r; };
+  const PP = { '0-1': 1000, '0-2': 1000, '1-2': 100 };
+  const pagoPale = (pk, draws) => { let jug = 0, cob = 0; const pr = comb(pk, 2); for (const d of draws) { jug += pr.length; for (const [a, b] of pr) { const ia = d.nums.indexOf(a), ib = d.nums.indexOf(b); if (ia >= 0 && ib >= 0 && ia !== ib) cob += PP[[ia, ib].sort().join('-')] || 0; } } return [jug, cob]; };
+  const pagoSuper = (pk, draws) => { const D = draws.slice().sort((x, y) => x.h - y.h), n = D.length; const lp = n >= 3 ? D.map((x, i) => [x, D[(i + 1) % n]]) : n === 2 ? [[D[0], D[1]]] : []; const pr = comb(pk, 2); let jug = lp.length * pr.length, cob = 0; for (const [X, Y] of lp) for (const [a, b] of pr) if ((X.nums[0] === a && Y.nums[0] === b) || (X.nums[0] === b && Y.nums[0] === a)) cob += 3000; return [jug, cob]; };
+  const pagoTrip = (pk, draws) => { const tr = comb(pk, 3); let jug = 0, cob = 0; for (const d of draws) { jug += tr.length; const set = new Set(d.nums); for (const t of tr) { const m = t.filter(x => set.has(x)).length; if (m === 3) cob += 20000; else if (m === 2) cob += 100; } } return [jug, cob]; };
+  const JUEGOS = { 'Palé': pagoPale, 'Súper palé': pagoSuper, 'Tripleta': pagoTrip };
+  const desde = 13, corte = 12, idx = new Map(dias.map((d, i) => [d.fecha, i]));
+  const regs = [];
+  for (const d of dias) {
+    const hs = Object.keys(d.angH || {}).map(Number).filter(h => h < corte); if (hs.length < 3) continue;
+    const draws = []; for (const [k, nums] of Object.entries(d.qps)) { const m = /^ang_(\d+)$/.exec(k); const h = m ? +m[1] : horaDe[k]; if (h != null && h >= desde && nums && nums.length >= 3) draws.push({ k, h, nums: nums.slice(0, 3) }); }
+    if (draws.length < 8) continue;
+    const pts = new Map(); hs.forEach(h => d.angH[h].forEach((n, i) => pts.set(n, (pts.get(n) || 0) + (PESOS[i] || 0))));
+    const ang = [...pts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).map(x => x[0]); const i = idx.get(d.fecha);
+    regs.push({ fecha: d.fecha, draws, ranked: { Anguila: ang.length === 5 ? ang : null, Radar: i >= 10 ? topN(puntajes(dias, i)) : null } });
+  }
+  const out = [`[TAMANO] ${regs.length} días con sorteos desde las ${desde}:00 (mínimo 8 sorteos)`];
+  const SIMS = 150;
+  for (const metodo of ['Anguila', 'Radar']) {
+    const R = regs.filter(r => r.ranked[metodo]);
+    // marcador de cada lotería en los 30 días anteriores: ¿salieron 2 o más de los 5 números de ese método en su sorteo?
+    const historia = []; const subs = R.map(r => { const sc = {}; for (const h of historia.slice(-30)) for (const k of Object.keys(h)) sc[k] = (sc[k] || 0) + h[k]; const top8 = r.draws.slice().sort((x, y) => (sc[y.k] || 0) - (sc[x.k] || 0) || x.h - y.h).slice(0, 8); const fl = {}; for (const d of r.draws) fl[d.k] = d.nums.filter(n => r.ranked[metodo].includes(n)).length >= 2 ? 1 : 0; historia.push(fl); return top8; });
+    for (const juego of Object.keys(JUEGOS)) {
+      const f = JUEGOS[juego];
+      for (const k of juego === 'Tripleta' ? [3, 4, 5] : [2, 3, 4, 5]) {
+        const medir = (modo) => { let J = 0, C = 0; R.forEach((r, i) => { const pk = r.ranked[metodo].slice(0, k); const draws = modo === 'todas' ? r.draws : modo === 'top8' ? subs[i] : r.draws.slice().sort(() => rnd() - 0.5).slice(0, 8); const [j, c] = f(pk, draws); J += j; C += c; }); return [J, C]; };
+        const [J, C] = medir('todas'), [J8, C8] = medir('top8');
+        let a8 = 0; for (let s = 0; s < 40; s++) { const [j, c] = medir('azar8'); a8 += c / j; } a8 /= 40;
+        const sims = []; for (let s = 0; s < SIMS; s++) { let j = 0, c = 0; for (const r of R) { const [jj, cc] = f(azarK(k), r.draws); j += jj; c += cc; } sims.push(c / j); }
+        const med = sims.reduce((a, b) => a + b, 0) / SIMS, sd = Math.sqrt(sims.reduce((a, b) => a + (b - med) ** 2, 0) / SIMS);
+        out.push(`[TAMANO] ${metodo} · ${juego} · ${k} números: ${R.length} días · todas las loterías jugado RD$${J} cobrado RD$${C} (vuelve ${(100 * C / J).toFixed(0)}%) · azar ${(100 * med).toFixed(0)}% ± ${(100 * sd).toFixed(0)} · 8 loterías (top 30d) jugado RD$${J8} cobrado RD$${C8} (${(100 * C8 / J8).toFixed(0)}%) · 8 al azar ${(100 * a8).toFixed(0)}%`);
+      }
+    }
+  }
+  return out;
+}
 const topN = (pts, k = K_RADAR) => pts.map((p, n) => ({ n, p })).sort((a, b) => b.p - a.p || a.n - b.n).slice(0, k).map(x => x.n);
 // Anguila de cada hora que Loteka vende en palé y súper palé (mismas claves que server.js: ANGUILAS_PALE). Se suman a las 20 quinielas SOLO en palé y súper palé.
 const ANGUILAS_PS = { ang_16: 'Anguila 4:00 PM', ang_17: 'Anguila 5:00 PM', ang_19: 'Anguila 7:00 PM', ang_20: 'Anguila 8:00 PM', ang_22: 'Anguila 10:00 PM' };
@@ -2902,6 +2946,7 @@ async function main() {
     try { const cA = dias.filter(d => Object.keys(d.qps).length > Object.keys(d.quinielas).length); console.log(`[ANGUILAS] días con Anguila por hora: ${cA.length} de ${dias.length}` + (cA.length ? ` · último día: ${Object.keys(cA[cA.length - 1].qps).filter(k => ANGUILAS_PS[k]).map(k => k + '=' + cA[cA.length - 1].qps[k].join('-')).join(' ')} (primero ${cA[0].fecha}, último ${cA[cA.length - 1].fecha}; hoy: ${Object.keys((dias.find(d => d.fecha === fechaRD()) || { qps: {}, quinielas: {} }).qps).filter(k => ANGUILAS_PS[k]).join(',') || 'ninguna'})` : '')); } catch (e) {}
     try { backtestPalesSuper(dias).forEach(l => console.log(l)); } catch (e) { console.log('[BACKTEST-PS] error', e.message); }
     try { backtestAnguilas(dias).forEach(l => console.log(l)); } catch (e) { console.log('[BACKTEST-ANG] error', e.message); }
+    try { backtestTamano(dias).forEach(l => console.log(l)); } catch (e) { console.log('[TAMANO] error', e.message); }
     try { const hd = dias.find(d => d.fecha === fechaRD()); if (hd) console.log('[HOY] ' + hd.fecha + ' ' + Object.entries(hd.quinielas).map(([k, n]) => k + '=' + n.join('-')).join(' ')); } catch (e) { /* solo diagnóstico */ }
     try { // ¿un palé / súper palé que sale hoy vuelve a salir 1 o 2 días después? (todas las parejas, comparado con el azar)
       const ms = f => Date.parse(f + 'T12:00:00Z'), fm = m => new Date(m).toISOString().slice(0, 10);
