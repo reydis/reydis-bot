@@ -167,7 +167,7 @@ function preparar(filas) {
     const angH = {}; // todas las Anguila por hora del día: { hora en 24 h: [3 números] } (solo para pruebas)
     for (const [k, v] of Object.entries(f.anguilas || {})) { const m = /^ang_(\d+)$/.exec(k); const nums = m && numsValidos(v && v.numeros); if (nums) angH[parseInt(m[1], 10)] = nums; }
     const ext = {}; // loterías extra solo-historial (Georgia, NJ, Haití, Loteka Tarde, Real Noche, LoteDom Noche)
-    for (const [k, v] of Object.entries(f.anguilas || {})) { if (/^ext_/.test(k)) { const nums = numsValidos(v && v.numeros); if (nums) ext[k] = nums; } }
+    for (const [k, v] of Object.entries(f.anguilas || {})) { if (/^ext_/.test(k)) { const nums = numsValidos(v && v.numeros); if (nums) { const mh = /(\d+):(\d+)\s*(AM|PM)/i.exec((v && v.hora) || ''); let h = null; if (mh) { h = (+mh[1]) % 12 + (/PM/i.test(mh[3]) ? 12 : 0) + (+mh[2]) / 60; } ext[k] = nums; (ext._h = ext._h || {})[k] = h; } } }
     if (Object.keys(quinielas).length || otros.length) dias.push({ fecha: f.fecha, quinielas, qps, angH, ext, otros });
   }
   dias.sort((a, b) => a.fecha.localeCompare(b.fecha));
@@ -460,6 +460,66 @@ function backtestPalesSuper(dias) {
 // 🧪 ¿Cambia algo jugar con menos números (2, 3, 4 o 5) o con menos loterías? Solo registro.
 // Mide dinero real: cuánto se juega y cuánto vuelve (palé 1000/1000/100 por RD$1, súper palé 3000, tripleta 20000 con 3 y 100 con 2), contra números al azar.
 // "top8" = las 8 loterías donde mejor salieron los números de ese método en los 30 días ANTERIORES (nunca mira el futuro); "azar8" = 8 loterías al azar.
+function backtestSeleccion(dias) { // FASE 1: ¿cuánto saca la suerte pura eligiendo las 8 mejores loterías? (solo registro privado)
+  const hh = t => { const m = /(\d+):(\d+)\s*(AM|PM)/i.exec(t || ''); if (!m) return null; let h = +m[1] % 12; if (/PM/i.test(m[3])) h += 12; return h + (+m[2]) / 60; };
+  const horaDe = {}; for (const l of LOTERIAS) horaDe[l.clave] = hh(l.hora);
+  let sem = 4242; const rnd = () => { sem |= 0; sem = (sem + 0x6D2B79F5) | 0; let t = Math.imul(sem ^ (sem >>> 15), 1 | sem); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const azarK = k => { const x = new Set(); while (x.size < k) x.add(Math.floor(rnd() * 100)); return [...x]; };
+  const comb = (a, k) => { const r = []; const f = (i, cur) => { if (cur.length === k) { r.push(cur.slice()); return; } for (let j = i; j < a.length; j++) { cur.push(a[j]); f(j + 1, cur); cur.pop(); } }; f(0, []); return r; };
+  const PP = { '0-1': 1000, '0-2': 1000, '1-2': 100 };
+  const pagoPale = (pk, draws) => { let jug = 0, cob = 0; const pr = comb(pk, 2); for (const d of draws) { jug += pr.length; for (const [a, b] of pr) { const ia = d.nums.indexOf(a), ib = d.nums.indexOf(b); if (ia >= 0 && ib >= 0 && ia !== ib) cob += PP[[ia, ib].sort().join('-')] || 0; } } return [jug, cob]; };
+  const pagoSuper = (pk, draws) => { const D = draws.slice().sort((x, y) => x.h - y.h), n = D.length; const lp = n >= 3 ? D.map((x, i) => [x, D[(i + 1) % n]]) : n === 2 ? [[D[0], D[1]]] : []; const pr = comb(pk, 2); let jug = lp.length * pr.length, cob = 0; for (const [X, Y] of lp) for (const [a, b] of pr) if ((X.nums[0] === a && Y.nums[0] === b) || (X.nums[0] === b && Y.nums[0] === a)) cob += 3000; return [jug, cob]; };
+  const pagoTrip = (pk, draws) => { const tr = comb(pk, 3); let jug = 0, cob = 0; for (const d of draws) { jug += tr.length; const set = new Set(d.nums); for (const t of tr) { const m = t.filter(x => set.has(x)).length; if (m === 3) cob += 20000; else if (m === 2) cob += 100; } } return [jug, cob]; };
+  const idx = new Map(dias.map((d, i) => [d.fecha, i])), desde = 13, corte = 12;
+  const regs = [];
+  for (const d of dias) {
+    const hs = Object.keys(d.angH || {}).map(Number).filter(h => h < corte); if (hs.length < 3) continue;
+    const draws = []; for (const [k, nums] of Object.entries(d.qps || {})) { const m = /^ang_(\d+)$/.exec(k); const h = m ? +m[1] : horaDe[k]; if (h != null && h >= desde && nums && nums.length >= 3) draws.push({ k, h, nums: nums.slice(0, 3) }); }
+    const eh = (d.ext && d.ext._h) || {}; for (const [k, nums] of Object.entries(d.ext || {})) { if (k === '_h') continue; const h = eh[k]; if (h != null && h >= desde && nums.length >= 3) draws.push({ k, h, nums: nums.slice(0, 3) }); }
+    if (draws.length < 8) continue;
+    const pts = new Map(); hs.forEach(h => d.angH[h].forEach((n, i) => pts.set(n, (pts.get(n) || 0) + (PESOS[i] || 0))));
+    const ang = [...pts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(x => x[0]); const i = idx.get(d.fecha);
+    const rad = i >= 10 ? topN(puntajes(dias, i)).slice(0, 3) : null;
+    regs.push({ fecha: d.fecha, draws, picks: { Anguila: ang.length === 3 ? ang : null, Radar: rad && rad.length === 3 ? rad : null } });
+  }
+  // procedimiento completo, hacia adelante: elige las 8 loterías con más "2 o más de mis 3 números" en los 30 días anteriores y juega palé / súper / tripleta
+  const procedimiento = (R, metodo) => {
+    const hist = []; const T = { 'Palé': [0, 0], 'Súper palé': [0, 0], 'Tripleta': [0, 0] };
+    for (const r of R) {
+      const pk = r.picks[metodo]; if (!pk) continue;
+      const sc = {}; for (const h of hist.slice(-30)) for (const k of Object.keys(h)) sc[k] = (sc[k] || 0) + h[k];
+      const sel = r.draws.slice().sort((x, y) => (sc[y.k] || 0) - (sc[x.k] || 0) || x.h - y.h).slice(0, 8);
+      let a = pagoPale(pk, sel); T['Palé'][0] += a[0]; T['Palé'][1] += a[1];
+      a = pagoSuper(pk, sel); T['Súper palé'][0] += a[0]; T['Súper palé'][1] += a[1];
+      a = pagoTrip(pk, sel); T['Tripleta'][0] += a[0]; T['Tripleta'][1] += a[1];
+      const h = {}; for (const d of r.draws) h[d.k] = d.nums.filter(n => pk.includes(n)).length >= 2 ? 1 : 0; hist.push(h);
+    }
+    return T;
+  };
+  // hipótesis nula: cada lotería conserva sus números pero se reparte al azar entre sus días (rompe la relación con los 3 números elegidos)
+  const barajar = R => {
+    const porK = {}; R.forEach((r, i) => r.draws.forEach((d, j) => (porK[d.k] = porK[d.k] || []).push([i, j])));
+    const nuevo = R.map(r => ({ ...r, draws: r.draws.map(d => ({ ...d })) }));
+    for (const lista of Object.values(porK)) { const nums = lista.map(([i, j]) => R[i].draws[j].nums); for (let a = nums.length - 1; a > 0; a--) { const b = Math.floor(rnd() * (a + 1)); [nums[a], nums[b]] = [nums[b], nums[a]]; } lista.forEach(([i, j], t) => { nuevo[i].draws[j].nums = nums[t]; }); }
+    return nuevo;
+  };
+  const out = [`[SELEC] ${regs.length} días · ${new Set(regs.flatMap(r => r.draws.map(d => d.k))).size} loterías distintas · 3 números · 8 loterías por día (sorteos desde las ${desde}:00)`];
+  const SIMS = 100, MET = ['Anguila', 'Radar'], JG = ['Palé', 'Súper palé', 'Tripleta'];
+  for (const metodo of MET) {
+    const R = regs.filter(r => r.picks[metodo]); if (R.length < 30) { out.push(`[SELEC] ${metodo}: solo ${R.length} días, no alcanza`); continue; }
+    const real = procedimiento(R, metodo), nulo = { 'Palé': [], 'Súper palé': [], 'Tripleta': [], 'Total': [] };
+    for (let s = 0; s < SIMS; s++) { const T = procedimiento(barajar(R), metodo); let J = 0, C = 0; for (const g of JG) { nulo[g].push(T[g][1] / T[g][0]); J += T[g][0]; C += T[g][1]; } nulo['Total'].push(C / J); }
+    let Jr = 0, Cr = 0; for (const g of JG) { Jr += real[g][0]; Cr += real[g][1]; }
+    const filas = [...JG.map(g => [g, real[g][1] / real[g][0], real[g][0], real[g][1], nulo[g]]), ['Total', Cr / Jr, Jr, Cr, nulo['Total']]];
+    for (const [g, ret, J, C, arr] of filas) {
+      const med = arr.reduce((a, b) => a + b, 0) / arr.length, sd = Math.sqrt(arr.reduce((a, b) => a + (b - med) ** 2, 0) / arr.length), srt = arr.slice().sort((a, b) => a - b);
+      const p95 = srt[Math.floor(0.95 * (srt.length - 1))], mayores = arr.filter(x => x >= ret).length;
+      out.push(`[SELEC] ${metodo} · ${g}: ${R.length} días · jugado RD$${J} cobrado RD$${C} (vuelve ${(100 * ret).toFixed(0)}%) · suerte pura ${(100 * med).toFixed(0)}% ± ${(100 * sd).toFixed(0)} (95% de las veces menos de ${(100 * p95).toFixed(0)}%) · la suerte lo iguala o supera en ${mayores} de ${arr.length} intentos`);
+    }
+  }
+  return out;
+}
+
 function backtestTamano(dias) {
   const hh = t => { const m = /(\d+):(\d+)\s*(AM|PM)/i.exec(t || ''); if (!m) return null; let h = +m[1] % 12; if (/PM/i.test(m[3])) h += 12; return h + (+m[2]) / 60; };
   const horaDe = {}; for (const l of LOTERIAS) horaDe[l.clave] = hh(l.hora);
@@ -2949,8 +3009,9 @@ async function main() {
     try { backtestPalesSuper(dias).forEach(l => console.log(l)); } catch (e) { console.log('[BACKTEST-PS] error', e.message); }
     try { backtestAnguilas(dias).forEach(l => console.log(l)); } catch (e) { console.log('[BACKTEST-ANG] error', e.message); }
     try { backtestTamano(dias).forEach(l => console.log(l)); } catch (e) { console.log('[TAMANO] error', e.message); }
+    try { backtestSeleccion(dias).forEach(l => console.log(l)); } catch (e) { console.log('[SELEC] error', e.message); }
     try { // [EXTRAS] control: cuántos días trae cada extra y si los números varían (no se publica)
-      const r = {}; dias.forEach(d => Object.entries(d.ext || {}).forEach(([k, n]) => { (r[k] = r[k] || []).push(d.fecha + ':' + n.join('-')); }));
+      const r = {}; dias.forEach(d => Object.entries(d.ext || {}).filter(([k]) => k !== '_h').forEach(([k, n]) => { (r[k] = r[k] || []).push(d.fecha + ':' + n.join('-')); }));
       Object.entries(r).forEach(([k, a]) => console.log(`[EXTRAS] ${k}: ${a.length} días, ${new Set(a.map(x => x.split(':')[1])).size} combinaciones distintas, último ${a[a.length - 1]}`));
     } catch (e) { console.log('[EXTRAS] error', e.message); }
     try { const hd = dias.find(d => d.fecha === fechaRD()); if (hd) console.log('[HOY] ' + hd.fecha + ' ' + Object.entries(hd.quinielas).map(([k, n]) => k + '=' + n.join('-')).join(' ')); } catch (e) { /* solo diagnóstico */ }
