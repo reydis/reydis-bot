@@ -1127,8 +1127,8 @@ function paginaInicio(dias, series) {
   const ayerFecha = (() => { const a = new Date(hoy + 'T12:00:00Z'); a.setUTCDate(a.getUTCDate() - 1); return a.toISOString().slice(0, 10); })();
   const antesFecha = (() => { const a = new Date(hoy + 'T12:00:00Z'); a.setUTCDate(a.getUTCDate() - 2); return a.toISOString().slice(0, 10); })();
   const rotuloDia = (d, i) => d.fecha === ayerFecha ? 'Ayer' : d.fecha === antesFecha ? 'Anteayer' : fechaCorta(d.fecha);
-  const paneles = [{ r: 'Hoy', html: `<div class="rejilla">${tarjetas || '<p>Todavía no hay resultados.</p>'}</div>${reps}${extSec(dia, true)}` }]
-    .concat(anteriores.map((d, i) => { const c = conteoDe(d); return { r: rotuloDia(d, i), html: `<p class="leyenda">Resultados del ${esc(fechaLarga(d.fecha))}.</p><div class="rejilla">${tarjetasDe(d, c)}</div>${repsDe(repetidosDe(c), 'ese día', marcadosRadar(d.fecha))}${extSec(d, false)}` }; }));
+  const paneles = [{ r: 'Hoy', html: `<div class="rejilla">${tarjetas || '<p>Todavía no hay resultados.</p>'}</div>${extSec(dia, true)}${reps}` }]
+    .concat(anteriores.map((d, i) => { const c = conteoDe(d); return { r: rotuloDia(d, i), html: `<p class="leyenda">Resultados del ${esc(fechaLarga(d.fecha))}.</p><div class="rejilla">${tarjetasDe(d, c)}</div>${extSec(d, false)}${repsDe(repetidosDe(c), 'ese día', marcadosRadar(d.fecha))}` }; }));
   const selectorDias = paneles.length > 1
     ? `<div class="dtabs" role="tablist" aria-label="Día">${paneles.map((x, i) => `<button type="button" role="tab" class="${i ? '' : 'on'}" data-t="${i}">${esc(x.r)}</button>`).join('')}</div>` + paneles.map((x, i) => `<div class="dpan" data-p="${i}"${i ? ' hidden' : ''}>${x.html}</div>`).join('') +
       `<script>(function(){var b=document.querySelectorAll('.dtabs button');b.forEach(function(x){x.addEventListener('click',function(){var t=x.getAttribute('data-t');b.forEach(function(y){y.classList.toggle('on',y===x)});document.querySelectorAll('.dpan').forEach(function(q){q.hidden=q.getAttribute('data-p')!==t})})})})();</script>`
