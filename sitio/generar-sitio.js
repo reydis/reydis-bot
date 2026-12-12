@@ -36,7 +36,7 @@ const VENTANA = 90; // sorteos que se usan para las estadísticas
 // ── Catálogo de quinielas (mismas claves que server.js) ─────────────────────
 const LOTERIAS = [
   ['anguila_m', 'anguila-manana', 'Anguila Mañana', '10:00 AM'],
-  ['laprimera', 'la-primera-dia', 'La Primera Día', '10:30 AM'],
+  ['laprimera', 'la-primera-dia', 'La Primera Día', '12:00 PM'],
   ['lotedom', 'lotedom', 'LoteDom', '12:00 PM'],
   ['suerte', 'la-suerte-1230', 'La Suerte 12:30', '12:30 PM'],
   ['king_t', 'king-lottery-tarde', 'King Lottery Tarde', '12:30 PM'],
@@ -47,9 +47,9 @@ const LOTERIAS = [
   ['new_york_t', 'new-york-tarde', 'New York Tarde', '3:30 PM'],
   ['suerte_t2', 'la-suerte-tarde', 'La Suerte Tarde', '6:00 PM'],
   ['anguila_n', 'anguila-6pm', 'Anguila 6:00 PM', '6:00 PM'],
-  ['king_n', 'king-lottery-noche', 'King Lottery Noche', '7:00 PM'],
+  ['king_n', 'king-lottery-noche', 'King Lottery Noche', '7:30 PM'],
   ['loteka', 'loteka', 'Loteka', '7:55 PM'],
-  ['laprimera_n', 'la-primera-noche', 'La Primera Noche', '8:00 PM'],
+  ['laprimera_n', 'la-primera-noche', 'La Primera Noche', '7:00 PM'],
   ['leidsa', 'leidsa', 'Leidsa (Quiniela Palé)', '8:55 PM'],
   ['nacional', 'loteria-nacional', 'Lotería Nacional', '9:00 PM'],
   ['anguila_nn', 'anguila-9pm', 'Anguila 9:00 PM', '9:00 PM'],

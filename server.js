@@ -297,7 +297,15 @@ const ANGUILA_HORA_LIST = [
   ['ang_22', 'Anguila 10:00 PM', '10:00 PM', 'anguila-10-pm', 'anguilla-10pm'],
 ];
 const ANGUILA_PRINCIPALES_WU = { 'anguila-manana': 'anguila_m', 'anguila-medio-dia': 'anguila_t', 'anguila-tarde': 'anguila_n', 'anguila-noche': 'anguila_nn' };
-function crearAnguilasHora() { const o = {}; for (const [k, nombre, hora] of ANGUILA_HORA_LIST) o[k] = { nombre, hora, numeros: [], estado: 'pendiente' }; return o; }
+// Loterías que aparecen en la lista de enloteria.com y nos faltaban (Loteka Tarde, Real Noche, LoteDom Noche).
+// Solo se GUARDAN (para tener historial): NO entran en el Radar, el Anguila, los palés del demo ni los avisos.
+// Se guardan dentro de estado.anguilas (ya se persiste en Supabase), con claves 'ext_*' que el resto del código ignora.
+const EXTRA_LOT_LIST = [
+  ['ext_loteka_t', 'Loteka Tarde', '1:30 PM', 'loteka-tarde', 13 * 60 + 30],
+  ['ext_real_n', 'Real Noche', '8:00 PM', 'real-noche', 20 * 60],
+  ['ext_lotedom_n', 'LoteDom Noche', '10:00 PM', 'lotedom-noche', 22 * 60],
+];
+function crearAnguilasHora() { const o = {}; for (const [k, nombre, hora] of ANGUILA_HORA_LIST) o[k] = { nombre, hora, numeros: [], estado: 'pendiente' }; for (const [k, nombre, hora] of EXTRA_LOT_LIST) o[k] = { nombre, hora, numeros: [], estado: 'pendiente' }; return o; }
 const persistido = cargarDeDisco();
 let estado = {
   fecha: fechaRD(), hora_actualizacion: horaRD(),
@@ -307,7 +315,7 @@ let estado = {
 
 function crearCuartetas() { return { cuarteta_m: { nombre:'La Cuarteta Mañana', hora:'10:00 AM', numeros:[], estado:'pendiente' }, cuarteta_md: { nombre:'La Cuarteta Medio Día', hora:'1:00 PM', numeros:[], estado:'pendiente' }, cuarteta_t: { nombre:'La Cuarteta Tarde', hora:'6:00 PM', numeros:[], estado:'pendiente' }, cuarteta_n: { nombre:'La Cuarteta Noche', hora:'9:00 PM', numeros:[], estado:'pendiente' } }; }
 function crearJuegosEspeciales() { return { pega3mas: { nombre:'Pega 3 Más', empresa:'LEIDSA', hora:'8:55 PM', tipo:'pega3', numeros:[], estado:'pendiente', rango:[0,50], cant:3 }, superkino: { nombre:'Super Kino TV', empresa:'LEIDSA', hora:'8:55 PM', tipo:'kino', numeros:[], estado:'pendiente', rango:[1,84], cant:20 }, loto: { nombre:'Loto', empresa:'LEIDSA', hora:'9:00 PM', tipo:'loto', numeros:[], estado:'pendiente', rango:[1,40], cant:6 }, lotomas: { nombre:'Loto Más · Súper Más', empresa:'LEIDSA', hora:'9:00 PM', tipo:'lotomas', numeros:[], estado:'pendiente', rango:[1,15], cant:2 }, quemaito: { nombre:'El Quemaito Mayor', empresa:'LOTEDOM', hora:'12:00 PM', tipo:'quiniela', numeros:[], estado:'pendiente', rango:[0,99], cant:1 }, megachance:{ nombre:'Mega Chance', empresa:'LOTEKA', hora:'7:55 PM', tipo:'chance', numeros:[], estado:'pendiente', rango:[0,99], cant:5 }, pega4king: { nombre:'Pega 4 Real', empresa:'REAL', hora:'12:55 PM', tipo:'pega4', numeros:[], estado:'pendiente', rango:[0,9], cant:4 }, loto5: { nombre:'Loto 5', empresa:'LA PRIMERA', hora:'7:00 PM', tipo:'loto5', numeros:[], estado:'pendiente', rango:[1,38], cant:6 }, lotopoolreal: { nombre:'Loto Pool Real', empresa:'REAL', hora:'1:00 PM', tipo:'lotopool', numeros:[], estado:'pendiente', rango:[0,99], cant:4 }, lotopoolleidsa: { nombre:'Loto Pool Leidsa', empresa:'LEIDSA', hora:'8:55 PM', tipo:'lotopool', numeros:[], estado:'pendiente', rango:[0,31], cant:5 } }; }
-function crearSorteos() { return { anguila_m: { nombre:'Anguila Mañana', hora:'10:00 AM', numeros:[], estado:'pendiente' }, laprimera: { nombre:'La Primera Día', hora:'10:30 AM', numeros:[], estado:'pendiente' }, lotedom: { nombre:'LoteDom', hora:'12:00 PM', numeros:[], estado:'pendiente' }, suerte: { nombre:'La Suerte 12:30', hora:'12:30 PM', numeros:[], estado:'pendiente' }, king_t: { nombre:'King Tarde', hora:'12:30 PM', numeros:[], estado:'pendiente' }, real_t: { nombre:'Lotería Real', hora:'12:55 PM', numeros:[], estado:'pendiente' }, anguila_t: { nombre:'Anguila 1:00 PM', hora:'1:00 PM', numeros:[], estado:'pendiente' }, gana_mas: { nombre:'Gana Más', hora:'2:30 PM', numeros:[], estado:'pendiente' }, new_york_t: { nombre:'New York Tarde', hora:'3:30 PM', numeros:[], estado:'pendiente' }, florida_d: { nombre:'Florida Día', hora:'2:00 PM', numeros:[], estado:'pendiente' }, suerte_t2: { nombre:'La Suerte Tarde', hora:'6:00 PM', numeros:[], estado:'pendiente' }, anguila_n: { nombre:'Anguila 6:00 PM', hora:'6:00 PM', numeros:[], estado:'pendiente' }, king_n: { nombre:'King Noche', hora:'7:00 PM', numeros:[], estado:'pendiente' }, loteka: { nombre:'Loteka', hora:'7:55 PM', numeros:[], estado:'pendiente' }, laprimera_n: { nombre:'La Primera Noche', hora:'8:00 PM', numeros:[], estado:'pendiente' }, leidsa: { nombre:'Leidsa', hora:'8:55 PM', numeros:[], estado:'pendiente' }, nacional: { nombre:'Lotería Nacional', hora:'9:00 PM', numeros:[], estado:'pendiente' }, anguila_nn: { nombre:'Anguila 9:00 PM', hora:'9:00 PM', numeros:[], estado:'pendiente' }, new_york_n: { nombre:'New York Noche', hora:'10:30 PM', numeros:[], estado:'pendiente' }, florida_n: { nombre:'Florida Noche', hora:'10:30 PM', numeros:[], estado:'pendiente' } }; }
+function crearSorteos() { return { anguila_m: { nombre:'Anguila Mañana', hora:'10:00 AM', numeros:[], estado:'pendiente' }, laprimera: { nombre:'La Primera Día', hora:'12:00 PM', numeros:[], estado:'pendiente' }, lotedom: { nombre:'LoteDom', hora:'12:00 PM', numeros:[], estado:'pendiente' }, suerte: { nombre:'La Suerte 12:30', hora:'12:30 PM', numeros:[], estado:'pendiente' }, king_t: { nombre:'King Tarde', hora:'12:30 PM', numeros:[], estado:'pendiente' }, real_t: { nombre:'Lotería Real', hora:'12:55 PM', numeros:[], estado:'pendiente' }, anguila_t: { nombre:'Anguila 1:00 PM', hora:'1:00 PM', numeros:[], estado:'pendiente' }, gana_mas: { nombre:'Gana Más', hora:'2:30 PM', numeros:[], estado:'pendiente' }, new_york_t: { nombre:'New York Tarde', hora:'3:30 PM', numeros:[], estado:'pendiente' }, florida_d: { nombre:'Florida Día', hora:'2:00 PM', numeros:[], estado:'pendiente' }, suerte_t2: { nombre:'La Suerte Tarde', hora:'6:00 PM', numeros:[], estado:'pendiente' }, anguila_n: { nombre:'Anguila 6:00 PM', hora:'6:00 PM', numeros:[], estado:'pendiente' }, king_n: { nombre:'King Noche', hora:'7:30 PM', numeros:[], estado:'pendiente' }, loteka: { nombre:'Loteka', hora:'7:55 PM', numeros:[], estado:'pendiente' }, laprimera_n: { nombre:'La Primera Noche', hora:'7:00 PM', numeros:[], estado:'pendiente' }, leidsa: { nombre:'Leidsa', hora:'8:55 PM', numeros:[], estado:'pendiente' }, nacional: { nombre:'Lotería Nacional', hora:'9:00 PM', numeros:[], estado:'pendiente' }, anguila_nn: { nombre:'Anguila 9:00 PM', hora:'9:00 PM', numeros:[], estado:'pendiente' }, new_york_n: { nombre:'New York Noche', hora:'10:30 PM', numeros:[], estado:'pendiente' }, florida_n: { nombre:'Florida Noche', hora:'10:30 PM', numeros:[], estado:'pendiente' } }; }
 
 const MAPA = { 'anguila mañana': 'anguila_m', 'anguila medio día': 'anguila_t', 'anguila tarde': 'anguila_n', 'anguila noche': 'anguila_nn', 'la primera día': 'laprimera', 'primera noche': 'laprimera_n', 'quiniela lotedom': 'lotedom', 'lotedom': 'lotedom', 'la suerte 12:30': 'suerte', 'la suerte 18:00': 'suerte_t2', 'quiniela real': 'real_t', 'lotería real': 'real_t', 'gana más': 'gana_mas', 'new york tarde': 'new_york_t', 'new york noche': 'new_york_n', 'quiniela leidsa': 'leidsa', 'lotería nacional': 'nacional', 'quiniela loteka': 'loteka', 'king lottery 12:30': 'king_t', 'king lottery 7:30': 'king_n', 'florida día': 'florida_d', 'florida noche': 'florida_n', 'la suerte tarde': 'suerte_t2', 'king tarde': 'king_t', 'king noche': 'king_n' };
 const MAPA_ESPECIALES = { 'pega 3 más':'pega3mas', 'super kino tv':'superkino', 'loto más':'lotomas', 'loto':'loto', 'el quemaito':'quemaito', 'mega chance':'megachance', 'pega 4':'pega4king' };
@@ -392,6 +400,7 @@ async function scrapeLotDominicanas() {
 }
 
 const ENLOTERIA_REGLAS = [
+  [/lotedom.*noche|loteka.*tarde|real.*noche/, null], // loterías extra (solo historial): que no pisen a LoteDom / Loteka / Real
   [/primera.*noche/, 'laprimera_n'], [/primera/, 'laprimera'], [/lotedom/, 'lotedom'], [/suerte.*(6|18|tarde)/, 'suerte_t2'], [/suerte/, 'suerte'], [/king.*(noche|7)/, 'king_n'], [/king/, 'king_t'], [/^(quiniela )?real$/, 'real_t'], [/gana.*mas/, 'gana_mas'], [/(new.*york|nueva.*york).*(noche|10)/, 'new_york_n'], [/(new.*york|nueva.*york)/, 'new_york_t'], [/florida.*(noche|10)/, 'florida_n'], [/florida/, 'florida_d'], [/^(quiniela )?loteka$/, 'loteka'], [/^(quiniela )?leidsa$/, 'leidsa'], [/nacional/, 'nacional'],
 ];
 const ANGUILA_HORAS = { '10am': 'anguila_m', '1pm': 'anguila_t', '6pm': 'anguila_n', '9pm': 'anguila_nn' };
@@ -503,6 +512,21 @@ async function scrapeEnloteria() {
       if (nums.length === 3 && !nums.every(n => n === nums[0])) {
         estado.sorteos[clave].numeros = nums; estado.sorteos[clave].estado = 'disponible'; conteo++;
       }
+    } catch (e) {}
+  }
+  return conteo;
+}
+
+async function scrapeExtrasLoteria() { // guarda Loteka Tarde / Real Noche / LoteDom Noche (solo historial; ver EXTRA_LOT_LIST)
+  if (!estado.anguilas) estado.anguilas = crearAnguilasHora();
+  const ahora = minutosActualesRD(); let conteo = 0;
+  for (const [k, nombre, hora, slug, min] of EXTRA_LOT_LIST) {
+    if (!estado.anguilas[k]) estado.anguilas[k] = { nombre, hora, numeros: [], estado: 'pendiente' };
+    const x = estado.anguilas[k]; if (x.numeros.length >= 3 || ahora < min + 5) continue;
+    try {
+      const res = await axios.get(`https://enloteria.com/resultados-${slug}-hoy`, { headers: HEADERS, timeout: 15000 });
+      const nums = extraerResultadoHoyEnloteria(res.data, 3);
+      if (nums.length === 3 && !nums.every(n => n === nums[0])) { x.numeros = nums; x.estado = 'disponible'; conteo++; }
     } catch (e) {}
   }
   return conteo;
@@ -1351,6 +1375,7 @@ async function sincronizar() {
     if (Object.values(estado.sorteos).filter(s => s.numeros.length < 3).length > 0) await scrapeEnloteria();
     if (Object.values(estado.sorteos).filter(s => s.numeros.length < 3).length > 0) await scrapeYelu();
 
+    await scrapeExtrasLoteria();
     await scrapeWuloteria(); // Cuarteta + Pega 3 Más (fuente principal) y respaldo de Kino/MegaChance/Quemaito
     if (Object.values(estado.cuartetas).filter(c => c.numeros.length < 4).length > 0) await scrapeCuartetaLotDominicanas();
     if (Object.values(estado.especiales).filter(e => e.numeros.length < e.cant).length > 0) await scrapeEspecialesEnloteria();
