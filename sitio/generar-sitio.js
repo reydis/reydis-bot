@@ -2936,7 +2936,41 @@ async function leerTicketsJ3() {
   }
   return out;
 }
-function paginaJugadas3(tk) {
+// Simulación hacia atrás de Jugadas 3: los mismos 4 boletos y las mismas 8 loterías fijas, con resultados ya conocidos (cada boleto usa solo datos anteriores al día)
+function j3AzarSitio(fecha) { // mismo boleto de control que arma el bot para una fecha
+  let h = 2166136261; for (const c of 'j3-' + fecha) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); }
+  const rnd = () => { h = Math.imul(h ^ (h >>> 15), 2246822519) ^ Math.imul(h ^ (h >>> 13), 3266489917); h ^= h >>> 16; return (h >>> 0) / 4294967296; };
+  const x = new Set(); while (x.size < 3) x.add(Math.floor(rnd() * 100)); return [...x].sort((a, b) => a - b);
+}
+function simularJ3(diasBase, N = 60) {
+  const dias = diasAmpliados(diasBase), hoy = fechaRD();
+  const comb2 = a => [[a[0], a[1]], [a[0], a[2]], [a[1], a[2]]];
+  const PP = { '0-1': 1000, '0-2': 1000, '1-2': 100 };
+  const pagar = (p, res) => { // → { pale, super, trip } cobrado
+    let pale = 0, sup = 0, trip = 0; const ks = J3_LOT, pr = comb2(p);
+    for (const k of ks) { for (const [a, b] of pr) { const ia = res[k].indexOf(a), ib = res[k].indexOf(b); if (ia >= 0 && ib >= 0 && ia !== ib) pale += PP[[ia, ib].sort().join('-')] || 0; } const m = p.filter(x => res[k].includes(x)).length; if (m === 3) trip += 20000; else if (m === 2) trip += 100; }
+    ks.forEach((k, i) => { const k2 = ks[(i + 1) % ks.length]; for (const [a, b] of pr) if ((res[k][0] === a && res[k2][0] === b) || (res[k][0] === b && res[k2][0] === a)) sup += 3000; });
+    return { pale, sup, trip };
+  };
+  const out = [];
+  for (let i = 10; i < dias.length; i++) {
+    const d = dias[i]; if (d.fecha >= hoy) continue;
+    const res = {}; for (const k of J3_LOT) { const n = d.qps && d.qps[k]; if (n && n.length >= 3) res[k] = n.slice(0, 3).map(Number); }
+    if (Object.keys(res).length < J3_LOT.length) continue;
+    const hs = Object.keys(d.angH || {}).map(Number).filter(h => h < 12); if (hs.length < 3) continue;
+    const pts = new Map(); hs.forEach(h => d.angH[h].forEach((n, j) => pts.set(n, (pts.get(n) || 0) + (PESOS[j] || 0))));
+    const ang = [...pts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(x => x[0]);
+    const rad = topN(puntajes(dias, i)).slice(0, 3);
+    const cnt = Array(100).fill(0); let nd = 0; for (let j = Math.max(0, i - 30); j < i; j++) { let alguno = false; for (const k of J3_LOT) { const n = dias[j].qps && dias[j].qps[k]; if (n && n.length >= 3) { alguno = true; n.slice(0, 3).forEach(x => { cnt[+x]++; }); } } if (alguno) nd++; }
+    if (ang.length < 3 || rad.length < 3 || nd < 10) continue;
+    const cal = cnt.map((c, n) => ({ n, c })).sort((a, b) => b.c - a.c || a.n - b.n).slice(0, 3).map(x => x.n);
+    const picks = { calientes: cal, radar: rad, anguila: ang, azar: j3AzarSitio(d.fecha) }, por = {};
+    for (const m of Object.keys(picks)) { const r = pagar(picks[m], res); por[m] = { jug: 56, cob: r.pale + r.sup + r.trip, pale: r.pale, sup: r.sup, trip: r.trip }; }
+    out.push({ fecha: d.fecha, por });
+  }
+  return out.slice(-N);
+}
+function paginaJugadas3(tk, dias) {
   const rd = n => 'RD$' + Number(n).toLocaleString('en-US', { maximumFractionDigits: 0 });
   const signo = n => (n >= 0 ? '+' : '−') + rd(Math.abs(n));
   const costo = (jg, n) => (jg === 'pale' ? 3 * n : jg === 'super' ? 3 * (n >= 3 ? n : n === 2 ? 1 : 0) : n);
@@ -2965,10 +2999,36 @@ function paginaJugadas3(tk) {
   const marcador = J3_MET.map(([m, nom]) => { const t = tot(m), dj = fechas.filter(f => dia[f][m]).length; return `<tr${m === 'azar' ? ' class="azar"' : ''}><td>${esc(nom)}</td><td>${dj}</td><td>${rd(t.jug)}</td><td>${rd(t.cob)}</td><td><strong>${t.jug ? Math.round(100 * t.cob / t.jug) + '%' : '—'}</strong></td><td>${signo(t.cob - t.jug)}</td></tr>`; }).join('');
   const bancos = J3_MET.flatMap(([m, nom]) => J3_JG.map(([jg, njg]) => { const x = B[m + '|' + jg], saldo = 1000 + x.rec - x.jug + x.cob; return `<tr><td>${esc(nom)} · ${esc(njg)}</td><td>${rd(x.jug)}</td><td>${rd(x.cob)}</td><td>${rd(saldo)}</td><td>${x.nrec ? x.nrec + (x.nrec === 1 ? ' recarga' : ' recargas') : '—'}</td></tr>`; })).join('');
   const porDia = fechas.slice().reverse().slice(0, 14).map(f => `<tr><td>${esc(fechaMini(f))}</td>${J3_MET.map(([m]) => { const d = dia[f][m]; return `<td>${d ? (d.pend ? '<small class="leyenda">pendiente</small>' : signo(d.cob - d.jug)) : '—'}</td>`; }).join('')}</tr>`).join('');
+  let simHtml = '';
+  try {
+    const sim = simularJ3(dias, 60);
+    if (sim.length >= 20) {
+      const rdn = n => 'RD$' + Number(n).toLocaleString('en-US', { maximumFractionDigits: 0 });
+      const sg = n => (n >= 0 ? '+' : '−') + rdn(Math.abs(n));
+      const tot = {}; for (const [m] of J3_MET) tot[m] = sim.reduce((a, x) => ({ jug: a.jug + x.por[m].jug, cob: a.cob + x.por[m].cob, pale: a.pale + x.por[m].pale, sup: a.sup + x.por[m].sup, trip: a.trip + x.por[m].trip, dc: a.dc + (x.por[m].cob > 0 ? 1 : 0) }), { jug: 0, cob: 0, pale: 0, sup: 0, trip: 0, dc: 0 });
+      for (const [m] of J3_MET) console.log(`[J3SIM] ${m}: ${sim.length} días ${sim[0].fecha}→${sim[sim.length - 1].fecha} jugado ${tot[m].jug} cobrado ${tot[m].cob} (${Math.round(100 * tot[m].cob / tot[m].jug)}%) palé ${tot[m].pale} súper ${tot[m].sup} tripleta ${tot[m].trip} días con cobro ${tot[m].dc}`);
+      const filas = J3_MET.map(([m, nom]) => { const t = tot[m]; return `<tr${m === 'azar' ? ' class="azar"' : ''}><td>${esc(nom)}</td><td>${rdn(t.jug)}</td><td>${rdn(t.cob)}</td><td><strong>${Math.round(100 * t.cob / t.jug)}%</strong></td><td>${sg(t.cob - t.jug)}</td><td>${rdn(t.pale)} · ${rdn(t.sup)} · ${rdn(t.trip)}</td><td>${t.dc} de ${sim.length}</td></tr>`; }).join('');
+      const col = { calientes: '#fb923c', radar: '#38bdf8', anguila: '#a78bfa', azar: '#9ca3af' };
+      const acum = {}, W = 640, H = 230, pad = 36; let mn = 0, mx = 0;
+      for (const [m] of J3_MET) { let c = 0; acum[m] = sim.map(x => (c += x.por[m].cob - x.por[m].jug)); mn = Math.min(mn, ...acum[m]); mx = Math.max(mx, ...acum[m]); }
+      if (mx - mn < 100) mx = mn + 100;
+      const X = i => pad + (W - pad - 8) * i / Math.max(1, sim.length - 1), Y = v => 10 + (H - 30) * (1 - (v - mn) / (mx - mn));
+      const lineas = J3_MET.map(([m]) => `<polyline fill="none" stroke="${col[m]}" stroke-width="${m === 'azar' ? 1.6 : 2.2}"${m === 'azar' ? ' stroke-dasharray="5 4"' : ''} points="${acum[m].map((v, i) => X(i).toFixed(1) + ',' + Y(v).toFixed(1)).join(' ')}"/>`).join('');
+      const svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Balance acumulado de los 4 boletos en la simulación" style="width:100%;max-width:${W}px;height:auto"><line x1="${pad}" x2="${W - 8}" y1="${Y(0).toFixed(1)}" y2="${Y(0).toFixed(1)}" stroke="#4b5a7a" stroke-width="1"/><text x="2" y="${(Y(0) + 4).toFixed(1)}" fill="#8da0c4" font-size="11">0</text><text x="2" y="16" fill="#8da0c4" font-size="11">${esc(sg(mx))}</text><text x="2" y="${H - 16}" fill="#8da0c4" font-size="11">${esc(sg(mn))}</text>${lineas}<text x="${pad}" y="${H - 2}" fill="#8da0c4" font-size="11">${esc(fechaMini(sim[0].fecha))}</text><text x="${W - 60}" y="${H - 2}" fill="#8da0c4" font-size="11">${esc(fechaMini(sim[sim.length - 1].fecha))}</text></svg>`;
+      const leyenda = J3_MET.map(([m, nom]) => `<span style="margin-right:14px"><span style="display:inline-block;width:14px;height:3px;background:${col[m]};vertical-align:middle;margin-right:5px"></span>${esc(nom)}</span>`).join('');
+      const mejor = J3_MET.filter(([m]) => m !== 'azar').map(([m, nom]) => [nom, tot[m].cob / tot[m].jug]).sort((a, b) => b[1] - a[1])[0], az = tot.azar.cob / tot.azar.jug;
+      simHtml = `<h2>🧪 Cómo se habría comportado (últimos ${sim.length} días)</h2>
+<p>Es una simulación con resultados que ya salieron: cada día se arman los 4 boletos usando solo datos anteriores y se juegan en las mismas 8 loterías con Palé, Súper Palé y Tripleta (RD$56 por boleto al día). <strong>No es dinero real ni una ventaja</strong>: sirve para ver cómo se mueve cada boleto antes de que empiecen los días reales.</p>
+<div class="tabla"><table><tr><th>Boleto</th><th>Jugado</th><th>Cobrado</th><th>Devolvió</th><th>Balance</th><th>Palé · Súper · Tripleta cobrado</th><th>Días con cobro</th></tr>${filas}</table></div>
+<div class="grafico">${svg}<p class="leyenda">Balance acumulado (cobrado menos jugado). ${leyenda}</p></div>
+<p class="leyenda">En estos ${sim.length} días el mejor boleto fue ${esc(mejor[0])} con ${Math.round(100 * mejor[1])}% y el azar de control devolvió ${Math.round(100 * az)}%. Con tan pocos días, un solo premio grande mueve todo el resultado; por eso no se saca ninguna conclusión de aquí.</p>`;
+    }
+  } catch (e) { console.log('[J3] simulación no generada:', e.message); }
   const cuerpo = `<section class="hero"><h1>🔺 Jugadas 3 · tres números del día</h1>
 <p class="sub">Tres números por día, y con ellos se juegan Palé, Súper Palé y Tripleta en 8 loterías. Es un torneo demo de 60 días con dinero ficticio y un boleto al azar como vara. <strong>No es una ventaja</strong>: se mide y se publica lo que salga.</p></section>
 <h2>🎯 Números del día</h2>
 ${hoyHtml}
+${simHtml}
 <h2>Marcador</h2>
 <p>«Devolvió» es lo cobrado entre lo jugado: de cada RD$100 que se juegan, cuántos vuelven. Con el puro azar, el Palé devuelve unos 42, el Súper Palé unos 55 a 60 y la Tripleta unos 29. Si ningún método le gana al azar, aquí se verá.</p>
 <div class="tabla"><table><tr><th>Boleto</th><th>Días</th><th>Jugado</th><th>Cobrado</th><th>Devolvió</th><th>Balance</th></tr>${marcador}</table></div>
@@ -3149,7 +3209,7 @@ async function main() {
   guardar('/jugadas/', paginaJugadas(dias, series, 'radar', '/jugadas/', 'Números del día y jaladeras'));
   escribir(path.join('/jugadas2/', 'index.html'), paginaJugadas(dias, series, 'anguila', '/jugadas2/', 'Jugadas 2 · números del día con el método Anguila'));
   escribir(path.join('/aciertos/', 'index.html'), paginaAciertos(dias)); // privada
-  { let tj3 = []; try { tj3 = await leerTicketsJ3(); } catch (e) { console.log('[J3] no pude leer los tickets:', e.message); } try { guardar('/jugadas3/', paginaJugadas3(tj3)); } catch (e) { console.log('[J3] página no generada:', e.message); } } // vista previa privada
+  { let tj3 = []; try { tj3 = await leerTicketsJ3(); } catch (e) { console.log('[J3] no pude leer los tickets:', e.message); } try { guardar('/jugadas3/', paginaJugadas3(tj3, dias)); } catch (e) { console.log('[J3] página no generada:', e.message); } } // vista previa privada
   { let tkf = []; try { tkf = await leerTicketsFondos(); } catch (e) { console.log('[FONDOS] no pude leer los tickets:', e.message); } try { escribir(path.join('/fondos/', 'index.html'), paginaFondos(dias, tkf)); } catch (e) { console.log('[FONDOS] página no generada:', e.message); } } // privada
   escribir(path.join('/sesgos/', 'index.html'), paginaSesgos(dias)); // privada: sin enlace, noindex y fuera del sitemap // privada: sin enlace, noindex y fuera del sitemap
   guardar('/numeros/', paginaNumeros(series));
