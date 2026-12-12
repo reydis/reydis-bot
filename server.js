@@ -4445,12 +4445,125 @@ async function kinoDiaExtra() {
   await marcarEnviado('kino-dia|' + hoy);
   await ojoEnviar(`🎰 <b>Ticket extra del Súper Kino de hoy</b> (${horaKinoDe(hoy)})\nMétodo nuevo: los números que ya salieron en las quinielas de hoy.\n\n` + rcKino(hoy, [{ metodo: 'numeros del dia', numeros: nums }]) + `\n<i>Es un ticket más (RD$${KINO_TICKET.precio}). Mañana te digo cuántos acertó, junto a los otros 4. /kinohistorial</i>`);
 }
+// ── 🔺 JUGADAS 3 DEMO (desde 13 dic 2026): torneo de 60 días con 3 números ──
+// 4 boletos de 3 números (Radar, Anguila, Calientes de las 8, Azar como control). Cada uno juega Palé (3 parejas), Súper Palé (3 parejas) y Tripleta (1 tripleta)
+// en las MISMAS 8 loterías fijas (las 8 loterías grandes de la lista con sorteo entre 1:00 PM y 9:00 PM; King queda fuera hasta confirmar su hora). Reglas fijas: no se cambian durante los 60 días.
+// Cada método tiene 3 bancos demo de RD$1,000 (uno por juego). Si un banco no alcanza para el día, se recarga solo RD$1,000 y la recarga queda anotada: la ganancia real es cobrado − jugado, no el saldo.
+// Se guarda en tickets: origen 'j3-demo' (una fila por método y juego; metodo = "metodo|juego|loterías") y origen 'j3-recarga' (una fila por recarga).
+const J3 = { desde: '2026-12-13', banca: 1000, recarga: 1000, armarMin: 12 * 60 + 5, armarMax: 13 * 60, tope: 23 * 60 + 30,
+  loterias: ['florida_d', 'gana_mas', 'new_york_t', 'suerte_t2', 'laprimera_n', 'loteka', 'leidsa', 'nacional'], // en orden de hora (el Súper Palé empareja cada una con la siguiente)
+  palePaga: { '0-1': 1000, '0-2': 1000, '1-2': 100 }, superPaga: 3000, tripPaga: { 3: 20000, 2: 100 } };
+const J3_METODOS = [['radar', 'RADAR'], ['anguila', 'ANGUILA'], ['calientes', 'CALIENTES 8'], ['azar', 'AZAR (CONTROL)']];
+const J3_JUEGOS = [['pale', 'PALÉ'], ['super', 'SÚPER PALÉ'], ['tripleta', 'TRIPLETA']];
+const j3f = n => String(n).padStart(2, '0');
+const j3Comb = (a, k) => { const r = []; const f = (i, cur) => { if (cur.length === k) { r.push(cur.slice()); return; } for (let j = i; j < a.length; j++) { cur.push(a[j]); f(j + 1, cur); cur.pop(); } }; f(0, []); return r; };
+function j3Costo(juego, n) { return juego === 'pale' ? 3 * n : juego === 'super' ? 3 * (n >= 3 ? n : n === 2 ? 1 : 0) : n; }
+function j3Azar(fecha) { // boleto de control: siempre el mismo para una misma fecha
+  let h = 2166136261; for (const c of 'j3-' + fecha) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); }
+  const rnd = () => { h = Math.imul(h ^ (h >>> 15), 2246822519) ^ Math.imul(h ^ (h >>> 13), 3266489917); h ^= h >>> 16; return (h >>> 0) / 4294967296; };
+  const s = new Set(); while (s.size < 3) s.add(Math.floor(rnd() * 100)); return [...s].sort((a, b) => a - b);
+}
+function j3Calientes(hoy) { // los 3 números que más salieron en esas 8 loterías en los últimos 30 días
+  const dias = [...estado.historico].filter(x => x.fecha < hoy).sort((a, b) => (a.fecha < b.fecha ? -1 : 1)).slice(-30);
+  if (dias.length < 10) return null;
+  const cnt = Array(100).fill(0);
+  for (const d of dias) for (const k of J3.loterias) { const s = (d.sorteos || {})[k]; if (s && s.numeros && s.numeros.length >= 3) s.numeros.slice(0, 3).forEach(n => { const x = parseInt(n, 10); if (x >= 0 && x <= 99) cnt[x]++; }); }
+  return cnt.map((c, n) => ({ n, c })).sort((a, b) => b.c - a.c || a.n - b.n).slice(0, 3).map(x => x.n).sort((a, b) => a - b);
+}
+function j3Pago(juego, p, res) { // res = { clave: [1ra, 2da, 3ra] } → { pago, aciertos }
+  let pago = 0, ac = 0; const claves = J3.loterias.filter(k => res[k]);
+  if (juego === 'pale') { for (const k of claves) for (const [a, b] of j3Comb(p, 2)) { const ia = res[k].indexOf(a), ib = res[k].indexOf(b); if (ia >= 0 && ib >= 0 && ia !== ib) { pago += J3.palePaga[[ia, ib].sort().join('-')] || 0; ac++; } } }
+  else if (juego === 'super') { const n = claves.length, lp = n >= 3 ? claves.map((k, i) => [k, claves[(i + 1) % n]]) : n === 2 ? [[claves[0], claves[1]]] : []; for (const [X, Y] of lp) for (const [a, b] of j3Comb(p, 2)) if ((res[X][0] === a && res[Y][0] === b) || (res[X][0] === b && res[Y][0] === a)) { pago += J3.superPaga; ac++; } }
+  else { for (const k of claves) { const m = p.filter(x => res[k].includes(x)).length; if (J3.tripPaga[m]) { pago += J3.tripPaga[m]; ac++; } } }
+  return { pago, aciertos: ac };
+}
+async function j3Filas() {
+  const r = await axios.get(sbTickets(`?origen=in.(j3-demo,j3-recarga)&fecha=gte.${J3.desde}&select=id,origen,fecha,metodo,numeros,revisado,aciertos,pago&order=id.asc&limit=20000`), { headers: SB_HEADERS(), timeout: 15000 });
+  return r.data;
+}
+function j3Bancos(filas) { // un banco por método y juego: saldo = banca + recargas − jugado + cobrado
+  const b = {}; for (const [m] of J3_METODOS) for (const [jg] of J3_JUEGOS) b[m + '|' + jg] = { m, jg, jug: 0, cob: 0, rec: 0, n: 0 };
+  for (const f of filas) {
+    if (f.origen === 'j3-recarga') { const x = b[f.metodo]; if (x) { x.rec += Number(f.pago) || 0; x.n++; } continue; }
+    const [m, jg, cl] = String(f.metodo).split('|'), x = b[m + '|' + jg]; if (!x) continue;
+    x.jug += j3Costo(jg, String(cl || '').split(',').filter(Boolean).length); x.cob += Number(f.pago) || 0;
+  }
+  for (const x of Object.values(b)) x.saldo = J3.banca + x.rec - x.jug + x.cob;
+  return b;
+}
+const j3Nombre = k => (estado.sorteos && estado.sorteos[k] && estado.sorteos[k].nombre) || k;
+async function j3Armar() { // una vez al día entre las 12:05 PM y la 1:00 PM, con los números que ya salieron esa mañana
+  const hoy = fechaRD(), ahora = minutosActualesRD();
+  if (hoy < J3.desde || ahora < J3.armarMin || yaEnviado('j3-ticket')) return;
+  const filas = await j3Filas();
+  if (filas.some(f => f.origen === 'j3-demo' && f.fecha === hoy)) { await marcarEnviado('j3-ticket'); return; }
+  if (ahora >= J3.armarMax) { await marcarEnviado('j3-ticket'); return; } // llegó tarde: ese día no cuenta
+  const radar = ojoRadarDelDia().slice(0, 3), ang = (await angPicksPrincipal()).slice(0, 3), cal = j3Calientes(hoy), azar = j3Azar(hoy);
+  if (radar.length < 3 || ang.length < 3 || !cal || cal.length < 3) return; // todavía faltan datos: se reintenta
+  const pick = { radar: radar.slice().sort((a, b) => a - b), anguila: ang.slice().sort((a, b) => a - b), calientes: cal, azar };
+  const bancos = j3Bancos(filas), recargas = [], nuevos = [];
+  for (const [m] of J3_METODOS) for (const [jg] of J3_JUEGOS) {
+    const b = bancos[m + '|' + jg], costo = j3Costo(jg, J3.loterias.length); let saldo = b.saldo;
+    while (saldo < costo) { recargas.push({ chat_id: 0, juego: 'j3', numeros: '-', fecha: hoy, metodo: m + '|' + jg, origen: 'j3-recarga', revisado: true, pago: J3.recarga }); saldo += J3.recarga; }
+    b.saldo = saldo - costo;
+    nuevos.push({ chat_id: 0, juego: 'j3', numeros: pick[m].join(','), fecha: hoy, metodo: `${m}|${jg}|${J3.loterias.join(',')}`, origen: 'j3-demo' });
+  }
+  try {
+    if (recargas.length) await axios.post(sbTickets(), recargas, { headers: { ...SB_HEADERS(), Prefer: 'return=minimal' }, timeout: 15000 });
+    await axios.post(sbTickets(), nuevos, { headers: { ...SB_HEADERS(), Prefer: 'return=minimal' }, timeout: 15000 });
+  } catch (e) {
+    console.error('⚠️ j3-demo:', e.response ? JSON.stringify(e.response.data).slice(0, 200) : e.message);
+    if (!yaEnviado('j3-error')) { await marcarEnviado('j3-error'); await ojoEnviar('⚠️ No pude guardar los boletos de Jugadas 3. Aviso a Claude para revisarlo.'); }
+    return;
+  }
+  await marcarEnviado('j3-ticket');
+  const costoMet = J3_JUEGOS.reduce((s, [jg]) => s + j3Costo(jg, J3.loterias.length), 0);
+  const L = [rcLinea('='), rcCentro('REYDIS RADAR PRO'), rcCentro('JUGADAS 3 · DEMO'), rcLinea('='), rcDer('FECHA', rcFecha(hoy)), rcLinea()];
+  for (const [m, nom] of J3_METODOS) L.push(nom, ' ' + pick[m].map(j3f).join('  '), '');
+  L.pop(); L.push(rcLinea(), 'LAS 8 LOTERÍAS DE HOY:');
+  for (const k of J3.loterias) L.push(rcDer(' ' + j3Nombre(k).slice(0, 20), (estado.sorteos[k] && estado.sorteos[k].hora) || ''));
+  L.push(rcLinea(), rcDer('POR MÉTODO', dinero(costoMet)), rcDer(' Palé (3 parejas)', dinero(j3Costo('pale', 8))), rcDer(' Súper (3 parejas)', dinero(j3Costo('super', 8))), rcDer(' Tripleta', dinero(j3Costo('tripleta', 8))), rcDer('TOTAL DEL DÍA', dinero(costoMet * J3_METODOS.length)));
+  if (recargas.length) L.push(rcCentro(`${recargas.length} RECARGA(S) DE BANCO`));
+  L.push(rcLinea('='), rcCentro('SOLO PRÁCTICA · SIN DINERO'), rcLinea('='));
+  await ojoEnviar(rcEnvolver(L) + `\n<i>Un solo boleto por método, mismas 8 loterías para todos. Cuando salgan te digo cómo le fue a cada uno. /demo</i>`);
+}
+async function j3Liquidar() { // cuando salen las 8 loterías (o a las 11:30 PM): aciertos y pago de cada boleto, un solo mensaje por día
+  const filas = await j3Filas(), pend = filas.filter(f => f.origen === 'j3-demo' && !f.revisado); if (!pend.length) return;
+  const hoy = fechaRD(), ahora = minutosActualesRD();
+  for (const fecha of [...new Set(pend.map(f => f.fecha))].sort()) {
+    const fuente = sorteosOjoDia(fecha); if (!fuente) continue;
+    const res = {}; let faltan = 0;
+    for (const k of J3.loterias) { const s = fuente[k]; if (s && s.numeros && s.numeros.length >= 3) res[k] = s.numeros.slice(0, 3).map(x => parseInt(x, 10)); else faltan++; }
+    if (fecha >= hoy && faltan > 0 && ahora < J3.tope) continue;
+    const del = pend.filter(f => f.fecha === fecha), por = {};
+    for (const f of del) {
+      const [m, jg, cl] = String(f.metodo).split('|'), p = String(f.numeros).split(',').map(Number);
+      const r = j3Pago(jg, p, res); const ok = String(cl).split(',').filter(k => res[k]).length;
+      await axios.patch(sbTickets(`?id=eq.${f.id}`), { revisado: true, aciertos: r.aciertos, pago: r.pago }, { headers: { ...SB_HEADERS(), Prefer: 'return=minimal' }, timeout: 15000 });
+      (por[m] = por[m] || { p, jg: {}, ok })[jg] = { ac: r.aciertos, pago: r.pago, costo: j3Costo(jg, String(cl).split(',').length) };
+    }
+    const bancos = j3Bancos(await j3Filas());
+    const L = [rcLinea('='), rcCentro('JUGADAS 3 · RESULTADO'), rcCentro(rcFecha(fecha)), rcLinea('=')];
+    let jugT = 0, cobT = 0;
+    for (const [m, nom] of J3_METODOS) {
+      const x = por[m]; if (!x) continue; let jug = 0, cob = 0; for (const jg of Object.keys(x.jg)) { jug += x.jg[jg].costo; cob += x.jg[jg].pago; }
+      jugT += jug; cobT += cob;
+      const acum = J3_JUEGOS.reduce((s, [g]) => s + bancos[m + '|' + g].cob - bancos[m + '|' + g].jug, 0);
+      L.push(`${nom}  ${x.p.map(j3f).join(' ')}`, rcDer(' Palé · Súper · Tripleta', `${x.jg.pale.ac}·${x.jg.super.ac}·${x.jg.tripleta.ac}`), rcDer(' Jugó / cobró', `${dinero(jug)} / ${dinero(cob)}`), rcDer(' Acumulado', signoRD(acum)), '');
+    }
+    L.pop(); L.push(rcLinea(), rcDer('TOTAL DEL DÍA', `${dinero(jugT)} / ${dinero(cobT)}`));
+    if (faltan) L.push(rcCentro(`${faltan} LOTERÍA(S) SIN RESULTADO`));
+    L.push(rcLinea('='), rcCentro('SOLO PRÁCTICA · SIN DINERO'), rcLinea('='));
+    await ojoEnviar(rcEnvolver(L));
+  }
+}
 async function ojoTick() {
   if (!TG_ACTIVO || !SUPABASE_ACTIVO) return;
   const hoy = fechaRD(), ahora = minutosActualesRD();
   try { await ojoEvaluar(); } catch (e) {}
   try { await kinoDiaExtra(); } catch (e) { console.error('⚠️ kino-dia:', e.message); }
   try { await loto5DemoLiquidar(); await loto5DemoArmar(); } catch (e) { console.error('⚠️ loto5-demo:', e.response ? JSON.stringify(e.response.data).slice(0, 200) : e.message); }
+  try { await j3Liquidar(); await j3Armar(); } catch (e) { console.error('⚠️ j3-demo:', e.response ? JSON.stringify(e.response.data).slice(0, 200) : e.message); }
   const vig = await ojoVigilados();
   if (!vig.todos.length && !vig.radarReal.length) return; // con el Anguila, antes de las 12:05 PM no hay números del día, pero las demos del Radar siguen
   const sal = ojoSalidasHoy(), pend = ojoPendientes();
