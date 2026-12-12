@@ -490,9 +490,11 @@ function backtestSeleccion(diasBase, KP = 3) { const dias = diasAmpliados(diasBa
   const pagoPale = (pk, draws) => { let jug = 0, cob = 0; const pr = comb(pk, 2); for (const d of draws) { jug += pr.length; for (const [a, b] of pr) { const ia = d.nums.indexOf(a), ib = d.nums.indexOf(b); if (ia >= 0 && ib >= 0 && ia !== ib) cob += PP[[ia, ib].sort().join('-')] || 0; } } return [jug, cob]; };
   const pagoSuper = (pk, draws) => { const D = draws.slice().sort((x, y) => x.h - y.h), n = D.length; const lp = n >= 3 ? D.map((x, i) => [x, D[(i + 1) % n]]) : n === 2 ? [[D[0], D[1]]] : []; const pr = comb(pk, 2); let jug = lp.length * pr.length, cob = 0; for (const [X, Y] of lp) for (const [a, b] of pr) if ((X.nums[0] === a && Y.nums[0] === b) || (X.nums[0] === b && Y.nums[0] === a)) cob += 3000; return [jug, cob]; };
   const pagoTrip = (pk, draws) => { const tr = comb(pk, 3); let jug = 0, cob = 0; for (const d of draws) { jug += tr.length; const set = new Set(d.nums); for (const t of tr) { const m = t.filter(x => set.has(x)).length; if (m === 3) cob += 20000; else if (m === 2) cob += 100; } } return [jug, cob]; };
+  const hoyISO = new Date(Date.now() - 4 * 3600e3).toISOString().slice(0, 10);
   const idx = new Map(dias.map((d, i) => [d.fecha, i])), desde = 13, corte = 12;
   const regs = [];
   for (const d of dias) {
+    if (d.fecha >= hoyISO) continue;
     const hs = Object.keys(d.angH || {}).map(Number).filter(h => h < corte); if (hs.length < 3) continue;
     const draws = []; for (const [k, nums] of Object.entries(d.qps || {})) { if (/^ang_\d+$/.test(k)) continue; const h = horaDe[k]; if (h != null && h >= desde && nums && nums.length >= 3) draws.push({ k, h, nums: nums.slice(0, 3) }); }
     for (const [hk, nums] of Object.entries(d.angH || {})) { const h = +hk; if (h >= desde && h < 24 && nums && nums.length >= 3) draws.push({ k: 'ang_' + h, h, nums: nums.slice(0, 3) }); }
@@ -525,7 +527,7 @@ function backtestSeleccion(diasBase, KP = 3) { const dias = diasAmpliados(diasBa
     return nuevo;
   };
   const out = [`[SELEC${KP}] ${regs.length} días · ${new Set(regs.flatMap(r => r.draws.map(d => d.k))).size} loterías distintas · ${KP} números · 8 loterías por día (sorteos desde las ${desde}:00)`];
-  const SIMS = 100, MET = ['Anguila', 'Radar'], JG = ['Palé', 'Súper palé', 'Tripleta'];
+  const SIMS = 300, MET = ['Anguila', 'Radar'], JG = ['Palé', 'Súper palé', 'Tripleta'];
   for (const metodo of MET) {
     const R = regs.filter(r => r.picks[metodo]); if (R.length < 30) { out.push(`[SELEC] ${metodo}: solo ${R.length} días, no alcanza`); continue; }
     const real = procedimiento(R, metodo), nulo = { 'Palé': [], 'Súper palé': [], 'Tripleta': [], 'Total': [] };
