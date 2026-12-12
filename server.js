@@ -5775,6 +5775,24 @@ process.on('unhandledRejection', (reason) => console.error('⚠️ [unhandledRej
 // Token en la variable de entorno ENLOTERIA_TOKEN (nunca en el código ni en logs).
 const ENL_API = { base: 'https://enloteria.com/api/v1', etag: null, vistos: new Set(), eventos: [], slugs: {}, ultimo: null, ultimoError: null, sondeos: 0, n304: 0 };
 const enlHeaders = () => ({ Authorization: `Bearer ${process.env.ENLOTERIA_TOKEN}`, 'User-Agent': 'ReydisRadar/1.0 (+https://reydis.github.io/reydis-bot/)', Accept: 'application/json' });
+// Loterías que YA seguimos (no se tocan) y claves para las nuevas (solo historial; no entran a Radar/Anguila/demo)
+const ENL_CORE = new Set(['lotedom','la-primera','la-suerte','real','gana-mas','la-suerte-6pm','la-primera-noche','loteka','leidsa','nacional-noche','king-lottery-dia','king-lottery-noche','new-york-tarde','new-york-noche','florida-tarde','florida-noche']);
+function enlClave(slug) {
+  if (!slug || ENL_CORE.has(slug) || /^anguilla-/.test(slug)) return null;
+  const x = EXTRA_LOT_LIST.find(e => e[3] === slug); if (x) return x[0];
+  return 'ext_' + slug.replace(/-/g, '_');
+}
+function enlHoraTxt(closes) { // "2026-12-12T13:59:00-04:00" → "1:59 PM" (hora dominicana)
+  const m = /T(\d{2}):(\d{2})/.exec(closes || ''); if (!m) return '';
+  let h = parseInt(m[1], 10); const ap = h >= 12 ? 'PM' : 'AM'; h = h % 12 || 12; return `${h}:${m[2]} ${ap}`;
+}
+function enlExtraer(evt) { // → { clave, nombre, fecha, hora, nums } solo para loterías nuevas de 3 números
+  const l = (evt && evt.data && evt.data.lottery) || {}, d = (evt && evt.data && evt.data.drawing) || {};
+  const clave = enlClave(l.slug); if (!clave) return null;
+  const nums = (d.numbers || []).map(n => String(n)); if (nums.length !== 3 || !nums.every(n => /^\d{1,2}$/.test(n))) return null;
+  const fecha = (d.closes_at && d.closes_at.slice(0, 10)) || d.date; if (!fecha) return null;
+  return { clave, nombre: l.name || l.slug, fecha, hora: enlHoraTxt(d.closes_at), nums: nums.map(n => parseInt(n, 10)) };
+}
 function enlRegistrar(evt) {
   if (!evt || !evt.id || ENL_API.vistos.has(evt.id)) return false;
   ENL_API.vistos.add(evt.id);
@@ -5782,6 +5800,7 @@ function enlRegistrar(evt) {
   const slug = l.slug || '?';
   const r = ENL_API.slugs[slug] = ENL_API.slugs[slug] || { nombre: l.name, pais: l.country, eventos: 0 };
   r.eventos++; r.ultimo = { fecha: d.date, numeros: d.numbers, cierra: d.closes_at, tipo: evt.type };
+  try { if (evt.type !== 'drawing.deleted' && !evt.test) { const x = enlExtraer(evt); if (x && x.fecha === estado.fecha) { if (!estado.anguilas) estado.anguilas = crearAnguilasHora(); estado.anguilas[x.clave] = { nombre: x.nombre, hora: x.hora, numeros: x.nums, estado: 'disponible' }; } } } catch (e) {}
   ENL_API.eventos.push({ id: evt.id, tipo: evt.type, test: !!evt.test, slug, fecha: d.date, numeros: d.numbers, cierra: d.closes_at });
   if (ENL_API.eventos.length > 600) ENL_API.eventos.shift();
   return true;
@@ -5827,6 +5846,54 @@ app.get('/api/enloteria-historico', async (req, res) => {
     }
     res.json({ dias, eventos: total, paginas: paginas + 1, desde_fecha: masViejo, hasta_fecha: masNuevo, loterias: Object.keys(conteo).length, por_loteria: conteo });
   } catch (e) { res.status(500).json({ error: `${e.response?.status || ''} ${e.message}`.trim(), detalle: e.response?.data || null, parcial: { total, conteo } }); }
+});
+
+// Importa el historial de la API (30 días) de las loterías NUEVAS de 3 números y lo guarda como historial. Uso: /api/enloteria-importar?dias=30&guardar=1
+app.get('/api/enloteria-importar', async (req, res) => {
+  if (!process.env.ENLOTERIA_TOKEN) return res.status(400).json({ error: 'Falta ENLOTERIA_TOKEN en Render' });
+  if (estadoBackfill.activo) return res.status(409).json({ error: 'Ya hay un backfill corriendo' });
+  const guardar = req.query.guardar === '1'; const dias = Math.min(parseInt(req.query.dias || '30', 10) || 30, 30);
+  estadoBackfill = { activo: true, inicio: new Date().toISOString(), log: [], resumen: null };
+  res.json({ iniciado: true, fuente: 'api-enloteria', modo: guardar ? 'GUARDAR' : 'SIMULACION', dias });
+  const logBF = msg => { console.log(`[ENL-IMP] ${msg}`); estadoBackfill.log.push(msg); };
+  try {
+    const hoy = fechaRD(); const desde = new Date(Date.now() - dias * 86400000).toISOString();
+    const datos = {}; let cursor = null, eventos = 0, usados = 0;
+    for (let pg = 0; pg < 40; pg++) {
+      const params = { limit: 500, 'types[]': ['drawing.published', 'drawing.updated'] };
+      if (cursor) params.since = cursor; else params.since_time = desde;
+      const r = await axios.get(`${ENL_API.base}/events`, { headers: enlHeaders(), params, timeout: 25000, paramsSerializer: p => Object.entries(p).flatMap(([k, v]) => Array.isArray(v) ? v.map(x => `${encodeURIComponent(k)}=${encodeURIComponent(x)}`) : [`${encodeURIComponent(k)}=${encodeURIComponent(v)}`]).join('&') });
+      for (const e of (r.data && r.data.events) || []) { eventos++; const x = enlExtraer(e); if (!x || x.fecha >= hoy) continue; (datos[x.fecha] = datos[x.fecha] || {})[x.clave] = x; usados++; }
+      logBF(`Página ${pg + 1}: ${eventos} eventos leídos, ${usados} de loterías nuevas`);
+      cursor = r.data && r.data.next_cursor; if (!r.data || !r.data.has_more) break;
+    }
+    const fechas = Object.keys(datos).sort();
+    if (!fechas.length) { logBF('Nada que procesar.'); return; }
+    const existentes = {};
+    if (SUPABASE_ACTIVO) {
+      try {
+        const cols = columnaAnguilas ? 'fecha,sorteos,cuartetas,especiales,anguilas' : 'fecha,sorteos,cuartetas,especiales';
+        const r = await axios.get(`${SUPABASE_URL}/rest/v1/historico?select=${cols}&fecha=gte.${fechas[0]}&fecha=lte.${fechas[fechas.length - 1]}`, { headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` }, timeout: 20000 });
+        for (const row of r.data) existentes[row.fecha] = row;
+      } catch (e) { logBF(`AVISO Supabase: ${e.message}`); }
+    }
+    let nuevos = 0, dias_tocados = 0; const porClave = {};
+    for (const f of fechas) {
+      const base = existentes[f] || estado.historico.find(d => d.fecha === f) || { fecha: f, sorteos: crearSorteos(), cuartetas: crearCuartetas(), especiales: crearJuegosEspeciales() };
+      base.sorteos = base.sorteos || crearSorteos();
+      base.anguilas = { ...crearAnguilasHora(), ...(base.anguilas || {}) };
+      let cambio = false;
+      for (const [k, x] of Object.entries(datos[f])) {
+        const act = base.anguilas[k];
+        if (!act || !act.numeros || act.numeros.length < 3) { base.anguilas[k] = { nombre: x.nombre, hora: x.hora, numeros: x.nums, estado: 'disponible' }; nuevos++; porClave[k] = (porClave[k] || 0) + 1; cambio = true; }
+      }
+      if (cambio) { dias_tocados++; if (guardar) { await guardarEnSupabase(base); const idx = estado.historico.findIndex(d => d.fecha === f); if (idx >= 0) estado.historico[idx] = { ...estado.historico[idx], sorteos: base.sorteos, anguilas: base.anguilas }; } }
+    }
+    if (guardar) guardarEnDisco();
+    estadoBackfill.resumen = { dias: fechas.length, dias_tocados, sorteos_nuevos: nuevos, loterias: Object.keys(porClave).length, por_clave: porClave };
+    logBF(`✅ Listo: ${fechas.length} días · ${nuevos} sorteos nuevos de ${Object.keys(porClave).length} loterías ${guardar ? 'guardados' : '(simulación)'}`);
+  } catch (e) { logBF(`❌ ERROR: ${e.response?.status || ''} ${e.message}`); }
+  finally { estadoBackfill.activo = false; }
 });
 
 app.listen(PORT, async () => {
