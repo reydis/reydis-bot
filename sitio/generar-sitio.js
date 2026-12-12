@@ -2681,12 +2681,16 @@ function analisisCruceEspeciales(dias) {
   ];
   const idx = new Map(dias.map((d, i) => [d.fecha, i]));
   const Phi = z => { const t = 1 / (1 + 0.2316419 * Math.abs(z)), d = 0.3989423 * Math.exp(-z * z / 2), q = d * t * (0.3193815 + t * (-0.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274)))); return z > 0 ? 1 - q : q; };
+  const US_DIA = ['florida_d', 'new_york_t'], US_TODAS = ['florida_d', 'new_york_t', 'florida_n', 'new_york_n'];
   const logs = [], filas = [];
   const conjuntos = {
     'Los 1.os premios de las quinielas de hoy (antes del sorteo)': (d, corte) => { const o = new Set(); for (const [k, n] of Object.entries(d.quinielas)) if (hora[k] != null && hora[k] < corte) o.add(n[0]); return o; },
     'Los 3 números (1.º, 2.º y 3.º) de las quinielas de hoy': (d, corte) => { const o = new Set(); for (const [k, n] of Object.entries(d.quinielas)) if (hora[k] != null && hora[k] < corte) n.forEach(v => o.add(v)); return o; },
     'Los que se repitieron hoy en 2 o más loterías': (d, corte) => { const c = {}; for (const [k, n] of Object.entries(d.quinielas)) if (hora[k] != null && hora[k] < corte) new Set(n).forEach(v => { c[v] = (c[v] || 0) + 1; }); return new Set(Object.keys(c).filter(v => c[v] >= 2).map(Number)); },
-    'Los 3 números de las quinielas de ayer': (d, corte, i) => { const o = new Set(); const a = dias[i - 1]; if (!a) return o; for (const n of Object.values(a.quinielas)) n.forEach(v => o.add(v)); return o; }
+    'Los 3 números de las quinielas de ayer': (d, corte, i) => { const o = new Set(); const a = dias[i - 1]; if (!a) return o; for (const n of Object.values(a.quinielas)) n.forEach(v => o.add(v)); return o; },
+    'Solo EE. UU. de hoy: los 3 números de Florida Día y New York Tarde': (d, corte) => { const o = new Set(); for (const k of US_DIA) { const n = d.quinielas[k]; if (n && hora[k] != null && hora[k] < corte) n.forEach(v => o.add(v)); } return o; },
+    'Solo EE. UU. de hoy: los 1.os premios de Florida Día y New York Tarde': (d, corte) => { const o = new Set(); for (const k of US_DIA) { const n = d.quinielas[k]; if (n && hora[k] != null && hora[k] < corte) o.add(n[0]); } return o; },
+    'Solo EE. UU. de ayer: los 3 números de Florida y New York (día y noche)': (d, corte, i) => { const o = new Set(); const a = dias[i - 1]; if (!a) return o; for (const k of US_TODAS) { const n = a.quinielas[k]; if (n) n.forEach(v => o.add(v)); } return o; }
   };
   for (const J of JUEGOS) {
     for (const [nom, f] of Object.entries(conjuntos)) {
