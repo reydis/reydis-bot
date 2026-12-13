@@ -430,6 +430,8 @@
       }
 
       /* HOY EN VIVO grid */
+      .franja-t { grid-column: 1 / -1; margin: 10px 0 0; padding: 6px 12px; font-size: 13px; font-weight: 800; color: var(--text, #e6edf7); border-left: 3px solid var(--neon, #38bdf8); background: rgba(56,189,248,.08); border-radius: 6px; }
+      .franja-t:first-child { margin-top: 0; }
       .grid-loterias {
         display: grid;
         grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
@@ -1478,13 +1480,13 @@
         <div class="grid-loterias" id="cuarteta-body"></div>
 
         <!-- ══ ANGUILA CADA HORA (solo consulta) ══ -->
-        <div style="margin-top: 22px; font-size: 13px; font-weight: 800; color: var(--gold); display: flex; align-items: center; gap: 6px;">
+        <div id="sec-anguila-horas" style="margin-top: 22px; font-size: 13px; font-weight: 800; color: var(--gold); display: flex; align-items: center; gap: 6px;">
           🐍 Anguila cada hora <span style="font-size:11px;color:var(--muted2);font-weight:600">· solo consulta, no entra en predicciones</span>
         </div>
         <div class="grid-loterias" id="anguila-horas-body"></div>
 
         <!-- ══ LOTERÍAS NUEVAS (Haití, Georgia, New Jersey, Texas, etc.) ══ -->
-        <div style="margin-top: 22px; font-size: 13px; font-weight: 800; color: var(--gold); display: flex; align-items: center; gap: 6px;">
+        <div id="sec-ext" style="margin-top: 22px; font-size: 13px; font-weight: 800; color: var(--gold); display: flex; align-items: center; gap: 6px;">
           🌎 Loterías nuevas <span style="font-size:11px;color:var(--muted2);font-weight:600">· solo consulta, no entran en predicciones</span>
         </div>
         <div class="grid-loterias" id="ext-body"></div>
@@ -2317,20 +2319,20 @@
 
       const LOTS18 = [
         { k: "anguila_m", n: "Anguila Mañana", h: "10:00 AM" },
-        { k: "laprimera", n: "La Primera Día", h: "10:30 AM" },
+        { k: "laprimera", n: "La Primera Día", h: "12:00 PM" },
         { k: "lotedom", n: "LoteDom", h: "12:00 PM" },
         { k: "suerte", n: "La Suerte 12:30", h: "12:30 PM" },
         { k: "king_t", n: "King Tarde", h: "12:30 PM" },
-        { k: "real_t", n: "Lotería Real", h: "12:30 PM" },
+        { k: "real_t", n: "Lotería Real", h: "12:55 PM" },
         { k: "anguila_t", n: "Anguila 1:00 PM", h: "1:00 PM" },
         { k: "gana_mas", n: "Gana Más", h: "2:30 PM" },
         { k: "new_york_t", n: "New York Tarde", h: "3:30 PM" },
         { k: "florida_d", n: "Florida Día", h: "2:00 PM" },
         { k: "suerte_t2", n: "La Suerte Tarde", h: "6:00 PM" },
         { k: "anguila_n", n: "Anguila 6:00 PM", h: "6:00 PM" },
-        { k: "king_n", n: "King Noche", h: "7:00 PM" },
-        { k: "loteka", n: "Loteka", h: "6:55 PM" },
-        { k: "laprimera_n", n: "La Primera Noche", h: "8:00 PM" },
+        { k: "king_n", n: "King Noche", h: "7:30 PM" },
+        { k: "loteka", n: "Loteka", h: "7:55 PM" },
+        { k: "laprimera_n", n: "La Primera Noche", h: "7:00 PM" },
         { k: "leidsa", n: "Leidsa", h: "8:55 PM" },
         { k: "nacional", n: "Lotería Nacional", h: "9:00 PM" },
         { k: "anguila_nn", n: "Anguila 9:00 PM", h: "9:00 PM" },
@@ -2625,6 +2627,7 @@
           renderCuartetas(c);
           renderAnguilasHora(an);
           renderExtras(an);
+          unirPorHorario();
           renderEspeciales(e);
         } catch (e) {
           const to = e.name === "TimeoutError" || e.name === "AbortError";
@@ -2684,7 +2687,7 @@
           }
           html += `<div class="card-lot" id="card-${
             l.k
-          }" onclick="verHistorial('${l.k}','${l.n}')" style="cursor:pointer">
+          }" data-h="${sorteos[l.k]?.hora || l.h}" onclick="verHistorial('${l.k}','${l.n}')" style="cursor:pointer">
       <div class="cl-hdr">
         <div class="cl-tit">${l.n}</div>
         <span class="cl-live ${ok ? "ok" : "pend"}">${
@@ -2718,7 +2721,7 @@
           const histHTML = prev.length
             ? prev.map((d) => `<div class="hist-row"><span class="hist-fecha">${fmtFShort(d.f)}</span><div class="hist-bolas">${bolas(d[l.k], "mini-esf mini-e")}</div></div>`).join("")
             : `<div style="font-size:11px;color:var(--muted2)">Sin historial aún.</div>`;
-          return `<div class="card-lot" id="card-${l.k}" onclick="verHistorial('${l.k}','${l.n}')" style="cursor:pointer">
+          return `<div class="card-lot" id="card-${l.k}" data-h="${l.h}" onclick="verHistorial('${l.k}','${l.n}')" style="cursor:pointer">
       <div class="cl-hdr"><div class="cl-tit">${l.n}</div>
         <span class="cl-live ${ok ? "ok" : "pend"}">${ok ? "✓ EN VIVO" : "⏳ " + l.h}</span></div>
       <div class="esferas">${ok ? bolas(nums, "esf e").replace(/<span/g, "<div").replace(/<\/span>/g, "</div>") : '<div class="esf wait">?</div><div class="esf wait">?</div><div class="esf wait">?</div>'}</div>
@@ -2742,13 +2745,38 @@
           const histHTML = prev.length
             ? prev.map((d) => `<div class="hist-row"><span class="hist-fecha">${fmtFShort(d.f)}</span><div class="hist-bolas">${bolas(d[k], "mini-esf mini-e")}</div></div>`).join("")
             : `<div style="font-size:11px;color:var(--muted2)">Sin historial aún.</div>`;
-          return `<div class="card-lot" id="card-${k}" onclick="verHistorial('${k}','${String(l.nombre).replace(/'/g, "")}')" style="cursor:pointer">
-      <div class="cl-hdr"><div class="cl-tit">${l.nombre}</div>
+          return `<div class="card-lot" id="card-${k}" data-h="${l.hora || ""}" onclick="verHistorial('${k}','${String(l.nombre).replace(/'/g, "")}')" style="cursor:pointer">
+      <div class="cl-hdr"><div class="cl-tit">🌎 ${l.nombre}</div>
         <span class="cl-live ${ok ? "ok" : "pend"}">${ok ? "✓ EN VIVO" : "⏳ " + (l.hora || "")}</span></div>
       <div class="esferas">${ok ? bolas(nums, "esf e").replace(/<span/g, "<div").replace(/<\/span>/g, "</div>") : '<div class="esf wait">?</div><div class="esf wait">?</div><div class="esf wait">?</div>'}</div>
       <div class="hist-block"><div class="hist-tit">📊 Sorteos Anteriores</div>${histHTML}</div>
     </div>`;
         }).join("");
+      }
+
+      // 🕒 Une las loterías de siempre, las Anguila por hora y las 🌎 nuevas en una sola rejilla ordenada por hora, con franjas Mañana / Tarde / Noche
+      function unirPorHorario() {
+        const hoyG = document.getElementById("hoy-body"), aG = document.getElementById("anguila-horas-body"), eG = document.getElementById("ext-body");
+        if (!hoyG) return;
+        const minH = (t) => { const m = /(\d+):(\d+)\s*(AM|PM)/i.exec(t || ""); if (!m) return 9999; let h = +m[1] % 12; if (/PM/i.test(m[3])) h += 12; return h * 60 + +m[2]; };
+        const cards = [];
+        [hoyG, aG, eG].forEach((g) => { if (g) Array.from(g.querySelectorAll(":scope > .card-lot")).forEach((c) => cards.push(c)); });
+        if (!cards.length) return;
+        cards.forEach((c, i) => { let m = minH(c.getAttribute("data-h")); if (m < 60) m += 1440; c._m = m; c._i = i; }); // las 12:xx AM al final del día
+        cards.sort((a, b) => a._m - b._m || a._i - b._i);
+        const franjas = ["🌅 Mañana · hasta las 11:59 AM", "☀️ Tarde · de 12:00 PM a 5:59 PM", "🌙 Noche · de 6:00 PM en adelante"];
+        const frag = document.createDocumentFragment();
+        let fr = -1;
+        cards.forEach((c) => {
+          const f = c._m < 720 ? 0 : c._m < 1080 ? 1 : 2;
+          if (f !== fr) { fr = f; const h = document.createElement("div"); h.className = "franja-t"; h.textContent = franjas[f]; frag.appendChild(h); }
+          frag.appendChild(c);
+        });
+        hoyG.innerHTML = "";
+        hoyG.appendChild(frag);
+        ["sec-anguila-horas", "sec-ext"].forEach((id) => { const e = document.getElementById(id); if (e) e.style.display = "none"; });
+        if (aG) aG.style.display = "none";
+        if (eG) eG.style.display = "none";
       }
 
       function renderCuartetas(cuartetas) {
@@ -3141,17 +3169,12 @@
       }
 
       function filtrarLoterias() {
-        const txt = document
-          .getElementById("filtro-nombre")
-          .value.toLowerCase()
-          .trim();
-        for (const l of LOTS18) {
-          const card = document.getElementById("card-" + l.k);
-          if (!card) continue;
-          const nombre = l.n.toLowerCase();
-          let match = !txt || nombre.includes(txt);
-          card.style.display = match ? "" : "none";
-        }
+        const txt = document.getElementById("filtro-nombre").value.toLowerCase().trim();
+        document.querySelectorAll("#hoy-body > .card-lot").forEach((card) => {
+          const t = (card.querySelector(".cl-tit")?.textContent || "").toLowerCase();
+          card.style.display = !txt || t.includes(txt) ? "" : "none";
+        });
+        document.querySelectorAll("#hoy-body > .franja-t").forEach((f) => { f.style.display = txt ? "none" : ""; });
       }
 
       function verHistorial(key, nombre) {
