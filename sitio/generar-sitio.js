@@ -3078,13 +3078,55 @@ function laboratorioJ3(diasBase) {
 }
 
 // 🔺 Jugadas 3: bloque de un método con el mismo formato de Jugadas / Jugadas 2 (números, palés, súper palé y tripleta de hoy)
-function j3BloqueHoy(m, nom, desc, nums, cl, dHoy) {
+const J3_COL = { calientes: '#fb923c', radar: '#38bdf8', anguila: '#a78bfa', azar: '#9ca3af' };
+const J3_CSS = `<style>
+.j3-dia{display:flex;flex-wrap:wrap;gap:14px;align-items:center;background:linear-gradient(135deg,rgba(56,189,248,.12),rgba(167,139,250,.12));border:1px solid #35508a;border-radius:16px;padding:16px 18px;margin:14px 0}
+.j3-dia .gran{font-size:2.1rem;font-weight:900;line-height:1;background:linear-gradient(90deg,#38bdf8,#a78bfa);-webkit-background-clip:text;background-clip:text;color:transparent}
+.j3-dia .barra{flex:1 1 180px;min-width:160px}.j3-dia .barra i{display:block;height:9px;border-radius:9px;background:#16223d;overflow:hidden}.j3-dia .barra i b{display:block;height:100%;background:linear-gradient(90deg,#38bdf8,#a78bfa);border-radius:9px}
+.j3-dia small{color:var(--suave)}
+.j3-leyenda{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}.j3-leyenda span{display:inline-flex;align-items:center;gap:6px;font-size:.82rem;border:1px solid var(--borde);border-radius:999px;padding:4px 11px;background:var(--panel2)}.j3-leyenda i{width:10px;height:10px;border-radius:50%;display:inline-block}
+.j3-linea{display:flex;gap:10px;overflow-x:auto;padding:6px 2px 14px;scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch}
+.j3-lot{flex:1 0 118px;scroll-snap-align:start;background:var(--panel2);border:1px solid var(--borde);border-radius:14px;padding:10px 10px 12px;text-align:center}
+.j3-lot .h{font-size:.74rem;color:var(--suave);font-weight:700;letter-spacing:.02em}.j3-lot .n{font-size:.86rem;font-weight:800;margin:2px 0 8px;min-height:2.2em;line-height:1.1}
+.j3-lot.listo{border-color:#35508a;background:linear-gradient(180deg,rgba(53,80,138,.35),rgba(22,34,61,.6))}
+.j3-lot.pega{border-color:#34d399;box-shadow:0 0 16px rgba(52,211,153,.35)}
+.j3-lot .pen{font-size:.8rem;color:var(--suave);padding:8px 0}
+.j3-lot .tres{display:flex;justify-content:center;gap:5px}
+.j3-lot .mn{position:relative;display:inline-grid;place-items:center;width:2.15em;height:2.15em;border-radius:50%;background:#16223d;border:1px solid #35508a;font-weight:800;font-size:.82rem}
+.j3-lot .mn.si{background:radial-gradient(circle at 32% 28%,#6ee7b7,#059669);border-color:#34d399;color:#03150e}
+.j3-lot .pts{display:flex;justify-content:center;gap:2px;margin-top:3px;min-height:7px}.j3-lot .pts i{width:6px;height:6px;border-radius:50%;display:inline-block}
+.j3-grid{display:grid;gap:16px;grid-template-columns:1fr;margin:14px 0}@media(min-width:760px){.j3-grid{grid-template-columns:1fr 1fr}}
+.j3-card{--c:#38bdf8;position:relative;background:linear-gradient(180deg,rgba(22,34,61,.9),rgba(11,17,32,.95));border:1px solid color-mix(in srgb,var(--c) 45%,#1c2a4a);border-radius:18px;padding:16px 16px 14px;overflow:hidden;box-shadow:0 10px 30px -14px color-mix(in srgb,var(--c) 70%,transparent)}
+.j3-card::before{content:"";position:absolute;inset:0 0 auto 0;height:4px;background:var(--c)}
+.j3-card.ok{box-shadow:0 0 0 1px #34d399,0 12px 34px -12px rgba(52,211,153,.55)}
+.j3-card h3{margin:2px 0 2px;font-size:1.08rem}.j3-card .d{color:var(--suave);font-size:.8rem;margin:0 0 12px;line-height:1.35}
+.j3-card .ins{float:right;font-size:.72rem;font-weight:800;border-radius:999px;padding:3px 10px;background:color-mix(in srgb,var(--c) 22%,transparent);color:var(--c);border:1px solid color-mix(in srgb,var(--c) 55%,transparent)}
+.j3-card .ins.v{background:rgba(52,211,153,.2);color:#6ee7b7;border-color:#34d399}
+.j3-tres{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:6px 0 12px}
+.j3-tres div{text-align:center}.j3-tres .bola{width:3.5em;height:3.5em;font-size:1.3rem;box-shadow:0 0 0 3px color-mix(in srgb,var(--c) 30%,transparent)}
+.j3-tres .bola.ya{box-shadow:0 0 18px rgba(52,211,153,.55)}
+.j3-tres small{display:block;margin-top:6px;font-size:.72rem;color:var(--suave);line-height:1.25}.j3-tres small b{color:#6ee7b7}
+.j3-juegos{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:6px}
+.j3-juegos div{text-align:center;border:1px solid var(--borde);border-radius:12px;padding:8px 4px;background:rgba(255,255,255,.02)}
+.j3-juegos b{display:block;font-size:1.25rem;line-height:1.1}.j3-juegos small{font-size:.7rem;color:var(--suave)}
+.j3-juegos div.v{border-color:#34d399;background:rgba(52,211,153,.12)}.j3-juegos div.v b{color:#6ee7b7}
+.j3-card .pales{margin:12px 0 2px}.j3-card .det{font-size:.8rem;color:var(--suave);margin:8px 0 0;line-height:1.4}.j3-card .det strong{color:#6ee7b7}
+.j3-marc{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));margin:12px 0}
+.j3-m{--c:#38bdf8;background:var(--panel2);border:1px solid color-mix(in srgb,var(--c) 40%,#1c2a4a);border-radius:16px;padding:14px;border-top:4px solid var(--c)}
+.j3-m .t{font-weight:800;font-size:.95rem}.j3-m .pc{font-size:2rem;font-weight:900;line-height:1.1;color:var(--c);margin:6px 0 2px}
+.j3-m .bar{position:relative;height:10px;border-radius:10px;background:#16223d;margin:8px 0 6px}.j3-m .bar b{display:block;height:100%;border-radius:10px;background:var(--c)}.j3-m .bar u{position:absolute;top:-4px;bottom:-4px;width:2px;background:#e5e7eb;text-decoration:none}
+.j3-m small{color:var(--suave);display:block;line-height:1.4}.j3-m .bal.p{color:#6ee7b7;font-weight:800}.j3-m .bal.n{color:#fca5a5;font-weight:800}
+@media(max-width:560px){.j3-tres .bola{width:3.2em;height:3.2em;font-size:1.2rem}.j3-linea{display:grid;grid-template-columns:repeat(2,1fr);overflow:visible}.j3-lot{flex-basis:auto}}
+</style>`;
+function j3Panel(m, nom, desc, nums, cl, dHoy) {
   if (!nums) return '';
+  const col = J3_COL[m] || '#38bdf8';
   const corto = k => (((LOTERIAS.find(l => l.clave === k) || {}).nombre) || k).replace(/ \(.*\)/, '');
   const q = k => ((dHoy && dHoy.quinielas && dHoy.quinielas[k]) || []).slice(0, 3).map(Number);
   const res = cl.map(k => ({ k, r: q(k) })).filter(x => x.r.length === 3);
   const picks = nums.map(n => ({ n, yaSalio: res.filter(x => x.r.includes(n)).map(x => corto(x.k)) }));
-  const tarjetas = picks.map(x => `<div class="tarjeta radar"><div>${bola(f2(x.n), x.yaSalio.length ? ' ya' : '')}</div><p class="hora">${x.yaSalio.length ? `Ya salió hoy en: <strong>${x.yaSalio.map(esc).join(', ')}</strong>` : 'Todavía no ha salido hoy'}</p></div>`).join('');
+  const salidos = picks.filter(x => x.yaSalio.length).length;
+  const bolasHtml = picks.map(x => `<div>${bola(f2(x.n), x.yaSalio.length ? ' ya' : '')}<small>${x.yaSalio.length ? `<b>✅ Salió</b><br>${x.yaSalio.map(esc).join(', ')}` : '⏳ pendiente'}</small></div>`).join('');
   const parejas = [[0, 1], [0, 2], [1, 2]].map(([i, j]) => ({ p: [nums[i], nums[j]], salio: res.filter(x => x.r.includes(nums[i]) && x.r.includes(nums[j])).map(x => corto(x.k)) }));
   const pal = parejas.filter(x => x.salio.length);
   const sup = [];
@@ -3097,15 +3139,19 @@ function j3BloqueHoy(m, nom, desc, nums, cl, dHoy) {
     }
   }
   const trip = res.map(x => ({ k: x.k, n: nums.filter(v => x.r.includes(v)).length })).filter(x => x.n >= 2);
-  const supHtml = sup.length ? sup.map(z => `<div class="sp-fila"><span><strong style="color:#34d399">✅ ${f2(z.x)} · ${f2(z.y)}</strong></span><span>${f2(z.x)} en 1ra de ${esc(corto(z.a))} + ${f2(z.y)} en 1ra de ${esc(corto(z.b))}</span></div>`).join('') : '<div class="sp-fila"><span class="leyenda">Todavía no ha salido ningún Súper Palé hoy.</span></div>';
-  const tripHtml = trip.length ? trip.map(z => `<div class="sp-fila"><span><strong style="color:#34d399">✅ ${z.n === 3 ? 'Tripleta completa' : '2 de los 3'}</strong></span><span>${z.n} números en ${esc(corto(z.k))}</span></div>`).join('') : '<div class="sp-fila"><span class="leyenda">Todavía no ha salido ninguna tripleta (ni 2 de los 3) hoy.</span></div>';
-  return `<h3 style="margin-top:22px">${esc(nom)} <small class="leyenda">${esc(desc)}</small></h3>
-<div class="rejilla">${tarjetas}</div>
-<p><strong>🎲 Palé</strong> · las 3 parejas de sus 3 números, en cada una de las 8 loterías</p>
-${palFichas(parejas, picks)}
-<p class="leyenda">${pal.length ? `Ya salió hoy: ${pal.map(x => `<strong>${f2(x.p[0])}-${f2(x.p[1])}</strong> en ${x.salio.map(esc).join(', ')}`).join(' · ')}.` : 'Todavía no ha salido ninguna pareja hoy.'}</p>
-<div class="hr-super"><strong>🔗 Súper Palé de hoy</strong>${supHtml}</div>
-<div class="hr-super"><strong>🔺 Tripleta de hoy</strong>${tripHtml}</div>`;
+  const jg = (n, t, ok) => `<div${ok ? ' class="v"' : ''}><b>${ok ? '✅ ' : ''}${n}</b><small>${t}</small></div>`;
+  const detalle = [
+    pal.length ? `🎲 Palé: ${pal.map(x => `<strong>${f2(x.p[0])}-${f2(x.p[1])}</strong> en ${x.salio.map(esc).join(', ')}`).join(' · ')}` : '',
+    sup.length ? `🔗 Súper Palé: ${sup.map(z => `<strong>${f2(z.x)}·${f2(z.y)}</strong> (${esc(corto(z.a))} + ${esc(corto(z.b))})`).join(' · ')}` : '',
+    trip.length ? `🔺 Tripleta: ${trip.map(z => `<strong>${z.n === 3 ? 'completa' : '2 de 3'}</strong> en ${esc(corto(z.k))}`).join(' · ')}` : ''].filter(Boolean);
+  const hit = salidos || pal.length || sup.length || trip.length;
+  return `<div class="j3-card${pal.length || sup.length || trip.length ? ' ok' : ''}" style="--c:${col}">
+<span class="ins${salidos ? ' v' : ''}">${salidos} de 3 salieron</span>
+<h3>${esc(nom)}</h3><p class="d">${esc(desc)}</p>
+<div class="j3-tres">${bolasHtml}</div>
+<div class="j3-juegos">${jg(pal.length, 'Palé', pal.length)}${jg(sup.length, 'Súper Palé', sup.length)}${jg(trip.length, 'Tripleta', trip.length)}</div>
+<div class="pales">${palFichas(parejas, picks)}</div>
+<p class="det">${detalle.length ? detalle.join('<br>') : (res.length ? 'Todavía no ha cobrado nada hoy.' : 'Esperando el primer sorteo (Florida Día, 2:00 PM).')}</p></div>`;
 }
 
 function paginaJugadas3(tk, dias) {
@@ -3131,9 +3177,20 @@ function paginaJugadas3(tk, dias) {
     const nums = m => { const f = filas.find(x => String(x.metodo).startsWith(m + '|pale|')); return f ? String(f.numeros).split(',').map(Number) : null; };
     const cl = (filas[0] ? String(filas[0].metodo).split('|')[2].split(',') : J3_LOT);
     const dHoy = dias.find(d => d.fecha === ultima) || null;
+    const pk = Object.fromEntries(J3_MET.map(([m]) => [m, nums(m) || []]));
+    const corto = k => nombreLot(k).replace(/ \(.*\)/, '');
+    const q3 = k => ((dHoy && dHoy.quinielas && dHoy.quinielas[k]) || []).slice(0, 3).map(Number);
+    const linea = cl.map(k => {
+      const r = q3(k), listo = r.length === 3, pega = listo && J3_MET.some(([m]) => pk[m].filter(n => r.includes(n)).length >= 2);
+      const tres = listo ? r.map(n => { const ms = J3_MET.filter(([m]) => pk[m].includes(n)); return `<div><span class="mn${ms.length ? ' si' : ''}">${f2(n)}</span><div class="pts">${ms.map(([m]) => `<i style="background:${J3_COL[m]}"></i>`).join('')}</div></div>`; }).join('') : '';
+      return `<div class="j3-lot${listo ? ' listo' : ''}${pega ? ' pega' : ''}"><div class="h">${esc(horaLot(k))}</div><div class="n">${esc(corto(k))}</div>${listo ? `<div class="tres">${tres}</div>` : '<div class="pen">⏳ pendiente</div>'}</div>`;
+    }).join('');
+    const salidas = cl.filter(k => q3(k).length === 3).length;
     hoyHtml = `<p>Boletos del <strong>${esc(fechaMini(ultima))}</strong>. Cada método juega los mismos 3 números en Palé, Súper Palé y Tripleta.</p>
-${J3_MET.map(([m, nom, desc]) => j3BloqueHoy(m, nom, desc, nums(m), cl, dHoy)).join('')}
-<p class="leyenda">Las 8 loterías de todos los días: ${cl.map(k => `${esc(nombreLot(k))} (${esc(horaLot(k))})`).join(' · ')}.</p>`;
+<h3 style="margin-top:6px">🕒 Las 8 loterías de hoy <small class="leyenda">${salidas} de 8 ya salieron · el punto de color dice qué método tenía ese número</small></h3>
+<div class="j3-linea">${linea}</div>
+<div class="j3-leyenda">${J3_MET.map(([m, nom]) => `<span><i style="background:${J3_COL[m]}"></i>${esc(nom)}</span>`).join('')}</div>
+<div class="j3-grid">${J3_MET.map(([m, nom, desc]) => j3Panel(m, nom, desc, nums(m), cl, dHoy)).join('')}</div>`;
   }
   const marcador = J3_MET.map(([m, nom]) => { const t = tot(m), dj = fechas.filter(f => dia[f][m]).length; return `<tr${m === 'azar' ? ' class="azar"' : ''}><td>${esc(nom)}</td><td>${dj}</td><td>${rd(t.jug)}</td><td>${rd(t.cob)}</td><td><strong>${t.jug ? Math.round(100 * t.cob / t.jug) + '%' : '—'}</strong></td><td>${signo(t.cob - t.jug)}</td></tr>`; }).join('');
   const bancos = J3_MET.flatMap(([m, nom]) => J3_JG.map(([jg, njg]) => { const x = B[m + '|' + jg], saldo = 1000 + x.rec - x.jug + x.cob; return `<tr><td>${esc(nom)} · ${esc(njg)}</td><td>${rd(x.jug)}</td><td>${rd(x.cob)}</td><td>${rd(saldo)}</td><td>${x.nrec ? x.nrec + (x.nrec === 1 ? ' recarga' : ' recargas') : '—'}</td></tr>`; })).join('');
@@ -3163,14 +3220,24 @@ ${J3_MET.map(([m, nom, desc]) => j3BloqueHoy(m, nom, desc, nums(m), cl, dHoy)).j
 <p class="leyenda">En estos ${sim.length} días el mejor boleto fue ${esc(mejor[0])} con ${Math.round(100 * mejor[1])}% y el azar de control devolvió ${Math.round(100 * az)}%. Con tan pocos días, un solo premio grande mueve todo el resultado; por eso no se saca ninguna conclusión de aquí.</p>`;
     }
   } catch (e) { console.log('[J3] simulación no generada:', e.message); }
+  const nDia = ultima ? Math.max(1, Math.min(60, Math.round((Date.parse(ultima) - Date.parse('2026-12-13')) / 864e5) + 1)) : 0;
+  const diaHtml = `<div class="j3-dia"><div><div class="gran">${nDia ? 'Día ' + nDia : 'Empieza el 13 dic'}</div><small>de 60 del torneo</small></div><div class="barra"><i><b style="width:${Math.round(100 * nDia / 60)}%"></b></i><small>4 métodos · 3 números cada uno · 8 loterías · dinero ficticio</small></div></div>`;
+  const marcadorCards = `<div class="j3-marc">${J3_MET.map(([m, nom]) => {
+    const t = tot(m), dj = fechas.filter(f => dia[f][m]).length, pc = t.jug ? Math.round(100 * t.cob / t.jug) : 0, bal = t.cob - t.jug;
+    return `<div class="j3-m" style="--c:${J3_COL[m]}"><div class="t">${esc(nom)}</div><div class="pc">${t.jug ? pc + '%' : '—'}</div><small>devolvió de lo jugado</small><div class="bar"><b style="width:${Math.min(100, pc)}%"></b><u style="left:48%" title="el azar devuelve unos 48"></u></div><small>${dj} día${dj === 1 ? '' : 's'} · jugado ${rd(t.jug)} · cobrado ${rd(t.cob)}</small><small>Balance: <span class="bal ${bal >= 0 ? 'p' : 'n'}">${t.jug ? signo(bal) : '—'}</span></small></div>`;
+  }).join('')}</div><p class="leyenda">La rayita blanca marca más o menos lo que devuelve el puro azar (unos 48 de cada 100). Si un método no la pasa con claridad, no le gana a la suerte.</p>
+<details><summary>Ver la tabla del marcador</summary>`;
   const cuerpo = `<section class="hero"><h1>🔺 Jugadas 3 · tres números del día</h1>
 <p class="sub">Tres números por día, y con ellos se juegan Palé, Súper Palé y Tripleta en 8 loterías. Es un torneo demo de 60 días con dinero ficticio y un boleto al azar como vara. <strong>No es una ventaja</strong>: se mide y se publica lo que salga.</p></section>
+${J3_CSS}
+${diaHtml}
 <h2>🎯 Números del día</h2>
 ${hoyHtml}
 ${simHtml}
 <h2>Marcador</h2>
+${marcadorCards}
 <p>«Devolvió» es lo cobrado entre lo jugado: de cada RD$100 que se juegan, cuántos vuelven. Con el puro azar, el Palé devuelve unos 42, el Súper Palé unos 55 a 60 y la Tripleta unos 29. Si ningún método le gana al azar, aquí se verá.</p>
-<div class="tabla"><table><tr><th>Boleto</th><th>Días</th><th>Jugado</th><th>Cobrado</th><th>Devolvió</th><th>Balance</th></tr>${marcador}</table></div>
+<div class="tabla"><table><tr><th>Boleto</th><th>Días</th><th>Jugado</th><th>Cobrado</th><th>Devolvió</th><th>Balance</th></tr>${marcador}</table></div></details>
 <h2>Los 12 bancos</h2>
 <p>Cada método tiene un banco de RD$1,000 por juego. Si no alcanza para el día, se recarga solo RD$1,000 y la recarga queda anotada: lo que cuenta es lo cobrado menos lo jugado, no el saldo.</p>
 <div class="tabla"><table><tr><th>Banco</th><th>Jugado</th><th>Cobrado</th><th>Le queda</th><th>Recargas</th></tr>${bancos}</table></div>
