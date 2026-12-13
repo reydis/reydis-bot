@@ -5,6 +5,7 @@ const cors    = require('cors');
 const fs      = require('fs');
 const path    = require('path');
 const app     = express();
+axios.defaults.timeout = 30000; // tiempo límite por defecto (las llamadas con su propio timeout lo conservan)
 const { enviarCanal, mensajeCanal } = require('./canal');
 const PORT    = process.env.PORT || 3000;
 
@@ -1363,6 +1364,18 @@ app.use(cors({ origin: '*' }));
 app.use(express.json({ limit: '6mb' })); // 6 MB: caben las fotos de tickets que manda la página
 
 let sincronizando = false;
+
+// 🛰️ Vigía de fuentes: si 3 o más quinielas llevan 45+ minutos sin resultado (y ya pasaron menos de 4 horas), avisa UNA vez al Ojo (máx. 1 aviso cada 3 horas)
+async function vigiaFuentes() {
+  const ahora = minutosActualesRD();
+  const tarde = Object.entries(estado.sorteos).filter(([k, s]) => { const m = horaTextoAMinutos(s.hora); return m !== null && s.numeros.length < 3 && ahora - m >= 45 && ahora - m <= 240; });
+  if (tarde.length < 3) return;
+  const tag = 'vigia-fuentes|' + Math.floor(ahora / 180);
+  if (yaEnviado(tag)) return;
+  await marcarEnviado(tag);
+  await ojoEnviar(`⚠️ <b>Fuentes sin respuesta</b>\n${tarde.length} sorteos ya debían estar y no llegaron:\n${tarde.slice(0, 8).map(([k, s]) => `• ${s.nombre} (${s.hora})`).join('\n')}\nSigo intentando en cada vuelta.`);
+}
+
 async function sincronizar() {
   if (sincronizando) return;
   sincronizando = true;
@@ -1403,6 +1416,7 @@ async function sincronizar() {
     await paso('aciertos', () => cazarAciertos({ enviar: true }));
     await paso('predicciones', revisarYEnviarPredicciones);
     await paso('ojo', ojoTick);
+    await paso('vigia-fuentes', vigiaFuentes);
     await paso('jugadas-personales', notificarJugadasPersonales);
     await paso('resumen-radar', enviarResumenRadarDelDia);
     await paso('resumen-auto', enviarResumenAutoDelDia);
