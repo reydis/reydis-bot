@@ -3076,6 +3076,38 @@ function laboratorioJ3(diasBase) {
   for (const m of nombres) { const arr = nulo[m], med = arr.reduce((a, b) => a + b, 0) / SIMS, sd = Math.sqrt(arr.reduce((a, b) => a + (b - med) ** 2, 0) / SIMS), ret = real[m] / jug, srt = arr.slice().sort((a, b) => a - b); out.push(`[LAB3] ${m}: cobrado RD$${real[m]} (vuelve ${(100 * ret).toFixed(0)}%) · suerte pura ${(100 * med).toFixed(0)}% ± ${(100 * sd).toFixed(0)} (95% de las veces menos de ${(100 * srt[Math.floor(0.95 * (SIMS - 1))]).toFixed(0)}%) · la suerte lo iguala o supera en ${arr.filter(x => x >= ret).length} de ${SIMS}`); }
   return out;
 }
+
+// 🔺 Jugadas 3: bloque de un método con el mismo formato de Jugadas / Jugadas 2 (números, palés, súper palé y tripleta de hoy)
+function j3BloqueHoy(m, nom, desc, nums, cl, dHoy) {
+  if (!nums) return '';
+  const corto = k => (((LOTERIAS.find(l => l.clave === k) || {}).nombre) || k).replace(/ \(.*\)/, '');
+  const q = k => ((dHoy && dHoy.quinielas && dHoy.quinielas[k]) || []).slice(0, 3).map(Number);
+  const res = cl.map(k => ({ k, r: q(k) })).filter(x => x.r.length === 3);
+  const picks = nums.map(n => ({ n, yaSalio: res.filter(x => x.r.includes(n)).map(x => corto(x.k)) }));
+  const tarjetas = picks.map(x => `<div class="tarjeta radar"><div>${bola(f2(x.n), x.yaSalio.length ? ' ya' : '')}</div><p class="hora">${x.yaSalio.length ? `Ya salió hoy en: <strong>${x.yaSalio.map(esc).join(', ')}</strong>` : 'Todavía no ha salido hoy'}</p></div>`).join('');
+  const parejas = [[0, 1], [0, 2], [1, 2]].map(([i, j]) => ({ p: [nums[i], nums[j]], salio: res.filter(x => x.r.includes(nums[i]) && x.r.includes(nums[j])).map(x => corto(x.k)) }));
+  const pal = parejas.filter(x => x.salio.length);
+  const sup = [];
+  for (let i = 0; i < cl.length; i++) {
+    const a = res.find(x => x.k === cl[i]), b = res.find(x => x.k === cl[(i + 1) % cl.length]);
+    if (!a || !b || a.k === b.k) continue;
+    for (const [x, y] of [[nums[0], nums[1]], [nums[0], nums[2]], [nums[1], nums[2]]]) {
+      if (a.r[0] === x && b.r[0] === y) sup.push({ x, y, a: a.k, b: b.k });
+      else if (a.r[0] === y && b.r[0] === x) sup.push({ x: y, y: x, a: a.k, b: b.k });
+    }
+  }
+  const trip = res.map(x => ({ k: x.k, n: nums.filter(v => x.r.includes(v)).length })).filter(x => x.n >= 2);
+  const supHtml = sup.length ? sup.map(z => `<div class="sp-fila"><span><strong style="color:#34d399">✅ ${f2(z.x)} · ${f2(z.y)}</strong></span><span>${f2(z.x)} en 1ra de ${esc(corto(z.a))} + ${f2(z.y)} en 1ra de ${esc(corto(z.b))}</span></div>`).join('') : '<div class="sp-fila"><span class="leyenda">Todavía no ha salido ningún Súper Palé hoy.</span></div>';
+  const tripHtml = trip.length ? trip.map(z => `<div class="sp-fila"><span><strong style="color:#34d399">✅ ${z.n === 3 ? 'Tripleta completa' : '2 de los 3'}</strong></span><span>${z.n} números en ${esc(corto(z.k))}</span></div>`).join('') : '<div class="sp-fila"><span class="leyenda">Todavía no ha salido ninguna tripleta (ni 2 de los 3) hoy.</span></div>';
+  return `<h3 style="margin-top:22px">${esc(nom)} <small class="leyenda">${esc(desc)}</small></h3>
+<div class="rejilla">${tarjetas}</div>
+<p><strong>🎲 Palé</strong> · las 3 parejas de sus 3 números, en cada una de las 8 loterías</p>
+${palFichas(parejas, picks)}
+<p class="leyenda">${pal.length ? `Ya salió hoy: ${pal.map(x => `<strong>${f2(x.p[0])}-${f2(x.p[1])}</strong> en ${x.salio.map(esc).join(', ')}`).join(' · ')}.` : 'Todavía no ha salido ninguna pareja hoy.'}</p>
+<div class="hr-super"><strong>🔗 Súper Palé de hoy</strong>${supHtml}</div>
+<div class="hr-super"><strong>🔺 Tripleta de hoy</strong>${tripHtml}</div>`;
+}
+
 function paginaJugadas3(tk, dias) {
   const rd = n => 'RD$' + Number(n).toLocaleString('en-US', { maximumFractionDigits: 0 });
   const signo = n => (n >= 0 ? '+' : '−') + rd(Math.abs(n));
@@ -3098,8 +3130,9 @@ function paginaJugadas3(tk, dias) {
     const filas = tk.filter(f => f.origen === 'j3-demo' && f.fecha === ultima);
     const nums = m => { const f = filas.find(x => String(x.metodo).startsWith(m + '|pale|')); return f ? String(f.numeros).split(',').map(Number) : null; };
     const cl = (filas[0] ? String(filas[0].metodo).split('|')[2].split(',') : J3_LOT);
+    const dHoy = dias.find(d => d.fecha === ultima) || null;
     hoyHtml = `<p>Boletos del <strong>${esc(fechaMini(ultima))}</strong>. Cada método juega los mismos 3 números en Palé, Súper Palé y Tripleta.</p>
-<div class="tabla"><table><tr><th>Método</th><th>Sus 3 números</th></tr>${J3_MET.map(([m, nom, desc]) => `<tr><td>${esc(nom)}<br><small class="leyenda">${esc(desc)}</small></td><td>${nums(m) ? bolas(nums(m)) : '—'}</td></tr>`).join('')}</table></div>
+${J3_MET.map(([m, nom, desc]) => j3BloqueHoy(m, nom, desc, nums(m), cl, dHoy)).join('')}
 <p class="leyenda">Las 8 loterías de todos los días: ${cl.map(k => `${esc(nombreLot(k))} (${esc(horaLot(k))})`).join(' · ')}.</p>`;
   }
   const marcador = J3_MET.map(([m, nom]) => { const t = tot(m), dj = fechas.filter(f => dia[f][m]).length; return `<tr${m === 'azar' ? ' class="azar"' : ''}><td>${esc(nom)}</td><td>${dj}</td><td>${rd(t.jug)}</td><td>${rd(t.cob)}</td><td><strong>${t.jug ? Math.round(100 * t.cob / t.jug) + '%' : '—'}</strong></td><td>${signo(t.cob - t.jug)}</td></tr>`; }).join('');
