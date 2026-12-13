@@ -4422,11 +4422,11 @@ async function loto5DemoResumen() {
   return `🎱 <b>Loto 5 demo</b>\n${loto5DemoTexto(sd)}`;
 }
 // ── 🎰 KINO · TICKET EXTRA "NÚMEROS DEL DÍA" (desde 10 dic 2026): con las quinielas que ya salieron hoy, antes del sorteo de las 8:55 PM ──
-// Sale entre 8:10 y 8:50 PM, aparte de los 4 tickets del día (RD$25 más). Primero van los 1.os premios de hoy (los que más se repiten en las quinielas), luego los demás números.
+// Sale desde las 6:15 PM (antes salía 8:10; se adelantó el 12 dic para dar tiempo a jugarlo), aparte de los 4 tickets del día (RD$25 más). Primero van los 1.os premios de hoy (los que más se repiten en las quinielas), luego los demás números.
 // El backtest (81 días) no mostró ventaja sobre el azar: es una prueba hacia adelante, medida igual que los otros métodos (promedio del azar: 2.38 aciertos).
 async function kinoDiaExtra() {
   const hoy = fechaRD(), ahora = minutosActualesRD();
-  if (hoy < '2026-12-10' || ahora < 20 * 60 + 10 || ahora > 20 * 60 + 50 || yaEnviado('kino-dia|' + hoy)) return;
+  if (hoy < '2026-12-10' || ahora < 18 * 60 + 15 || ahora > 20 * 60 + 50 || yaEnviado('kino-dia|' + hoy)) return;
   const { lo, hi, pick } = KINO_TICKET;
   try { const ya = await axios.get(sbTickets(`?origen=eq.kino-personal&metodo=eq.dia&fecha=eq.${hoy}&select=id&limit=1`), { headers: SB_HEADERS(), timeout: 15000 }); if (ya.data.length) { await marcarEnviado('kino-dia|' + hoy); return; } } catch (e) { return; }
   const cuenta = {}, primeros = [];
