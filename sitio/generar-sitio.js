@@ -2862,6 +2862,52 @@ ${filas.map(r => `<tr><td>${esc(r.juego)}</td><td>${esc(r.conjunto)}</td><td>${r
 <p class="leyenda">Como se miran ${filas.length} combinaciones a la vez, solo contaría un resultado con z mayor a unos 2.7 (o menor a −2.7). ${hallazgos ? `<strong>${hallazgos} combinación(es) lo pasaron: hay que vigilarlas hacia adelante.</strong>` : '<strong>Ninguna lo pasa: los números del día no ayudan a adivinar el Loto 5 ni el Kino.</strong>'}</p>`;
   return { html, logs };
 }
+
+// 🧪 Backtest privado (solo log): ticket extra del Súper Kino "números del día" con la regla exacta del bot (quinielas de antes de las 8:15 PM, 10 números)
+function backtestKinoDia(dias) {
+  const horaMin = h => { const m = /^(\d{1,2}):(\d{2})\s*(AM|PM)$/i.exec(String(h || '').trim()); if (!m) return null; return (parseInt(m[1], 10) % 12 + (m[3].toUpperCase() === 'PM' ? 12 : 0)) * 60 + parseInt(m[2], 10); };
+  const hora = Object.fromEntries(LOTERIAS.map(l => [l.clave, horaMin(l.hora)]));
+  const jK = juegosDe(dias).find(x => /kino/i.test(x.nombre));
+  if (!jK) return ['no hay datos de Kino'];
+  const R = 84, K = 20, PICK = 10, CORTE = 20 * 60 + 15, COSTO = 25;
+  const premio = h => ({ 0: 80, 5: 60, 6: 300, 7: 1000, 8: 10000, 9: 150000, 10: 25000000 }[h] || 0);
+  const sorteo = new Map();
+  for (const x of jK.sorteos) { if (x.fecha < '2026-09-20') continue; const n = (x.numeros || []).slice(0, K).map(Number); if (n.length === K && n.every(v => Number.isInteger(v) && v >= 1 && v <= R)) sorteo.set(x.fecha, n); }
+  const idx = new Map(dias.map((d, i) => [d.fecha, i]));
+  const ticket = (d, modo) => {
+    const cuenta = {}, primeros = [];
+    const ks = Object.keys(d.quinielas).filter(k => hora[k] != null && hora[k] < CORTE).sort((a, b) => hora[a] - hora[b]);
+    for (const k of ks) { const n = d.quinielas[k].slice(0, 3).map(Number); if (n.length < 3) continue; n.forEach(v => { if (v >= 1 && v <= R) cuenta[v] = (cuenta[v] || 0) + 1; }); if (n[0] >= 1 && n[0] <= R && !primeros.includes(n[0])) primeros.push(n[0]); }
+    const resto = Object.keys(cuenta).map(Number).filter(v => !primeros.includes(v));
+    const ord = a => a.map((v, i) => ({ v, i })).sort((x, y) => (cuenta[y.v] - cuenta[x.v]) || (x.i - y.i)).map(x => x.v);
+    const todos = modo === 'cuenta' ? ord(Object.keys(cuenta).map(Number)) : [...ord(primeros), ...ord(resto)];
+    return todos.length < PICK ? null : todos.slice(0, PICK);
+  };
+  const logs = [];
+  // esperado por azar de una línea de 10 (hipergeométrica)
+  const C = (n, k) => { if (k < 0 || k > n) return 0; let r = 1; for (let i = 0; i < k; i++) r = r * (n - i) / (i + 1); return r; };
+  const ph = h => C(K, h) * C(R - K, PICK - h) / C(R, PICK);
+  const esp = Array.from({ length: PICK + 1 }, (_, h) => h).reduce((a, h) => a + h * ph(h), 0);
+  const rtpAzar = Array.from({ length: PICK + 1 }, (_, h) => premio(h) * ph(h)).reduce((a, b) => a + b, 0) / COSTO;
+  const rtpAzarSin = Array.from({ length: PICK + 1 }, (_, h) => h === 10 ? 0 : premio(h) * ph(h)).reduce((a, b) => a + b, 0) / COSTO;
+  const varH = PICK * (K / R) * (1 - K / R) * (R - PICK) / (R - 1);
+  const rng = mulberry32(20261212);
+  for (const modo of ['regla', 'cuenta']) {
+    const filas = [];
+    for (const [fecha, sale] of sorteo) { const i = idx.get(fecha); if (i === undefined) continue; const t = ticket(dias[i], modo); if (!t) continue; filas.push({ fecha, h: t.filter(v => sale.includes(v)).length, sale }); }
+    const n = filas.length; if (n < 20) { logs.push(`[${modo}] solo ${n} días`); continue; }
+    const H = filas.reduce((a, f) => a + f.h, 0), z = (H - n * esp) / Math.sqrt(n * varH);
+    const cobrado = filas.reduce((a, f) => a + premio(f.h), 0), rtp = cobrado / (n * COSTO), rtpSin = filas.reduce((a, f) => a + (f.h === 10 ? 0 : premio(f.h)), 0) / (n * COSTO);
+    const dist = Array(PICK + 1).fill(0); filas.forEach(f => dist[f.h]++);
+    // nulo: barajar los sorteos entre días (300) y reaplicar los mismos tickets
+    const sales = filas.map(f => f.sale); let mayorH = 0, mayorR = 0; const nullH = [], nullR = [];
+    const tk = filas.map(f => ticket(dias[idx.get(f.fecha)], modo));
+    for (let s = 0; s < 300; s++) { const a = sales.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } let h2 = 0, c2 = 0; for (let i = 0; i < n; i++) { const h = tk[i].filter(v => a[i].includes(v)).length; h2 += h; c2 += premio(h); } nullH.push(h2); nullR.push(c2 / (n * COSTO)); if (h2 >= H) mayorH++; if (c2 / (n * COSTO) >= rtp) mayorR++; }
+    const mean = a => a.reduce((x, y) => x + y, 0) / a.length, sd = a => { const m = mean(a); return Math.sqrt(a.reduce((x, y) => x + (y - m) ** 2, 0) / a.length); };
+    logs.push(`[${modo}] ${n} días ${filas[0].fecha}→${filas[n - 1].fecha} · aciertos ${H} (prom ${(H / n).toFixed(2)}/10) vs azar ${(n * esp).toFixed(1)} (prom ${esp.toFixed(2)}) z ${z.toFixed(2)} · barajado: ${mean(nullH).toFixed(1)}±${sd(nullH).toFixed(1)}, ${mayorH}/300 ≥ real · retorno ${(100 * rtp).toFixed(0)}% (sin jackpot ${(100 * rtpSin).toFixed(0)}%) vs azar teórico ${(100 * rtpAzar).toFixed(0)}% (sin jackpot ${(100 * rtpAzarSin).toFixed(0)}%), barajado ${(100 * mean(nullR)).toFixed(0)}±${(100 * sd(nullR)).toFixed(0)}%, ${mayorR}/300 ≥ real · distribución de aciertos 0..10: ${dist.join(',')} · días con 5+: ${dist.slice(5).reduce((a, b) => a + b, 0)} (azar ${(100 * Array.from({ length: 6 }, (_, i) => ph(i + 5)).reduce((a, b) => a + b, 0)).toFixed(1)}%)`);
+  }
+  return logs;
+}
 function analisisLoto5(dias) {
   const j = juegosDe(dias).find(x => /loto ?5/i.test(x.nombre));
   if (!j) return { html: '', logs: ['no hay datos de Loto 5'] };
@@ -3170,6 +3216,7 @@ function paginaFondos(dias, tk) {
 <p class="leyenda">Jugar más parejas sube lo jugado y también las probabilidades de acertar. Con el puro azar el porcentaje devuelto queda casi igual: lo que cambia es cuánto se mueve el dinero y cuántas veces se cobra.</p>`;
   } catch (e) { console.log('[BACKTEST] error:', e.message); }
   let loto5Html = ''; try { const a5 = analisisLoto5(dias); loto5Html = a5.html; a5.logs.forEach(l => console.log('[LOTO5] ' + l)); } catch (e) { console.log('[LOTO5] error:', e.message); }
+  try { backtestKinoDia(dias).forEach(l => console.log('[KINODIA] ' + l)); } catch (e) { console.log('[KINODIA] error:', e.message); }
   let cruceHtml = ''; try { const ac = analisisCruceEspeciales(dias); cruceHtml = ac.html; ac.logs.forEach(l => console.log('[CRUCE] ' + l)); } catch (e) { console.log('[CRUCE] error:', e.message); }
   const cuerpo = `<section class="hero"><h1>💰 Todos los fondos</h1>
 <p class="sub">Página privada de trabajo. Todo es dinero ficticio. Las cifras salen de la base de datos y se actualizan cada vez que se publica el sitio.</p></section>
