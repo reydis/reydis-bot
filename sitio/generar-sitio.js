@@ -1065,7 +1065,7 @@ function paginaInicio(dias, series) {
   // 🌎 Otras loterías (Haití Bolet, Georgia, New Jersey, Texas, Loteka Tarde…): solo consulta, no entran en predicciones
   const horaTxtDe = h => { const m = Math.round(h * 60), hh = Math.floor(m / 60) % 24, mm = m % 60; return `${hh % 12 || 12}:${String(mm).padStart(2, '0')} ${hh >= 12 ? 'PM' : 'AM'}`; };
   const extNom = {}, extHr = {};
-  dias.slice(-30).forEach(d => Object.keys(d.ext || {}).forEach(k => { if (k === '_h') return; const h = d.ext._h && d.ext._h[k]; if (h != null && h < 24) extHr[k] = h; if (d.extN && d.extN[k]) extNom[k] = d.extN[k]; }));
+  dias.slice(-30).forEach(d => Object.keys(d.ext || {}).forEach(k => { if (k === '_h') return; const h = d.ext._h && d.ext._h[k]; if (h != null && h < 24) extHr[k] = h < 1 ? h + 24 : h; /* las de las 12:xx AM sortean a medianoche: van al final del día */ if (d.extN && d.extN[k]) extNom[k] = d.extN[k]; }));
   const extClaves = Object.keys(extHr).sort((a, b) => extHr[a] - extHr[b] || a.localeCompare(b));
   const nomExt = k => extNom[k] || k.replace(/^ext_/, '').replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
   const horaNum = t => { const m = /(\d+):(\d+)\s*(AM|PM)/i.exec(t || ''); if (!m) return 99; return (+m[1] % 12) + (/PM/i.test(m[3]) ? 12 : 0) + (+m[2]) / 60; };
