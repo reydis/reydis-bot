@@ -1101,13 +1101,16 @@ function paginaInicio(dias, series) {
     const lista = juegosEsp.map(j => ({ j, r: hechos.find(x => x.clave === j.clave) }));
     hechos.forEach(o => { if (!lista.some(x => x.j.clave === o.clave)) lista.push({ j: o, r: o }); });
     const kino = lista.filter(x => esKino(x.j)), resto = lista.filter(x => !esKino(x.j));
-    const tarjK = kino.map(x => x.r ? tarjetaEsp(x.r, numerosJuego(x.r, esHoyPanel), true, esHoyPanel ? 'salio' : '')
-      : tarjetaEsp(jd(x.j), esHoyPanel ? pendConUltimo(x.j) : '<span class="pend">Sin resultado guardado ese día</span>', true, esHoyPanel ? 'espera' : ''));
-    const conR = resto.filter(x => x.r).map(x => tarjetaEsp(x.r, numerosJuego(x.r, esHoyPanel), false, esHoyPanel ? 'salio' : ''));
-    const sinR = esHoyPanel ? resto.filter(x => !x.r).map(x => tarjetaEsp(jd(x.j), pendConUltimo(x.j), false, 'espera')) : [];
-    const n = conR.length + sinR.length;
-    if (!tarjK.length && !n) return '';
-    return `<div class="rejilla">${tarjK.join('').replace(/__SPAN__/g, Math.min(3, Math.ceil((n + 5) / 4)))}${conR.join('')}${sinR.join('')}${herramientasEsp}</div>`;
+    const hh = o => horaNum(horaEspDia(o, fechaPanel) || (esKino(o) ? '8:55 PM' : ''));
+    const ent = [];
+    kino.forEach(x => ent.push({ h: hh(x.r || x.j), html: x.r ? tarjetaEsp(x.r, numerosJuego(x.r, esHoyPanel), true, esHoyPanel ? 'salio' : '')
+      : tarjetaEsp(jd(x.j), esHoyPanel ? pendConUltimo(x.j) : '<span class="pend">Sin resultado guardado ese día</span>', true, esHoyPanel ? 'espera' : '') }));
+    resto.filter(x => x.r).forEach(x => ent.push({ h: hh(x.r), html: tarjetaEsp(x.r, numerosJuego(x.r, esHoyPanel), false, esHoyPanel ? 'salio' : '') }));
+    if (esHoyPanel) resto.filter(x => !x.r).forEach(x => ent.push({ h: hh(x.j), html: tarjetaEsp(jd(x.j), pendConUltimo(x.j), false, 'espera') }));
+    const n = resto.filter(x => x.r).length + (esHoyPanel ? resto.filter(x => !x.r).length : 0);
+    if (!kino.length && !n) return '';
+    const ordenadas = ent.map((x, i) => ({ ...x, i })).sort((x, y) => x.h - y.h || x.i - y.i).map(x => x.html).join('');
+    return `<div class="rejilla">${ordenadas.replace(/__SPAN__/g, Math.min(3, Math.ceil((n + 5) / 4)))}${herramientasEsp}</div>`;
   };
   const reps = repsDe(repetidosDe(conteo), 'hoy', marcadosRadar(hoy));
   let previo = '';
