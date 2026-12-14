@@ -1144,7 +1144,7 @@ async function enviarResumenRadarDelDia() {
   if (yaEnviado('resumen-radar')) return;
   await marcarEnviado('resumen-radar');
   const f2 = n => String(n).padStart(2, '0');
-  const lineas = []; let ev = 0, ac = 0;
+  const lineas = []; let ev = 0, ac = 0, elegibles = 0;
   for (const [clave, s] of Object.entries(estado.sorteos)) {
     if (!s.numeros || s.numeros.length < 3) continue;
     const serie = [...estado.historico].filter(d => d.fecha < hoy).sort((a, b) => (a.fecha < b.fecha ? -1 : 1))
@@ -1158,7 +1158,7 @@ async function enviarResumenRadarDelDia() {
     ev++; if (hit) ac++;
     let rec = null; try { rec = radarPuntoWF(clave); } catch (e) {}
     // Solo se muestran las loterías donde el método va por encima del azar (3%) en su historial
-    if (rec && rec.ev >= 30 && rec.ac / rec.ev > 0.0297) lineas.push(`${hit ? '✅' : '❌'} ${s.nombre}: predijo <b>${f2(+top[0])}</b> · salió ${s.numeros.map(f2).join('-')} <i>(${(100 * rec.ac / rec.ev).toFixed(1)}% en ${rec.ev})</i>`);
+    if (rec && rec.ev >= 30 && rec.ac / rec.ev > 0.0297) { elegibles++; if (hit) lineas.push(`${hit ? '✅' : '❌'} ${s.nombre}: predijo <b>${f2(+top[0])}</b> · salió ${s.numeros.map(f2).join('-')} <i>(${(100 * rec.ac / rec.ev).toFixed(1)}% en ${rec.ev})</i>`); }
   }
   if (!ev) return;
   const esperado = (ev * 0.0297).toFixed(1);
@@ -1167,7 +1167,7 @@ async function enviarResumenRadarDelDia() {
   const pctDia = Math.round(100 * pAc(ac));
   let tAc = 0, tEv = 0; for (const k of Object.keys(estado.sorteos)) { try { const w = radarPuntoWF(k); tAc += w.ac; tEv += w.ev; } catch (e) {} }
   const acum = tEv ? `\nAcumulado: <b>${tAc} de ${tEv.toLocaleString('en-US')}</b> (${(100 * tAc / tEv).toFixed(1)}%) · el azar da 3.0%` : '';
-  await enviarTelegram(`📊 <b>RADAR PUNTO — RESUMEN DEL DÍA</b> ${hoy}\nHoy: <b>${ac} de ${ev}</b> (por azar ~${esperado}; un día así pasa el ${pctDia}% de las veces)${acum}\n\n${lineas.length ? `<b>Solo las loterías donde va por encima del azar (${lineas.length} de ${ev}):</b>\n` + lineas.join('\n') : 'Hoy ninguna lotería tiene el método por encima del azar.'}`);
+  await enviarTelegram(`📊 <b>RADAR PUNTO — RESUMEN DEL DÍA</b> ${hoy}\nHoy: <b>${ac} de ${ev}</b> (por azar ~${esperado}; un día así pasa el ${pctDia}% de las veces)${acum}\n\n${lineas.length ? `<b>Aciertos de hoy (solo en las ${elegibles} loterías donde el método va por encima del azar):</b>\n` + lineas.join('\n') : `Ningún acierto hoy en las ${elegibles} loterías donde el método va por encima del azar.`}`);
 }
 
 // ── PREDICCIÓN ANTICIPADA — SCORE COMBINADO DE 3 SEÑALES ──────────────────
@@ -2497,7 +2497,7 @@ async function enviarResumenAutoDelDia() {
   const nom = { punto: 'Punto', pale: 'Palé', tripleta: 'Tripleta', superpale: 'Súper Palé', cuarteta: 'Cuarteta', superkino: 'Kino', pega3mas: 'Pega 3 Más', megachance: 'Mega Chance', quemaito: 'Quemaito', loto: 'Loto', lotomas: 'Loto Más', loto5: 'Loto 5', lotopoolreal: 'Loto Pool Real', lotopoolleidsa: 'Loto Pool Leidsa' };
   const fmt = x => x ? `${x.ganadas}/${x.evaluadas}${x.retorno_por_peso !== null ? ` · ret ${x.retorno_por_peso}` : ''}` : '—';
   const lineas = agregarAuditoria(filas).map(f => `• <b>${nom[f.tipo] || f.tipo}</b>: 🤖 ${fmt(f.auto)}  |  🎲 ${fmt(f.control)}`);
-  await enviarTelegram(`📒 <b>RESUMEN JUGADAS AUTOMÁTICAS</b> — ${hoy}\n<i>ganadas/evaluadas · ret = lo que devolvió cada RD$1 (1.0 = quedó igual)</i>\n🤖 sistema  |  🎲 azar (control)\n\n${lineas.length ? `<b>Solo las loterías donde va por encima del azar (${lineas.length} de ${ev}):</b>\n` + lineas.join('\n') : 'Hoy ninguna lotería tiene el método por encima del azar.'}`);
+  await enviarTelegram(`📒 <b>RESUMEN JUGADAS AUTOMÁTICAS</b> — ${hoy}\n<i>ganadas/evaluadas · ret = lo que devolvió cada RD$1 (1.0 = quedó igual)</i>\n🤖 sistema  |  🎲 azar (control)\n\n${lineas.length ? `<b>Aciertos de hoy (solo en las ${elegibles} loterías donde el método va por encima del azar):</b>\n` + lineas.join('\n') : `Ningún acierto hoy en las ${elegibles} loterías donde el método va por encima del azar.`}`);
 }
 
 app.get('/api/jugadas', async (req, res) => {
