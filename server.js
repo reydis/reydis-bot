@@ -4614,7 +4614,7 @@ async function ojoTick() {
     const pk = ANG_PICKS_HOY.fecha === fechaRD() ? ANG_PICKS_HOY.pick : null;
     if (pk && minutosActualesRD() < ANG_TEST.desde * 60 + 30) { await paleAngArmar(pk); await superAngArmar(pk); }
   } catch (e) { console.error('⚠️ demo-anguila:', e.response ? JSON.stringify(e.response.data).slice(0, 200) : e.message); }
-  try { await retoLiquidar(); await retoArmar(vig.radarReal); } catch (e) { console.error('⚠️ reto-leidsa:', e.response ? JSON.stringify(e.response.data).slice(0, 200) : e.message); }
+  try { await retoLiquidar(); await retoArmar(vig.radarReal); await retoQLiquidar(); await retoQArmar(vig.radarReal); } catch (e) { console.error('⚠️ reto-leidsa:', e.response ? JSON.stringify(e.response.data).slice(0, 200) : e.message); }
   try { await superCompraAviso(vig.radarReal); } catch (e) { console.error('⚠️ aviso súper palé:', e.message); }
 
   // 1) Resumen de la mañana
@@ -4656,7 +4656,7 @@ async function ojoTick() {
   }
   try { await paleDemoCierre(); } catch (e) { console.error('⚠️ demo-cierre:', e.message); }
   try { await superDemoCierre(); } catch (e) { console.error('⚠️ super-cierre:', e.message); }
-  try { await retoCierre(); } catch (e) { console.error('⚠️ reto-cierre:', e.message); }
+  try { await retoCierre(); await retoQCierre(); } catch (e) { console.error('⚠️ reto-cierre:', e.message); }
   try { await paleAngCierre(); await superAngCierre(); } catch (e) { console.error('⚠️ cierre-anguila:', e.message); }
   try { await demoReporte3Dias(); } catch (e) { console.error('⚠️ reporte-3-dias:', e.message); }
   // 4) Domingo, después del cierre: marcador semanal de las pruebas virtuales (sin dinero)
@@ -5092,7 +5092,8 @@ function retoTexto(sd) {
 async function retoResumen() {
   const sd = await retoSaldo();
   if (!sd.filas.length) return `🎯 <b>Reto Leidsa</b>\nArranca el ${RETO.desde} con ${dinero(RETO.banca)}: 2 números del Radar en "lotería + Leidsa", RD$1 cada pareja, máximo ${dinero(RETO.tope)} al día.`;
-  return `🎯 <b>Reto Leidsa</b>\n${retoTexto(sd)}`;
+  const su = retoSueltos(sd.filas);
+  return `🎯 <b>Reto Leidsa</b>\n${retoTexto(sd)}` + (su.slots ? `\n🔎 Aciertos sueltos: <b>${su.hits}</b> en ${su.slots} sorteos (un número del Reto salió de 1ro)` : '') + '\n\n' + await retoQResumen();
 }
 async function retoCierre() {
   if (!yaEnviado('ojo-cierre') || yaEnviado('ojo-reto-cierre')) return;
@@ -5100,12 +5101,99 @@ async function retoCierre() {
   if (!f) return;
   await marcarEnviado('ojo-reto-cierre');
   const p = retoParse(f), jug = p.claves.length * RETO.apuesta, cob = Number(f.pago) || 0;
-  await ojoEnviar(`🎯 <b>Reto Leidsa — cierre de hoy</b>\n\nNúmeros ${p.nums.map(f2o).join(' y ')} · jugó ${dinero(jug)} (${p.claves.length} parejas) · cobró ${dinero(cob)} → <b>${signoRD(cob - jug)}</b>\n🎯 Súper palés hoy: <b>${f.aciertos || 0}</b>\n\n🏦 Fondo: <b>${dinero(sd.saldo)}</b> · acumulado ${signoRD(sd.cobrado - sd.jugado)}`);
+  await ojoEnviar(`🎯 <b>Reto Leidsa — cierre de hoy</b>\n\nNúmeros ${p.nums.map(f2o).join(' y ')} · jugó ${dinero(jug)} (${p.claves.length} parejas) · cobró ${dinero(cob)} → <b>${signoRD(cob - jug)}</b>\n🎯 Súper palés hoy: <b>${f.aciertos || 0}</b>${(() => { const su = retoSueltos([f]); return su.slots ? `\n🔎 Aciertos sueltos hoy: <b>${su.hits}</b> en ${su.slots} sorteos` : ''; })()}\n\n🏦 Fondo: <b>${dinero(sd.saldo)}</b> · acumulado ${signoRD(sd.cobrado - sd.jugado)}`);
 }
 async function comandoReto(chatId) {
   if (!TG_CHAT_IDS.includes(String(chatId)) && String(chatId) !== String(process.env.OJO_CHAT_ID || '')) return 'Este comando es personal.';
   if (!SUPABASE_ACTIVO) return 'No disponible en este momento.';
   try { return await retoResumen(); } catch (e) { console.error('⚠️ reto:', e.message); return 'No pude leer el Reto ahora. Intenta en un momento.'; }
+}
+// ── 🎯 Aciertos sueltos del Reto Leidsa: cuántas veces uno de los 2 números salió de 1ro en alguno de los sorteos jugados (se mide más rápido que la pareja completa) ──
+function retoSueltos(filas) {
+  let hits = 0, slots = 0;
+  for (const f of filas) {
+    const fuente = sorteosOjoDia(f.fecha); if (!fuente) continue;
+    const p = retoParse(f);
+    for (const k of [...p.claves, 'leidsa']) { const s = fuente[k]; if (s && s.numeros && s.numeros.length >= 3) { slots++; if (p.nums.includes(+s.numeros[0])) hits++; } }
+  }
+  return { hits, slots };
+}
+// ── 🎯 RETO QUINIELA (demo aparte): 1 número del Radar en cada lotería de la lista, RD$1 c/u, tope RD$8/día, fondo RD$25. Paga 60/8/4 por RD$1 (1.º/2.º/3.º) ──
+const RETOQ = { banca: 25, apuesta: 1, pagos: [60, 8, 4], tope: 8 };
+function retoQCierreMin(cfg) { const s = sorteosOjo()[cfg.k], m = cfg.cierra ? horaTextoAMinutos(cfg.cierra) : (s ? horaTextoAMinutos(horaDeHoy(cfg.k, s.hora)) : null); return m === null ? null : m - RETO.margen; }
+function retoQParse(f) { const [n = '', l = '', a = ''] = String(f.numeros || '').split('|'); return { num: n === '' ? null : Number(n), claves: l.split(',').filter(Boolean), avisados: new Set(a.split(';').filter(Boolean)) }; }
+const retoQPago = p => [...p.avisados].reduce((s, k) => s + (RETOQ.pagos[+String(k).split(':')[1]] || 0) * RETOQ.apuesta, 0);
+async function retoQSaldo() {
+  const r = await axios.get(sbTickets(`?origen=eq.reto-quiniela&fecha=gte.${RETO.desde}&select=id,fecha,numeros,revisado,aciertos,pago&order=id.asc&limit=2000`), { headers: SB_HEADERS(), timeout: 15000 });
+  let jugado = 0, cobrado = 0;
+  for (const f of r.data) { jugado += retoQParse(f).claves.length * RETOQ.apuesta; cobrado += Number(f.pago) || 0; }
+  return { filas: r.data, jugado, cobrado, saldo: RETOQ.banca - jugado + cobrado };
+}
+async function retoQArmar(radar) {
+  const hoy = fechaRD(), ahora = minutosActualesRD();
+  if (hoy < RETO.desde || ahora < OJO.minManana || yaEnviado('retoq-ticket') || !radar || !radar.length) return;
+  const sd = await retoQSaldo();
+  if (sd.filas.some(x => x.fecha === hoy)) { await marcarEnviado('retoq-ticket'); return; }
+  const abiertas = RETO.loterias.map(c => ({ k: c.k, cierre: retoQCierreMin(c) })).filter(p => p.cierre !== null && p.cierre > ahora).sort((a, b) => a.cierre - b.cierre);
+  const k = Math.min(abiertas.length, RETOQ.tope, Math.floor(sd.saldo / RETOQ.apuesta));
+  if (k < 1) { await marcarEnviado('retoq-ticket'); return; }
+  const jug = abiertas.slice(0, k), n = radar[0], costo = k * RETOQ.apuesta, despues = sd.saldo - costo;
+  try {
+    await axios.post(sbTickets(), [{ chat_id: 0, juego: 'quiniela', numeros: `${n}|${jug.map(p => p.k).join(',')}|`, fecha: hoy, metodo: 'dia', origen: 'reto-quiniela' }], { headers: { ...SB_HEADERS(), Prefer: 'return=minimal' }, timeout: 15000 });
+  } catch (e) {
+    console.error('⚠️ reto-quiniela:', e.response ? JSON.stringify(e.response.data).slice(0, 200) : e.message);
+    if (!yaEnviado('retoq-error')) { await marcarEnviado('retoq-error'); await ojoEnviar('⚠️ No pude guardar el ticket del Reto Quiniela. Aviso a Claude para revisarlo.'); }
+    return;
+  }
+  await marcarEnviado('retoq-ticket');
+  const lineas = jug.map((p, i) => `${String(i + 1).padStart(2, '0')} ${retoNombre(p.k).slice(0, 17).padEnd(17)} ${retoFmt(p.cierre).padStart(8)}`);
+  const rec = rcEnvolver([rcLinea('='), rcCentro('REYDIS RADAR PRO'), rcCentro('RETO QUINIELA · DEMO'), rcLinea('='),
+    rcDer('JUEGO', 'QUINIELA'), rcDer('FECHA', rcFecha(hoy)), rcDer('HORA', horaRD()), rcDer('TICKET', `RQ-${hoy.replace(/-/g, '')}`), rcLinea(),
+    'NÚMERO · RADAR', ' ' + f2o(n), rcLinea(),
+    `JUGAR EN (${k})`, rcDer(' LOTERÍA', 'CIERRA'), ...lineas, rcLinea(),
+    rcDer(`${k} JUGADAS x RD$${RETOQ.apuesta}`, dinero(costo)), rcLinea(),
+    rcDer('FONDO ANTES', dinero(sd.saldo)), rcDer('FONDO DESPUÉS', dinero(despues)), rcLinea(),
+    'PAGA POR RD$1:', rcDer(' 1.er PREMIO', dinero(RETOQ.pagos[0])), rcDer(' 2.º PREMIO', dinero(RETOQ.pagos[1])), rcDer(' 3.er PREMIO', dinero(RETOQ.pagos[2])), rcLinea('='), rcCentro('SOLO PRÁCTICA · SIN DINERO'), rcLinea('=')]);
+  await ojoEnviar(rec);
+}
+async function retoQLiquidar() {
+  const sd = await retoQSaldo(), hoy = fechaRD(), premios = []; let cambio = false;
+  for (const f of sd.filas.filter(x => !x.revisado)) {
+    const fuente = sorteosOjoDia(f.fecha); if (!fuente) continue;
+    const p = retoQParse(f), nuevos = [];
+    for (const k of p.claves) {
+      const s = fuente[k]; if (!s || !s.numeros || s.numeros.length < 3) continue;
+      const pos = s.numeros.slice(0, 3).map(Number).indexOf(p.num); if (pos < 0) continue;
+      const key = `${f2o(p.num)}@${k}:${pos}`; if (!p.avisados.has(key)) nuevos.push({ k, pos, key, nombre: s.nombre });
+    }
+    const completo = f.fecha < hoy || p.claves.every(k => fuente[k] && fuente[k].numeros && fuente[k].numeros.length >= 3);
+    if (!nuevos.length && !completo) continue;
+    nuevos.forEach(h => p.avisados.add(h.key));
+    await axios.patch(sbTickets(`?id=eq.${f.id}`), { numeros: `${p.num}|${p.claves.join(',')}|${[...p.avisados].join(';')}`, aciertos: p.avisados.size, pago: retoQPago(p), ...(completo ? { revisado: true } : {}) }, { headers: { ...SB_HEADERS(), Prefer: 'return=minimal' }, timeout: 15000 });
+    cambio = true;
+    for (const h of nuevos) premios.push({ lineas: [rcDer('NÚMERO', f2o(p.num)), ' ' + h.nombre, rcDer(' SALIÓ DE', `${h.pos + 1}.º`)], premio: RETOQ.pagos[h.pos] * RETOQ.apuesta });
+  }
+  if (!cambio) return;
+  const nuevo = await retoQSaldo();
+  if (premios.length) await ojoEnviar(rcPremio('RETO QUINIELA', premios, nuevo.saldo));
+}
+function retoQTexto(sd) {
+  const dias = sd.filas.map(f => { const p = retoQParse(f); return { f: f.fecha, n: p.num, jug: p.claves.length * RETOQ.apuesta, cob: Number(f.pago) || 0, hits: f.aciertos || 0, pend: !f.revisado }; }).sort((a, b) => (a.f < b.f ? 1 : -1)).slice(0, 7);
+  const hits = sd.filas.reduce((s, x) => s + (x.aciertos || 0), 0);
+  return `Jugado ${dinero(sd.jugado)} · cobrado ${dinero(sd.cobrado)} → <b>${signoRD(sd.cobrado - sd.jugado)}</b>\n🏦 Fondo: <b>${dinero(sd.saldo)}</b> (empezó con ${dinero(RETOQ.banca)})\n🎯 Premios que salieron: <b>${hits}</b> en ${sd.filas.length} día${sd.filas.length === 1 ? '' : 's'} jugado${sd.filas.length === 1 ? '' : 's'}` + (dias.length ? '\n\n' + dias.map(d => `• ${d.f}: ${f2o(d.n)} · jugó ${dinero(d.jug)} · cobró ${dinero(d.cob)} (${d.hits} premio${d.hits === 1 ? '' : 's'})${d.pend ? ' · en juego' : ''}`).join('\n') : '');
+}
+async function retoQResumen() {
+  const sd = await retoQSaldo();
+  if (!sd.filas.length) return `🎯 <b>Reto Quiniela</b>\nArranca el ${RETO.desde} con ${dinero(RETOQ.banca)}: el número 1 del Radar en cada lotería de la lista, RD$1 cada una, máximo ${dinero(RETOQ.tope)} al día. Paga 60/8/4.`;
+  return `🎯 <b>Reto Quiniela</b>\n${retoQTexto(sd)}`;
+}
+async function retoQCierre() {
+  if (!yaEnviado('ojo-cierre') || yaEnviado('ojo-retoq-cierre')) return;
+  const hoy = fechaRD(), sd = await retoQSaldo(), f = sd.filas.find(x => x.fecha === hoy);
+  if (!f) return;
+  await marcarEnviado('ojo-retoq-cierre');
+  const p = retoQParse(f), jug = p.claves.length * RETOQ.apuesta, cob = Number(f.pago) || 0;
+  await ojoEnviar(`🎯 <b>Reto Quiniela — cierre de hoy</b>\n\nNúmero ${f2o(p.num)} · jugó ${dinero(jug)} (${p.claves.length} loterías) · cobró ${dinero(cob)} → <b>${signoRD(cob - jug)}</b>\n🎯 Premios hoy: <b>${f.aciertos || 0}</b>\n\n🏦 Fondo: <b>${dinero(sd.saldo)}</b> · acumulado ${signoRD(sd.cobrado - sd.jugado)}`);
 }
 // ── 🛒 AVISO DE COMPRA DEL SÚPER PALÉ (12:30 PM): qué loterías siguen abiertas y hasta qué hora comprar. Solo informa; no cambia ningún método. ──
 async function superCompraAviso(radar) {
