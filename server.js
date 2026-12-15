@@ -5197,6 +5197,30 @@ async function retoQCierre() {
   const p = retoQParse(f), jug = p.claves.length * RETOQ.apuesta, cob = Number(f.pago) || 0;
   await ojoEnviar(`🎯 <b>Reto Quiniela — cierre de hoy</b>\n\nNúmero ${f2o(p.num)} · jugó ${dinero(jug)} (${p.claves.length} loterías) · cobró ${dinero(cob)} → <b>${signoRD(cob - jug)}</b>\n🎯 Premios hoy: <b>${f.aciertos || 0}</b>\n\n🏦 Fondo: <b>${dinero(sd.saldo)}</b> · acumulado ${signoRD(sd.cobrado - sd.jugado)}`);
 }
+
+// ── 🎯 /api/reto: datos de Jugadas 4 · Reto Leidsa para la app (solo lectura, dinero ficticio) ──
+async function retoDatosApp() {
+  const hoyF = fechaRD(), out = { desde: RETO.desde, dias: 15, hoy: hoyF, retos: [] };
+  const defs = [
+    { id: 'leidsa', nombre: 'Súper Palé · lotería + Leidsa', banca: RETO.banca, saldo: retoSaldo, parse: f => { const p = retoParse(f); return { nums: p.nums, claves: p.claves }; }, extra: ['leidsa'] },
+    { id: 'quiniela', nombre: 'Quiniela', banca: RETOQ.banca, saldo: retoQSaldo, parse: f => { const p = retoQParse(f); return { nums: p.num === null ? [] : [p.num], claves: p.claves }; }, extra: [] }
+  ];
+  for (const d of defs) {
+    const sd = await d.saldo(); let sueltos = 0, slots = 0, aciertos = 0;
+    const dias = sd.filas.map(f => { const p = d.parse(f); aciertos += f.aciertos || 0; const fu = sorteosOjoDia(f.fecha) || {};
+      for (const k of [...p.claves, ...d.extra]) { const x = fu[k]; if (x && x.numeros && x.numeros.length >= 3) { slots++; if (p.nums.includes(+x.numeros[0])) sueltos++; } }
+      return { fecha: f.fecha, nums: p.nums, jugo: p.claves.length * RETO.apuesta, cobro: Number(f.pago) || 0, aciertos: f.aciertos || 0, cerrado: !!f.revisado }; }).sort((a, b) => (a.fecha < b.fecha ? 1 : -1));
+    const ult = sd.filas.length ? sd.filas[sd.filas.length - 1] : null; let hoy = null;
+    if (ult) {
+      const p = d.parse(ult), fu = sorteosOjoDia(ult.fecha) || {};
+      const fila = k => { const x = fu[k]; return { clave: k, nombre: x ? x.nombre : k, hora: x ? horaDeHoy(k, x.hora) : '', res: x && x.numeros && x.numeros.length >= 3 ? x.numeros.slice(0, 3).map(Number) : null }; };
+      hoy = { fecha: ult.fecha, nums: p.nums, cerrado: !!ult.revisado, jugadas: [...d.extra.map(fila), ...p.claves.map(fila)] };
+    }
+    out.retos.push({ id: d.id, nombre: d.nombre, banca: d.banca, jugado: sd.jugado, cobrado: sd.cobrado, saldo: sd.saldo, aciertos, sueltos, slots, hoy, dias: dias.slice(0, 14) });
+  }
+  return out;
+}
+app.get('/api/reto', async (req, res) => { if (!SUPABASE_ACTIVO) return res.json({ retos: [], desde: RETO.desde }); try { res.json(await retoDatosApp()); } catch (e) { console.error('⚠️ /api/reto:', e.message); res.status(500).json({ error: e.message }); } });
 // ── 🛒 AVISO DE COMPRA DEL SÚPER PALÉ (12:30 PM): qué loterías siguen abiertas y hasta qué hora comprar. Solo informa; no cambia ningún método. ──
 async function superCompraAviso(radar) {
   const am = minutosActualesRD();

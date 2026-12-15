@@ -1432,6 +1432,7 @@
       <button class="tabbtn" onclick="irTab('jugadas',this)">
         🎟️ Mis Jugadas
       </button>
+      <button class="tabbtn" onclick="irTab('j4',this)">🎯 Jugadas 4</button>
     </div>
 
     <div class="wrap">
@@ -2110,6 +2111,17 @@
         </div>
       </div>
 
+      <div class="sec" id="sec-j4">
+        <div class="cons-panel">
+          <div class="cons-tit">🎯 Jugadas 4 · Reto Leidsa</div>
+          <p style="color: var(--muted); font-size: 12px; margin-bottom: 14px">
+            Dos retos demo con las reglas de Leidsa en línea (RD$25 ficticios cada uno, máximo RD$8 al día). Mide cuánto devuelve esta forma de jugar; no es una ventaja.
+          </p>
+          <div id="j4-box"><div class="empty"><p>Cargando…</p></div></div>
+          <button class="btn btn-neon" style="margin-top: 12px" onclick="cargarJ4()">↺ Actualizar</button>
+        </div>
+      </div>
+
       <div class="sec" id="sec-jugadas">
         <div class="cons-panel">
           <div class="cons-tit">💰 Presupuesto de la semana</div>
@@ -2602,7 +2614,31 @@
           });
         }
         if (id === "jugadas") { renderJugadas(); cargarPresupuesto(); }
+        if (id === "j4") cargarJ4();
         if (id === "lab") { cargarLabHoy(); cargarLab(); cargarLabKino(); cargarLabLoto5(); }
+      }
+
+      function j4Esc(t) { return String(t == null ? "" : t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+      function j4Rd(n) { return "RD$" + Number(n).toLocaleString("en-US", { maximumFractionDigits: 0 }); }
+      function j4Bola(n, si, tenue) { return `<span style="display:inline-block;min-width:30px;text-align:center;padding:3px 6px;margin:1px;border-radius:999px;font-weight:800;font-size:13px;${si ? "background:var(--neon);color:#001;box-shadow:0 0 8px var(--neon-glow);" : "background:var(--card3);color:var(--txt);border:1px solid var(--border);"}${tenue ? "opacity:.55;" : ""}">${String(n).padStart(2, "0")}</span>`; }
+      async function cargarJ4() {
+        const box = document.getElementById("j4-box");
+        try {
+          const r = await fetch(`${API}/api/reto`, { signal: AbortSignal.timeout(65000) });
+          if (!r.ok) throw new Error("HTTP " + r.status);
+          const d = await r.json();
+          if (!d.retos || !d.retos.length || !d.retos.some((x) => x.dias.length)) { box.innerHTML = `<div class="cardX"><div class="empty"><p>Todavía sin boletos. El primer día es el ${j4Esc(d.desde || "16 dic")}, desde las 7:30 AM.</p></div></div>`; return; }
+          box.innerHTML = d.retos.map((x) => {
+            const bal = x.cobrado - x.jugado, pc = x.jugado ? Math.round((100 * x.cobrado) / x.jugado) : 0, col = x.id === "leidsa" ? "var(--neon)" : "var(--green)";
+            const hoy = x.hoy ? `<div style="margin:10px 0 6px;font-weight:800;color:var(--gold)">Boleto de ${j4Esc(x.hoy.fecha)} ${x.hoy.cerrado ? "· cerrado" : "· en juego"}</div><div>${x.hoy.nums.map((n) => j4Bola(n, true)).join(" ")}</div>
+              <div style="margin-top:8px">${x.hoy.jugadas.map((j) => `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid var(--border2);font-size:12px"><span>${j4Esc(j.nombre)} <span style="color:var(--muted)">${j4Esc(j.hora)}</span></span><span>${j.res ? j.res.map((n, i) => j4Bola(n, x.hoy.nums.includes(n), i > 0)).join("") : '<span style="color:var(--muted)">⏳ pendiente</span>'}</span></div>`).join("")}</div>` : "";
+            const dias = x.dias.length ? `<div style="margin-top:12px;font-weight:800;font-size:12px;color:var(--muted)">DÍA POR DÍA</div>` + x.dias.map((y) => `<div style="display:flex;justify-content:space-between;font-size:12px;padding:4px 0;border-bottom:1px solid var(--border2)"><span>${j4Esc(y.fecha)} · ${y.nums.map((n) => String(n).padStart(2, "0")).join("-")}</span><span>${y.cerrado ? (y.cobro - y.jugo >= 0 ? "+" : "−") + j4Rd(Math.abs(y.cobro - y.jugo)) : '<span style="color:var(--muted)">en juego</span>'}</span></div>`).join("") : "";
+            return `<div class="cardX" style="margin-bottom:14px;border-top:3px solid ${col}"><div style="font-weight:800">${j4Esc(x.nombre)}</div>
+              <div style="font-size:28px;font-weight:900;color:${col};margin:6px 0 2px">${x.jugado ? pc + "%" : "—"}</div><div style="font-size:11px;color:var(--muted)">devolvió de lo jugado (el azar da ~${x.id === "leidsa" ? 60 : 72}%)</div>
+              <div style="font-size:13px;margin-top:8px">Jugado ${j4Rd(x.jugado)} · cobrado ${j4Rd(x.cobrado)} · <b style="color:${bal >= 0 ? "var(--green)" : "var(--red)"}">${x.jugado ? (bal >= 0 ? "+" : "−") + j4Rd(Math.abs(bal)) : "—"}</b></div>
+              <div style="font-size:13px">🏦 Fondo: <b>${j4Rd(x.saldo)}</b> de ${j4Rd(x.banca)} · 🎯 ${x.id === "leidsa" ? "Súper palés" : "Premios"}: <b>${x.aciertos}</b>${x.id === "leidsa" && x.slots ? ` · aciertos sueltos: <b>${x.sueltos}</b> en ${x.slots} sorteos` : ""}</div>${hoy}${dias}</div>`;
+          }).join("");
+        } catch (e) { box.innerHTML = `<div class="cardX"><div class="empty"><p>No pude cargar el Reto ahora (${j4Esc(e.message)}). Intenta de nuevo en un momento.</p></div></div>`; }
       }
 
       let datosSorteosGlobal = {};
