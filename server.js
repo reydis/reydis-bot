@@ -5109,6 +5109,14 @@ async function comandoReto(chatId) {
 }
 // ── 🛒 AVISO DE COMPRA DEL SÚPER PALÉ (12:30 PM): qué loterías siguen abiertas y hasta qué hora comprar. Solo informa; no cambia ningún método. ──
 async function superCompraAviso(radar) {
+  const am = minutosActualesRD();
+  if (am >= OJO.minManana && am < 12 * 60 && Array.isArray(radar) && radar.length >= 5 && !yaEnviado('super-compra-am')) { // 7:30 AM: con el Radar, cuando todas las loterías siguen abiertas
+    const abiertas = ojoPendientes().filter(p => p.m > am + 5); if (abiertas.length < 2) return;
+    await marcarEnviado('super-compra-am');
+    const prs = []; for (let i = 0; i < radar.length; i++) for (let j = i + 1; j < radar.length; j++) prs.push(`${f2o(radar[i])}-${f2o(radar[j])}`);
+    await ojoEnviar(`🛒 <b>Súper Palé de hoy — Radar</b>\n\n📡 Números: <b>${radar.map(f2o).join(' · ')}</b>\n🔗 Parejas: ${prs.join('  ')}\n\n⏰ Para que entren todas las loterías, compra antes de <b>${abiertas[0].hora}</b> (${abiertas[0].nombre}).\nLas de la noche cierran más tarde: Loteka ${horaDeHoy('loteka', '7:55 PM')}, Leidsa y Nacional hasta las 8:50 PM.\n<i>Cada pareja vale hasta la hora de la primera de las dos loterías.</i>`);
+    return;
+  }
   const ahora = minutosActualesRD();
   if (ahora < 12 * 60 + 30 || ahora > 14 * 60 || yaEnviado('super-compra')) return;
   const pk = ANG_PICKS_HOY.fecha === fechaRD() ? ANG_PICKS_HOY.pick : null;
