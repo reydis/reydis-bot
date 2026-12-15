@@ -42,7 +42,7 @@ const LOTERIAS = [
   ['king_t', 'king-lottery-tarde', 'King Lottery Tarde', '12:30 PM'],
   ['real_t', 'loteria-real', 'Lotería Real', '12:55 PM'],
   ['anguila_t', 'anguila-1pm', 'Anguila 1:00 PM', '1:00 PM'],
-  ['florida_d', 'florida-dia', 'Florida Día', '2:00 PM'],
+  ['florida_d', 'florida-dia', 'Florida Día', '2:30 PM'],
   ['gana_mas', 'gana-mas', 'Gana Más', '2:30 PM'],
   ['new_york_t', 'new-york-tarde', 'New York Tarde', '3:30 PM'],
   ['suerte_t2', 'la-suerte-tarde', 'La Suerte Tarde', '6:00 PM'],
@@ -53,8 +53,8 @@ const LOTERIAS = [
   ['leidsa', 'leidsa', 'Leidsa (Quiniela Palé)', '8:55 PM'],
   ['nacional', 'loteria-nacional', 'Lotería Nacional', '9:00 PM'],
   ['anguila_nn', 'anguila-9pm', 'Anguila 9:00 PM', '9:00 PM'],
-  ['new_york_n', 'new-york-noche', 'New York Noche', '10:30 PM'],
-  ['florida_n', 'florida-noche', 'Florida Noche', '10:30 PM'],
+  ['new_york_n', 'new-york-noche', 'New York Noche', '11:30 PM'],
+  ['florida_n', 'florida-noche', 'Florida Noche', '10:45 PM'],
 ].map(([clave, slug, nombre, hora]) => ({ clave, slug, nombre, hora }));
 // Horarios de domingo CONFIRMADOS en fuentes públicas (otros medios + el calendario de cada lotería).
 // Las que no están aquí no tienen horario de domingo confirmado todavía.
