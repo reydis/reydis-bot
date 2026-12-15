@@ -4749,6 +4749,18 @@ async function paleDemoResumen() {
   if (!sd.filas.length) return '💵 La banca demo del Palé todavía no ha jugado.';
   return `💵 <b>Banca demo del Palé</b>\n${paleDemoTexto(sd)}`;
 }
+// ── 📍 ACIERTOS POR LOTERÍA Y HORARIO (desde 8 dic): dónde han caído los palés y súper palés de las 4 bancas demo. Solo para medir hacia adelante: no cambia ningún método. ──
+async function demoAciertosPorLoteria() {
+  const [pr, sr, pa, sa] = await Promise.all([paleDemoSaldo(), superDemoSaldo(), paleAngSaldo(), superAngSaldo()]);
+  const T = {}; const get = k => (T[k] = T[k] || { pale: 0, jug: 0, sup: 0 });
+  for (const sd of [pr, pa]) for (const f of sd.filas) { const t = get(f.metodo); if (f.revisado) t.jug++; t.pale += f.aciertos || 0; }
+  for (const [sd, parse] of [[sr, superDemoParse], [sa, superAngParse]]) for (const f of sd.filas) for (const key of parse(f).avisados) { const par = String(key).split('@')[1]; if (!par) continue; for (const k of par.split('+')) get(k).sup++; }
+  const info = k => { const e = (estado.sorteos && estado.sorteos[k]) || {}; return { nombre: e.nombre || k, hora: e.hora || '', min: horaTextoAMinutos(e.hora) }; };
+  const con = Object.entries(T).filter(([, t]) => t.pale + t.sup > 0).map(([k, t]) => ({ k, ...t, ...info(k) })).sort((a, b) => (a.min ?? 9999) - (b.min ?? 9999));
+  const totP = Object.values(T).reduce((a, t) => a + t.pale, 0), totS = Object.values(T).reduce((a, t) => a + t.sup, 0), loterias = Object.values(T).filter(t => t.jug > 0).length;
+  if (!con.length) return `📍 <b>Aciertos por lotería y horario</b> (desde ${DEMO_DESDE})\nTodavía no ha salido ningún palé ni súper palé.`;
+  return `📍 <b>Aciertos por lotería y horario</b> (desde ${DEMO_DESDE}, por hora del sorteo)\n` + con.map(x => `• ${x.hora ? x.hora + ' · ' : ''}${x.nombre}: ${x.pale ? `🎲 ${x.pale} palé${x.pale > 1 ? 's' : ''}` : ''}${x.pale && x.sup ? ' · ' : ''}${x.sup ? `🔗 ${x.sup} en súper palé` : ''}`).join('\n') + `\n\nTotal: ${totP} palés y ${totS} súper palés repartidos entre ${con.length} de ${loterias} loterías jugadas. <i>Con tan pocos aciertos casi todo es casualidad; sirve para vigilar si algún horario se repite de verdad en semanas.</i>`;
+}
 async function paleDemoCierre() { // después del cierre del día: lo jugado, lo cobrado y la banca
   if (!yaEnviado('ojo-cierre') || yaEnviado('ojo-demo-cierre')) return;
   const hoy = fechaRD(), sd = await paleDemoSaldo(), h = sd.filas.filter(x => x.fecha === hoy);
@@ -4783,7 +4795,8 @@ async function demoReporte3Dias() { // cada 3 días de demo (11, 14, 17 dic…),
     lin.push(`${b.n}\n   últimos 3 días: <b>${signoRD(n3)}</b> · aciertos: ${hits}\n   🏦 banca: <b>${dinero(b.sd.saldo)}</b>${b.sd.saldo < 10 ? ' · sin fondo' : ''}`);
   }
   await marcarEnviado('demo-3dias');
-  await ojoEnviar(`💰 <b>DEMO · REPORTE DE 3 DÍAS</b> (${ini} al ${hoy})\n\n${lin.join('\n\n')}\n\n━━━━━━━━━━\nProfit de los 3 días: <b>${signoRD(tot3)}</b>\n🏦 Fondo total: <b>${dinero(totBanca)}</b> de ${dinero(totIni)} con los que empezó → <b>${signoRD(totBanca - totIni)}</b> acumulado`);
+  let porLot = ''; try { porLot = '\n\n' + await demoAciertosPorLoteria(); } catch (e) { console.error('⚠️ aciertos por lotería:', e.message); }
+  await ojoEnviar(`💰 <b>DEMO · REPORTE DE 3 DÍAS</b> (${ini} al ${hoy})\n\n${lin.join('\n\n')}\n\n━━━━━━━━━━\nProfit de los 3 días: <b>${signoRD(tot3)}</b>\n🏦 Fondo total: <b>${dinero(totBanca)}</b> de ${dinero(totIni)} con los que empezó → <b>${signoRD(totBanca - totIni)}</b> acumulado${porLot}`);
 }
 // ── 🔗 SÚPER PALÉ DEMO: dinero ficticio (banca RD$6,000). Cada día juega las 10 parejas de números en cada pareja de loterías que faltan ──
 // Boleto = una pareja de números + dos loterías distintas; gana si cada número sale de 1ra en una de las dos. Paga RD$3,000 por RD$1.
@@ -5224,7 +5237,7 @@ async function comandoPrueba(chatId) {
 async function comandoDemo(chatId) {
   if (!TG_CHAT_IDS.includes(String(chatId)) && String(chatId) !== String(process.env.OJO_CHAT_ID || '')) return 'Este comando es personal.';
   if (!SUPABASE_ACTIVO) return 'No disponible en este momento.';
-  try { const [a, b, c, d] = await Promise.all([paleDemoSaldo(), superDemoSaldo(), paleAngSaldo(), superAngSaldo()]); const tot = a.saldo + b.saldo + c.saldo + d.saldo, ini = PALE_DEMO.banca + SUPER_DEMO.banca + PALE_ANG.banca + SUPER_ANG.banca; return `💰 <b>FONDO DEMO TOTAL: ${dinero(tot)}</b> (empezó con ${dinero(ini)} el ${DEMO_DESDE}) → <b>${signoRD(tot - ini)}</b>\n\n` + await paleDemoResumen() + '\n\n' + await superDemoResumen() + '\n\n' + await paleAngResumen() + '\n\n' + await superAngResumen() + '\n\n' + await loto5DemoResumen(); } catch (e) { console.error('⚠️ demo:', e.message); return 'No pude leer la banca demo ahora. Intenta en un momento.'; }
+  try { const [a, b, c, d] = await Promise.all([paleDemoSaldo(), superDemoSaldo(), paleAngSaldo(), superAngSaldo()]); const tot = a.saldo + b.saldo + c.saldo + d.saldo, ini = PALE_DEMO.banca + SUPER_DEMO.banca + PALE_ANG.banca + SUPER_ANG.banca; return `💰 <b>FONDO DEMO TOTAL: ${dinero(tot)}</b> (empezó con ${dinero(ini)} el ${DEMO_DESDE}) → <b>${signoRD(tot - ini)}</b>\n\n` + await paleDemoResumen() + '\n\n' + await superDemoResumen() + '\n\n' + await paleAngResumen() + '\n\n' + await superAngResumen() + '\n\n' + await loto5DemoResumen() + '\n\n' + await demoAciertosPorLoteria(); } catch (e) { console.error('⚠️ demo:', e.message); return 'No pude leer la banca demo ahora. Intenta en un momento.'; }
 }
 
 // Comando /ojo (solo dueño): estado, agregar números, quitar, récord
