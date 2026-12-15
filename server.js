@@ -131,7 +131,7 @@ async function notificarNuevosSorteos() {
 
   const lineas = nuevos.map(n => {
     const nums = n.numeros.map(x => f2(x)).join('-');
-    const etiqueta = n.tipo === 'cuarteta' ? '🎲' : n.tipo === 'especial' ? '🎰' : '✅';
+    const etiqueta = n.tipo === 'cuarteta' ? '🎲' : n.tipo === 'especial' ? '🎰' : '🔹'; // v9.40: ✅ se leía como "acertó"; ahora 🔹 = resultado recibido
     const extra = n.empresa ? ` [${n.empresa}]` : '';
     let lineaPred = '';
 
@@ -142,15 +142,17 @@ async function notificarNuevosSorteos() {
       const top3 = pred.top3;
       const acertoPunto = top1 !== null && n.numeros.includes(top1);
       const acertosTop3 = [...new Set(top3)].filter(x => n.numeros.includes(x)).length; // v9.32: un número repetido en el resultado (95-95) cuenta una vez
-      const predStr = top3.map(f2).join('-');
+      // v9.40: siempre los 3 predichos (el que salió en negrita) y el método, igual en todas las loterías
+      const predStr = top3.map(x => n.numeros.includes(x) ? `<b>${f2(x)}</b>` : f2(x)).join('-');
+      const metodo = '<i>(frecuencia + posición)</i>';
       if (acertoPunto) {
-        lineaPred = `\n     🎯 <b>¡PUNTO!</b> Predije ${f2(top1)} · salió ${nums}`;
+        lineaPred = `\n     🎯 <b>¡PUNTO!</b> Salió el ${f2(top1)} · predije ${predStr} ${metodo}`;
       } else if (acertosTop3 >= 2) {
-        lineaPred = `\n     💙 <b>PALE</b> en top-3 (${predStr}) · salió ${nums}`;
+        lineaPred = `\n     💙 <b>PALÉ</b> en el top-3 · predije ${predStr} ${metodo}`;
       } else if (acertosTop3 === 1) {
-        lineaPred = `\n     ✔️ 1 de 3 · predije ${predStr} · salió ${nums}`;
+        lineaPred = `\n     ✔️ 1 de 3 · predije ${predStr} ${metodo}`;
       } else {
-        lineaPred = `\n     ❌ Sin acierto · predije ${predStr} · salió ${nums}`;
+        lineaPred = `\n     ❌ Sin acierto · predije ${predStr} ${metodo}`;
       }
     }
 
