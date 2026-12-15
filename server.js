@@ -198,7 +198,7 @@ function guardarEnDisco() {
   try {
     if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
     fs.writeFileSync(DATA_FILE, JSON.stringify({ fecha: estado.fecha, historico: estado.historico }));
-  } catch (e) {}
+  } catch (e) { console.error('⚠️ guardar archivo local:', e.message); }
 }
 function cargarDeDisco() { try { return fs.existsSync(DATA_FILE) ? JSON.parse(fs.readFileSync(DATA_FILE, 'utf8')) : null; } catch (e) { return null; } }
 
@@ -1362,8 +1362,26 @@ async function revisarYEnviarPredicciones() {
 }
 
 
-app.use(cors({ origin: '*' }));
+// CORS: solo el sitio público, la propia app en Render y pruebas locales (antes era '*': cualquier página podía llamar a la API)
+const CORS_PERMITIDOS = [/^https:\/\/reydis\.github\.io$/, /^https:\/\/reydis-bot-service\.onrender\.com$/, /^http:\/\/localhost(:\d+)?$/, /^http:\/\/127\.0\.0\.1(:\d+)?$/];
+(process.env.CORS_EXTRA || '').split(',').map(x => x.trim()).filter(Boolean).forEach(o => CORS_PERMITIDOS.push(new RegExp('^' + o.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$')));
+app.use(cors({ origin: (o, cb) => cb(null, !o || CORS_PERMITIDOS.some(r => r.test(o))) }));
 app.use(express.json({ limit: '6mb' })); // 6 MB: caben las fotos de tickets que manda la página
+// 🔒 Endpoints que escriben, borran, gastan fuentes o muestran información interna: piden la clave del panel (cabecera x-panel-clave o ?clave=).
+// Si todavía no existe PANEL_CLAVE en Render, no se bloquea nada (para no romper la app) y se avisa una vez al Ojo.
+const RUTAS_CON_CLAVE = [/^\/api\/backfill-(?!estado$)/, /^\/api\/debug/, /^\/api\/enloteria-importar/, /^\/api\/sitio-probar/];
+const POST_CON_CLAVE = [/^\/api\/jugada(\/borrar)?$/, /^\/api\/presupuesto$/, /^\/api\/lab\/(estrategias|borrar)$/];
+let _avisoSinClave = false;
+app.use((req, res, next) => {
+  const p = req.path;
+  const protegido = RUTAS_CON_CLAVE.some(r => r.test(p)) || (req.method === 'POST' && POST_CON_CLAVE.some(r => r.test(p)));
+  if (!protegido) return next();
+  if (!process.env.PANEL_CLAVE) {
+    if (!_avisoSinClave) { _avisoSinClave = true; console.error('⚠️ Falta PANEL_CLAVE: los endpoints que escriben siguen abiertos.'); try { ojoEnviar('⚠️ <b>Falta la variable PANEL_CLAVE en Render.</b> Los enlaces que escriben o borran datos siguen abiertos. Créala en Render → Environment (una clave larga que solo tú sepas) y quedan protegidos.'); } catch (e) {} }
+    return next();
+  }
+  if (panelClaveOk(req, res)) next();
+});
 
 let sincronizando = false;
 
@@ -1452,7 +1470,8 @@ setInterval(() => {
 }, 60 * 1000);
 
 // ── ENDPOINTS Frontend y Diagnóstico ───────────────────────────────────────
-app.get('/api/hoy', async (req, res) => { await sincronizar(); res.json({ fecha: estado.fecha, hora_actualizacion: estado.hora_actualizacion, sorteos: estado.sorteos, cuartetas: estado.cuartetas, especiales: estado.especiales, anguilas: estado.anguilas || {} }); });
+let _syncHoyT = 0;
+app.get('/api/hoy', async (req, res) => { if (Date.now() - _syncHoyT > 45000) { _syncHoyT = Date.now(); await sincronizar(); } res.json({ fecha: estado.fecha, hora_actualizacion: estado.hora_actualizacion, sorteos: estado.sorteos, cuartetas: estado.cuartetas, especiales: estado.especiales, anguilas: estado.anguilas || {} }); });
 app.get('/api/sitio-probar', async (req, res) => { res.json({ token_configurado: !!GH_TOKEN, repo: GH_REPO, ...(await dispararSitio('prueba manual')) }); });
 app.get('/api/historico', (req, res) => res.json({ historico: estado.historico, total: estado.historico.length }));
 app.get('/api/debug', async (req, res) => {
@@ -3331,7 +3350,7 @@ async function evoVigilar(j) { // en vivo: si después de 40 sorteos no supera a
     const v = vivo.find(x => x.id === e.id); if (!v || v.sorteos < 40) continue;
     if (v.prom_aciertos <= v.azar_esperado) pausadas.push({ ...e, activa: false });
   }
-  if (pausadas.length) try { await kinoEvoGuardar(pausadas); } catch (e) {}
+  if (pausadas.length) try { await kinoEvoGuardar(pausadas); } catch (e) { console.error('⚠️ kinoEvoGuardar pausadas:', e.message); }
   return pausadas;
 }
 async function evoDiario(j) { // todos los días desde las 7:00 AM — no se cansa
@@ -3344,7 +3363,7 @@ async function evoDiario(j) { // todos los días desde las 7:00 AM — no se can
   const activas = (await labCargar()).filter(e => e.tipo === G.tipo && e.activa !== false).length;
   const agregar = nuevas.slice(0, Math.max(0, KX_MAX_ACTIVAS - activas)).map((m, i) => ({ id: `${G.pref}-${hoy}-${i + 1}`, nombre: `${G.etiqueta} · 🧬 Evolutiva ${hoy.slice(5)}${nuevas.length > 1 ? ` #${i + 1}` : ''}`,
     tipo: G.tipo, activa: true, loterias: [G.clave], parametros: { w: m.w, receta: m.receta, confirmacion: m.confirmacion, nacio: hoy } }));
-  if (agregar.length) try { await kinoEvoGuardar(agregar); } catch (e) {}
+  if (agregar.length) try { await kinoEvoGuardar(agregar); } catch (e) { console.error('⚠️ kinoEvoGuardar nuevas:', e.message); }
   if (!TG_ACTIVO) return;
   const top = r.mejores[0]; const T = G.etiqueta.toUpperCase();
   if (agregar.length) await enviarTelegram(`🧬🌟 <b>EXPLORADOR ${T} — ¡UNA ESTRATEGIA PASÓ LAS DOS PRUEBAS!</b> — ${hoy}\n\n` +
@@ -3521,7 +3540,7 @@ const labNums = new Map(); // grupo → números registrados (para actualizar la
 async function labGenerar() {
   if (!SUPABASE_ACTIVO) return;
   const ests = (await labCargar()).filter(e => e.activa !== false && LAB_TIPOS[e.tipo]);
-  if (!ests.length) { try { await kinoGenerar(); } catch (e) {} try { await loto5Generar(); } catch (e) {} return; }
+  if (!ests.length) { try { await kinoGenerar(); } catch (e) { console.error('⚠️ generar lab:', e.message); } try { await loto5Generar(); } catch (e) { console.error('⚠️ generar lab:', e.message); } return; }
   const hoy = fechaRD();
   if (labHechosFecha !== hoy) {
     labHechos.clear(); labNums.clear(); labHechosFecha = hoy;
@@ -4295,7 +4314,7 @@ async function ojoPostSorteo(nuevos) {
   await marcarEnviado(draws.map(d => `ojo|${d.clave}`));
   const vig = await ojoVigilados();
   if (!vig.todos.length) return;
-  try { await ojoEvaluar(); } catch (e) {}
+  try { await ojoEvaluar(); } catch (e) { console.error('⚠️ ojoEvaluar:', e.message); }
   const sal = ojoSalidasHoy(), pend = ojoPendientes(), hoy = fechaRD();
   const bloques = [], filas = [], tocados = new Set();
 
@@ -4577,7 +4596,7 @@ async function j3Liquidar() { // cuando salen las 8 loterías (o a las 11:30 PM)
 async function ojoTick() {
   if (!TG_ACTIVO || !SUPABASE_ACTIVO) return;
   const hoy = fechaRD(), ahora = minutosActualesRD();
-  try { await ojoEvaluar(); } catch (e) {}
+  try { await ojoEvaluar(); } catch (e) { console.error('⚠️ ojoEvaluar cierre:', e.message); }
   try { await kinoDiaExtra(); } catch (e) { console.error('⚠️ kino-dia:', e.message); }
   try { await loto5DemoLiquidar(); await loto5DemoArmar(); } catch (e) { console.error('⚠️ loto5-demo:', e.response ? JSON.stringify(e.response.data).slice(0, 200) : e.message); }
   try { await j3Liquidar(); await j3Armar(); } catch (e) { console.error('⚠️ j3-demo:', e.response ? JSON.stringify(e.response.data).slice(0, 200) : e.message); }
@@ -4595,6 +4614,7 @@ async function ojoTick() {
     const pk = ANG_PICKS_HOY.fecha === fechaRD() ? ANG_PICKS_HOY.pick : null;
     if (pk && minutosActualesRD() < ANG_TEST.desde * 60 + 30) { await paleAngArmar(pk); await superAngArmar(pk); }
   } catch (e) { console.error('⚠️ demo-anguila:', e.response ? JSON.stringify(e.response.data).slice(0, 200) : e.message); }
+  try { await superCompraAviso(vig.radarReal); } catch (e) { console.error('⚠️ aviso súper palé:', e.message); }
 
   // 1) Resumen de la mañana
   if (ahora >= OJO.minManana && ahora <= OJO.maxManana && !yaEnviado('ojo-manana') && pend.length) { // el Radar sale temprano; el Anguila a las 12:05 PM (angTestArmar)
@@ -4981,6 +5001,19 @@ async function superAngSaldo() {
   const filas = r.data; let jugado = 0, cobrado = 0;
   for (const f of filas) { jugado += superAngBoletos(superAngParse(f).claves.length) * SUPER_ANG.apuesta; cobrado += Number(f.pago) || 0; }
   return { filas, jugado, cobrado, saldo: SUPER_ANG.banca - jugado + cobrado };
+}
+// ── 🛒 AVISO DE COMPRA DEL SÚPER PALÉ (12:30 PM): qué loterías siguen abiertas y hasta qué hora comprar. Solo informa; no cambia ningún método. ──
+async function superCompraAviso(radar) {
+  const ahora = minutosActualesRD();
+  if (ahora < 12 * 60 + 30 || ahora > 14 * 60 || yaEnviado('super-compra')) return;
+  const pk = ANG_PICKS_HOY.fecha === fechaRD() ? ANG_PICKS_HOY.pick : null;
+  const pend = ojoPendientes(); if (!pk || pend.length < 2) return;
+  await marcarEnviado('super-compra');
+  const lista = pend.map(p => `• ${p.hora} · ${p.nombre}`).join('\n');
+  const tarde = pend.filter(p => p.m >= 19 * 60 + 45), nTarde = tarde.length;
+  const hLim = (arr) => arr.length ? arr[0].hora : '';
+  const pares = arr => { const r = []; for (let i = 0; i < arr.length; i++) for (let j = i + 1; j < arr.length; j++) r.push(`${f2o(arr[i])}-${f2o(arr[j])}`); return r.join('  '); };
+  await ojoEnviar(`🛒 <b>Súper Palé de hoy — para comprar a tiempo</b>\n\n🅰️ Anguila: <b>${pk.map(f2o).join(' · ')}</b>\n📡 Radar: <b>${(radar || []).map(f2o).join(' · ')}</b>\n\n<b>Loterías abiertas ahora</b> (cada una cierra a su hora):\n${lista}\n\n⏰ Cada pareja de loterías vale <b>hasta la hora de la primera</b> de las dos. Si compras a las 7:45 PM solo quedan ${nTarde} lotería${nTarde === 1 ? '' : 's'} (${tarde.map(x => x.nombre).join(', ') || 'ninguna'}) y las de la tarde ya no entran.\n💡 Para que entren todas, compra antes de ${hLim(pend)}.\n\n🔗 Parejas de números (Anguila): ${pares(pk)}\n<i>Gana si cada número sale de 1ra en una de las dos loterías.</i>`);
 }
 async function superAngArmar(radar) {
   const hoy = fechaRD();
@@ -5821,7 +5854,7 @@ function panelClaveOk(req, res) {
   if (Date.now() - f.t > 15 * 60 * 1000) f = { n: 0, t: Date.now() };
   if (f.n >= 8) { PANEL.fallos.set(ip, f); res.status(429).json({ error: 'Demasiados intentos. Espera 15 minutos.' }); return false; }
   const cr = require('crypto'), h = x => cr.createHash('sha256').update(String(x)).digest();
-  if (!cr.timingSafeEqual(h(req.headers['x-panel-clave'] || ''), h(esperada))) { f.n++; PANEL.fallos.set(ip, f); res.status(401).json({ error: 'Clave incorrecta.' }); return false; }
+  if (!cr.timingSafeEqual(h(req.headers['x-panel-clave'] || (req.query && req.query.clave) || ''), h(esperada))) { f.n++; PANEL.fallos.set(ip, f); res.status(401).json({ error: 'Clave incorrecta.' }); return false; }
   return true;
 }
 const panelDestino = () => Number(process.env.OJO_CHAT_ID || TG_CHAT_IDS[0]);
@@ -5885,7 +5918,10 @@ app.post('/api/ticket-foto/confirmar', async (req, res) => {
 });
 
 // ── WEBHOOK Telegram ───────────────────────────────────────────────────────
+const WEBHOOK_SECRETO = TG_TOKEN ? require('crypto').createHash('sha256').update('reydis-webhook|' + TG_TOKEN).digest('hex').slice(0, 48) : '';
+let webhookConSecreto = false; // solo se exige el secreto después de registrarlo con éxito (evita dejar al bot sin recibir comandos)
 app.post('/api/telegram-webhook', async (req, res) => {
+  if (webhookConSecreto && req.headers['x-telegram-bot-api-secret-token'] !== WEBHOOK_SECRETO) return res.sendStatus(403);
   res.sendStatus(200); 
   try {
     const msg = req.body && req.body.message;
@@ -5907,7 +5943,7 @@ app.post('/api/telegram-webhook', async (req, res) => {
       const resp = comando === '/ojo' ? await comandoOjo(chatId, argComando) : comando === '/auditoria' ? await comandoAuditoria(chatId, argComando) : comando === '/cruce' ? await comandoCruce(chatId) : comando === '/donde' ? await comandoDonde(chatId, argComando) : comando === '/prueba' ? await comandoPrueba(chatId) : comando === '/metodo' ? await comandoMetodo(chatId, argComando) : comando === '/demo' ? await comandoDemo(chatId) : comando === '/historial' ? await comandoHistorial(chatId) : ['/ok', '/cancelar', '/jugado', '/virtual'].includes(comando) ? await comandoFoto(chatId, comando, argComando) : ['/kino', '/kinohistorial'].includes(comando) ? await comandoKinoPersonal(chatId, comando, argComando) : ['/ticket', '/mistickets', '/borrarticket'].includes(comando) ? await comandoTickets(chatId, comando, argComando) : await comandoAvisos(chatId, comando, argComando);
       if (resp) await axios.post(`https://api.telegram.org/bot${TG_TOKEN}/sendMessage`, { chat_id: chatId, text: resp, parse_mode: 'HTML', disable_web_page_preview: true });
     }
-  } catch (e) {}
+  } catch (e) { console.error('⚠️ comando de Telegram:', e.message); }
 });
 
 // ── Protección anti-crash ──────────────────────────────────────────────────
@@ -6046,5 +6082,9 @@ app.listen(PORT, async () => {
   await sincronizar();
 
   const SELF_URL = process.env.RENDER_EXTERNAL_URL || `https://reydis-bot-service.onrender.com`;
+  if (TG_TOKEN) { // registra el webhook con su candado (secret_token); allowed_updates se conserva
+    try { const r = await axios.post(`https://api.telegram.org/bot${TG_TOKEN}/setWebhook`, { url: `${SELF_URL}/api/telegram-webhook`, secret_token: WEBHOOK_SECRETO }, { timeout: 10000 }); webhookConSecreto = !!(r.data && r.data.ok); console.log('🔐 Webhook de Telegram con secret_token:', webhookConSecreto); }
+    catch (e) { console.error('⚠️ No pude registrar el secret_token del webhook:', e.response ? JSON.stringify(e.response.data).slice(0, 150) : e.message); }
+  }
   setInterval(async () => { try { await axios.get(`${SELF_URL}/`, { timeout: 5000 }); } catch (e) {} }, 14 * 60 * 1000);
 });

@@ -2309,6 +2309,22 @@
       // CONFIG - SERVIDOR RENDER (backend real y vivo)
       // ═══════════════════════════════════════════════════════
       const API = "https://reydis-bot-service.onrender.com";
+      // 🔒 Las acciones que escriben o borran (guardar jugada, laboratorio, presupuesto) piden la clave del panel: se pide una vez y se recuerda en este navegador.
+      (function () {
+        const f0 = window.fetch.bind(window);
+        const protegido = (u, o) => /\/api\/(jugada(\/borrar)?|presupuesto|lab\/(estrategias|borrar))(\?|$)/.test(String(u)) && o && String(o.method || "GET").toUpperCase() === "POST";
+        window.fetch = async function (u, o) {
+          if (!protegido(u, o)) return f0(u, o);
+          const con = (k) => f0(u, Object.assign({}, o, { headers: Object.assign({}, o.headers || {}, { "x-panel-clave": k }) }));
+          let k = ""; try { k = localStorage.getItem("panelClave") || ""; } catch (e) {}
+          let r = await con(k);
+          if (r.status === 401) {
+            const n = window.prompt("Esta acción pide la clave del panel (la misma de PANEL_CLAVE en Render):");
+            if (n) { try { localStorage.setItem("panelClave", n); } catch (e) {} r = await con(n); if (r.status === 401) { try { localStorage.removeItem("panelClave"); } catch (e) {} } }
+          }
+          return r;
+        };
+      })();
 
       const LOTS4 = {
         gana_mas: { n: "Gana Más", h: "2:30 PM" },

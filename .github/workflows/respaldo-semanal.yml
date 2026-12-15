@@ -1,0 +1,42 @@
+# Respaldo semanal (domingos 3:40 AM hora RD) de las tablas de Supabase.
+# El repo es público: el artefacto también lo sería. Por eso las tablas con datos personales solo se respaldan, CIFRADAS,
+# si en Settings → Secrets → Actions existe BACKUP_CLAVE. Sin ese secret solo se respalda "historico" (resultados, datos públicos).
+name: Respaldo semanal
+
+on:
+  schedule:
+    - cron: '40 7 * * 0'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  respaldo:
+    runs-on: ubuntu-latest
+    env:
+      BACKUP_CLAVE: ${{ secrets.BACKUP_CLAVE }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Exportar tablas
+        run: node scripts/respaldo.js
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
+          BACKUP_CLAVE: ${{ secrets.BACKUP_CLAVE }}
+      - name: Cifrar lo privado (si hay clave)
+        if: ${{ env.BACKUP_CLAVE != '' }}
+        run: |
+          tar -czf privado.tar.gz respaldo
+          openssl enc -aes-256-cbc -pbkdf2 -salt -in privado.tar.gz -out respaldo/respaldo-completo.tar.gz.enc -pass env:BACKUP_CLAVE
+          find respaldo -type f ! -name 'historico.json' ! -name 'respaldo-completo.tar.gz.enc' -delete
+        env:
+          BACKUP_CLAVE: ${{ secrets.BACKUP_CLAVE }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: respaldo-supabase-${{ github.run_id }}
+          path: respaldo
+          retention-days: 90

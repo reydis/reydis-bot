@@ -3187,7 +3187,7 @@ function paginaJugadas3(tk, dias) {
     }).join('');
     const salidas = cl.filter(k => q3(k).length === 3).length;
     hoyHtml = `<p>Boletos del <strong>${esc(fechaMini(ultima))}</strong>. Cada método juega los mismos 3 números en Palé, Súper Palé y Tripleta.</p>
-<h3 style="margin-top:6px">🕒 Las 8 loterías de hoy <small class="leyenda">${salidas} de 8 ya salieron · el punto de color dice qué método tenía ese número</small></h3>
+<h3 style="margin-top:6px">🕒 Las 8 loterías del ${esc(fechaMini(ultima))} <small class="leyenda">${salidas} de 8 ya salieron · el punto de color dice qué método tenía ese número</small></h3>
 <div class="j3-linea">${linea}</div>
 <div class="j3-leyenda">${J3_MET.map(([m, nom]) => `<span><i style="background:${J3_COL[m]}"></i>${esc(nom)}</span>`).join('')}</div>
 <div class="j3-grid">${J3_MET.map(([m, nom, desc]) => j3Panel(m, nom, desc, nums(m), cl, dHoy)).join('')}</div>`;
