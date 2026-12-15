@@ -5007,7 +5007,7 @@ async function superCompraAviso(radar) {
   const ahora = minutosActualesRD();
   if (ahora < 12 * 60 + 30 || ahora > 14 * 60 || yaEnviado('super-compra')) return;
   const pk = ANG_PICKS_HOY.fecha === fechaRD() ? ANG_PICKS_HOY.pick : null;
-  const pend = ojoPendientes(); if (!pk || pend.length < 2) return;
+  const pend = ojoPendientes().filter(p => p.m > ahora + 5); if (!pk || pend.length < 2) return; // solo las que aún se pueden comprar (cierran ≥5 min después de ahora)
   await marcarEnviado('super-compra');
   const lista = pend.map(p => `• ${p.hora} · ${p.nombre}`).join('\n');
   const tarde = pend.filter(p => p.m >= 19 * 60 + 45), nTarde = tarde.length;
