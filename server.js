@@ -4307,8 +4307,8 @@ function ojoAnalisis(n, pend, corto) {
   const K = Math.max(1, pend.length);
   const top = pend.map(p => { const o = porLot[p.clave]; if (!o) return null; const pr = ojoBinSup(o.n, OJO_PL, o.hits); return { p, hits: o.hits, n: o.n, exp: o.n * OJO_PL, pr, padj: 1 - Math.pow(1 - pr, K) }; }).filter(x => x && x.hits >= 1 && x.hits > x.exp).sort((a, b) => a.padj - b.padj).slice(0, 3);
   const pasa = top.some(x => x.padj < 0.05);
-  if (corto) { const veces = top.filter(x => x.hits >= 3).slice(0, 3); return veces.length ? `🔎 Donde más ha salido el <b>${f(n)}</b> (últimos ${dias} días), entre las de hoy que vienen: ` + veces.map(x => `${x.p.nombre} <b>${x.hits}×</b>`).join(' · ') + (pasa ? '\n⚠️ Una de esas se sale de lo normal: vale la pena seguirla unos días.' : '') : ''; }
-  lin.push(top.length ? `🔎 De las que faltan, donde más ha salido el ${f(n)}: ` + top.map(x => `${x.p.nombre} <b>${x.hits} de ${x.n}</b> (azar ≈ ${x.exp.toFixed(1)} · p ajustado=${ojoPtxt(x.padj)})`).join(' · ') + (pasa ? '\n⚠️ Esa pasa el filtro estricto: míralo en los próximos días antes de creerlo.' : `\n↳ Ninguna pasa el filtro: al mirar ${K} loterías, la que más sale casi siempre se ve así por casualidad.`) : `🔎 Ninguna de las loterías que faltan se destaca para el ${f(n)} frente al azar.`);
+  if (corto) { const veces = top.filter(x => x.hits >= 3).slice(0, 3); return veces.length ? `🔎 Donde más ha salido el <b>${f(n)}</b> (últimos ${dias} días), entre las de hoy que vienen: ` + veces.map(x => `${x.p.nombre} <b>${x.hits}×</b>`).join(' · ') : ''; }
+  lin.push(top.length ? `🔎 De las que faltan, donde más ha salido el ${f(n)}: ` + top.map(x => `${x.p.nombre} <b>${x.hits} de ${x.n}</b>`).join(' · ') : `🔎 Para el ${f(n)} no hay una lotería de las que faltan donde haya salido tres veces o más.`);
   return lin.join('\n');
 }
 
@@ -4644,7 +4644,7 @@ async function ojoTick() {
         for (const d of ojoDiasHist()) { const x = d.sorteos[p.clave]; if (!x || !x.numeros || x.numeros.length < 3) continue; dias++; if (x.numeros.slice(0, 3).map(Number).includes(n)) hits++; }
         if (dias < 60 || hits < 3) continue;
         const padj = 1 - Math.pow(1 - ojoBinSup(dias, OJO_PL, hits), K);
-        if (padj < 0.05) lin.push(`⚠️ En <b>${p.nombre}</b> (${p.hora}, en ${p.m - ahora} min) el <b>${f2o(n)}</b> ha salido ${hits}× en ${dias} sorteos: se sale de lo normal, vale la pena seguirlo.`);
+        if (padj < 0.05) lin.push(`🔎 En <b>${p.nombre}</b> (${p.hora}, en ${p.m - ahora} min) el <b>${f2o(n)}</b> ha salido ${hits}× en ${dias} sorteos.`);
       }
       if (lin.length) await ojoEnviar(`⏰ <b>OJO</b>\n\n${lin.join('\n')}`);
     }
