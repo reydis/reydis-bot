@@ -2965,6 +2965,8 @@ const LAB_DEFAULT = [
 let labEstrategias = null;      // cache
 let labTablaOk = true;
 const LAB_HORA = Object.fromEntries(Object.entries(crearSorteos()).map(([k, s]) => [k, horaTextoAMinutos(s.hora)]));
+// El laboratorio en modo 'auto' también cubre La Primera Noche y las Anguila (solo el laboratorio; las jugadas automáticas siguen con AUTO.loterias)
+const LAB_AUTO_EXTRA = ['laprimera_n', ...Object.keys(LAB_HORA).filter(k => /^ang/.test(k))];
 // v9.27: especiales que el laboratorio puede jugar (cuántos números salen). Se cobran como punto en 1ra (60x).
 const LAB_ESPECIALES = { quemaito: 1 };
 function labMin(clave) { return LAB_ESPECIALES[clave] || 3; }
@@ -2977,7 +2979,7 @@ const EXP_T = {
   'vecinos ±1': n => [(n + 1) % 100, (n + 99) % 100], '+25': n => [(n + 25) % 100], '+75': n => [(n + 75) % 100],
   'equiv. decena': n => [EXP_E(Math.floor(n / 10)) * 10 + n % 10], 'equiv. terminación': n => [Math.floor(n / 10) * 10 + EXP_E(n % 10)],
 };
-function labLoterias(est) { if (est.loterias === 'todas') return Object.keys(LAB_HORA); return est.loterias === 'auto' || !Array.isArray(est.loterias) || !est.loterias.length ? AUTO.loterias : est.loterias; }
+function labLoterias(est) { if (est.loterias === 'todas') return Object.keys(LAB_HORA); return est.loterias === 'auto' || !Array.isArray(est.loterias) || !est.loterias.length ? [...new Set([...AUTO.loterias, ...LAB_AUTO_EXTRA])] : est.loterias; }
 
 async function labCargar(forzar) {
   if (labEstrategias && !forzar) return labEstrategias;
