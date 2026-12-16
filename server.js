@@ -3113,7 +3113,7 @@ async function labProximaTexto() {
   }
   if (!lin.length) return '';
   const s = estado.sorteos[prox] || estado.anguilas[prox];
-  return `\n\n🧪 <b>Laboratorio para ${s.nombre}</b> (${horaDeHoy(prox, s.hora)}) · <i>en papel</i>\n${lin.join('\n')}\n<i>Los de "lotería anterior" pueden cambiar si sale otra antes.</i>`;
+  return `\n\n🧪 <b>Laboratorio para ${s.nombre}</b>${s.nombre.includes(horaDeHoy(prox, s.hora)) ? '' : ` (${horaDeHoy(prox, s.hora)})`} · <i>en papel</i>\n${lin.join('\n')}\n<i>Los de "lotería anterior" pueden cambiar si sale otra antes.</i>`;
 }
 function labCandidatos(est, dias, idxDia, clave) {
   const p = est.parametros || {}; const fuente = p.fuente || 'anterior';
