@@ -5233,7 +5233,7 @@ async function superCompraAviso(radar) {
     const abiertas = ojoPendientes().filter(p => p.m > am + 5); if (abiertas.length < 2) return;
     await marcarEnviado('super-compra-am');
     const prs = []; for (let i = 0; i < radar.length; i++) for (let j = i + 1; j < radar.length; j++) prs.push(`${f2o(radar[i])}-${f2o(radar[j])}`);
-    await ojoEnviar(`🛒 <b>Súper Palé de hoy — Radar</b>\n\n📡 Números: <b>${radar.map(f2o).join(' · ')}</b>\n🔗 Parejas: ${prs.join('  ')}\n\n⏰ Para que entren todas las loterías, compra antes de <b>${abiertas[0].hora}</b> (${abiertas[0].nombre}).\nLas de la noche cierran más tarde: Loteka ${horaDeHoy('loteka', '7:55 PM')}, Leidsa y Nacional hasta las 8:50 PM.\n<i>Cada pareja vale hasta la hora de la primera de las dos loterías.</i>`);
+    await ojoEnviar(`🛒 <b>Súper Palé de hoy — Radar</b>\n\n📡 Números: <b>${radar.map(f2o).join(' · ')}</b>\n🔗 Parejas: ${prs.join('  ')}\n\n⏰ Para que entren todas las loterías, compra antes de <b>${abiertas[0].hora}</b> (${abiertas[0].nombre}).\nLas de la noche cierran más tarde: Loteka ${retoFmt(horaTextoAMinutos(horaDeHoy('loteka', '7:55 PM')) - 5)}, Leidsa y Nacional hasta las 8:50 PM.\n<i>Cada pareja vale hasta la hora de la primera de las dos loterías.</i>`);
     return;
   }
   const ahora = minutosActualesRD();
