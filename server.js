@@ -2966,7 +2966,9 @@ let labEstrategias = null;      // cache
 let labTablaOk = true;
 const LAB_HORA = Object.fromEntries(Object.entries(crearSorteos()).map(([k, s]) => [k, horaTextoAMinutos(s.hora)]));
 // El laboratorio en modo 'auto' también cubre La Primera Noche y las Anguila (solo el laboratorio; las jugadas automáticas siguen con AUTO.loterias)
-const LAB_AUTO_EXTRA = ['laprimera_n', ...Object.keys(LAB_HORA).filter(k => /^ang/.test(k))];
+// Anguila de cada hora: solo como destino del laboratorio (nunca como fuente de 'lotería anterior')
+const LAB_HORA_ANG = Object.fromEntries(ANGUILA_HORA_LIST.map(x => [x[0], horaTextoAMinutos(x[2])]));
+const LAB_AUTO_EXTRA = ['laprimera_n', ...Object.keys(LAB_HORA).filter(k => /^ang/.test(k)), ...Object.keys(LAB_HORA_ANG)];
 // v9.27: especiales que el laboratorio puede jugar (cuántos números salen). Se cobran como punto en 1ra (60x).
 const LAB_ESPECIALES = { quemaito: 1 };
 function labMin(clave) { return LAB_ESPECIALES[clave] || 3; }
@@ -3053,7 +3055,7 @@ function labVecinos(n) {
 }
 // dias: [{fecha, sorteos}] ordenados por fecha (el último puede ser hoy, a medias)
 function labFuente(dias, idxDia, clave, fuente) {
-  const hDest = LAB_HORA[clave];
+  const hDest = LAB_HORA[clave] ?? LAB_HORA_ANG[clave];
   if (fuente === 'ayer') {
     for (let i = idxDia - 1; i >= 0; i--) { const s = dias[i].sorteos && dias[i].sorteos[clave]; if (s && s.numeros && s.numeros.length >= 3) return s.numeros.map(Number); }
     return null;
@@ -3096,12 +3098,13 @@ async function labProximaTexto() {
   const hoy = fechaRD(), ahora = minutosActualesRD();
   let prox = null, pm = 1e9;
   for (const k of new Set(ests.flatMap(labLoterias))) {
-    const s = estado.sorteos[k]; if (!s || (s.numeros && s.numeros.length >= 3)) continue;
+    const s = estado.sorteos[k] || (LAB_HORA_ANG[k] !== undefined && estado.anguilas && estado.anguilas[k]); if (!s || (s.numeros && s.numeros.length >= 3)) continue;
     const m = horaTextoAMinutos(horaDeHoy(k, s.hora)); if (m === null || m <= ahora) continue;
     if (m < pm) { pm = m; prox = k; }
   }
   if (!prox) return '';
-  const dias = [...estado.historico].filter(d => d.fecha < hoy).sort((a, b) => (a.fecha < b.fecha ? -1 : 1)).concat([{ fecha: hoy, sorteos: estado.sorteos }]);
+  const conAng = (f, so, an) => ({ fecha: f, sorteos: { ...so, ...Object.fromEntries(Object.entries(an || {}).filter(([k]) => LAB_HORA_ANG[k] !== undefined)) } });
+  const dias = [...estado.historico].filter(d => d.fecha < hoy).sort((a, b) => (a.fecha < b.fecha ? -1 : 1)).map(d => conAng(d.fecha, d.sorteos, d.anguilas)).concat([conAng(hoy, estado.sorteos, estado.anguilas)]);
   const f2 = n => String(n).padStart(2, '0'); const lin = [];
   for (const e of ests) {
     if (!labLoterias(e).includes(prox)) continue;
@@ -3109,7 +3112,7 @@ async function labProximaTexto() {
     lin.push(`• ${e.nombre}: <b>${c.length > 8 ? c.slice(0, 8).map(f2).join('-') + ` … (+${c.length - 8})` : c.map(f2).join('-')}</b>`);
   }
   if (!lin.length) return '';
-  const s = estado.sorteos[prox];
+  const s = estado.sorteos[prox] || estado.anguilas[prox];
   return `\n\n🧪 <b>Laboratorio para ${s.nombre}</b> (${horaDeHoy(prox, s.hora)}) · <i>en papel</i>\n${lin.join('\n')}\n<i>Los de "lotería anterior" pueden cambiar si sale otra antes.</i>`;
 }
 function labCandidatos(est, dias, idxDia, clave) {
@@ -3130,7 +3133,7 @@ function labCandidatos(est, dias, idxDia, clave) {
     const eq = d => (d + 5) % 10; c = src.numeros.slice(0, 3).map(Number).map(n => eq(Math.floor(n / 10)) * 10 + eq(n % 10));
   }
   else if (est.tipo === 'deldia') {
-    const hDest = LAB_HORA[clave]; const d = dias[idxDia]; if (!d) return null;
+    const hDest = LAB_HORA[clave] ?? LAB_HORA_ANG[clave]; const d = dias[idxDia]; if (!d) return null;
     const previas = Object.entries(d.sorteos || {}).filter(([k, s]) => LAB_HORA[k] !== undefined && LAB_HORA[k] < hDest && s && s.numeros && s.numeros.length >= 3).sort((a, b) => LAB_HORA[a[0]] - LAB_HORA[b[0]]);
     if (previas.length < 2) return null;
     const cnt = new Map(); for (const [, s] of previas) for (const n of s.numeros.slice(0, 3).map(Number)) cnt.set(n, (cnt.get(n) || 0) + 1);
