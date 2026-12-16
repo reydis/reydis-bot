@@ -4372,7 +4372,7 @@ async function ojoPostSorteo(nuevos) {
 // ── 🎱 LOTO 5 DEMO (desde 10 dic 2026): 5 tickets al día de RD$20 (los 4 métodos del laboratorio + 1 de azar como control), banca ficticia de RD$1,000 ──
 // Sin la bola extra (Loto 5+). Premios oficiales de La Primera por RD$20: 2 aciertos RD$20 · 3 RD$100 · 4 RD$5,000 · 5 RD$3,000,000. El sorteo es a las 7:00 PM.
 // Se guarda en tickets (origen 'loto5-demo', una fila por ticket). Si la banca baja de lo que cuesta el día, sigue contando de forma virtual (lo importante es lo jugado y lo cobrado).
-const L5_DEMO = { banca: 1000, costo: 20, desde: '2026-12-10', sorteoMin: 19 * 60, limiteArmar: 18 * 60 + 30, pagos: { 2: 20, 3: 100, 4: 5000, 5: 3000000 } };
+const L5_DEMO = { banca: 1000, costo: 20, desde: '2026-12-10', sorteoMin: 19 * 60, armarMin: 18 * 60 + 15, limiteArmar: 18 * 60 + 50, pagos: { 2: 20, 3: 100, 4: 5000, 5: 3000000 } };
 // Solo los métodos que el azar NO le ganó en el backtest de 132 sorteos (z >= 0): terminación de ayer, calientes de 30 y los 5 de ayer. Se quitaron fríos 10, atrasados y calientes 10 (z negativo).
 const L5_DEMO_METODOS = [{ id: 'l5-terminacion', w: { term: 1 } }, { id: 'l5-calientes30', w: { f30: 1 } }, { id: 'l5-ayer', w: { ayer: 1 } }];
 const L5_NOMBRE = { 'l5-calientes30': 'CALIENTES 30', 'l5-ayer': 'LOS 5 DE AYER', 'l5-calientes10': 'CALIENTES 10', 'l5-frios10': 'FRÍOS 10', 'l5-atrasados': 'ATRASADOS', 'l5-terminacion': 'TERMINACIÓN', combinado: 'COMBINADO', azar: 'AZAR (CONTROL)' };
@@ -4396,9 +4396,9 @@ async function loto5DemoSaldo() {
   const filas = r.data, jugado = filas.length * L5_DEMO.costo, cobrado = filas.reduce((s, x) => s + (Number(x.pago) || 0), 0);
   return { filas, jugado, cobrado, saldo: L5_DEMO.banca - jugado + cobrado };
 }
-async function loto5DemoArmar() { // una vez al día, a primera hora y antes de las 6:30 PM: 4 métodos + control
+async function loto5DemoArmar() { // una vez al día, desde las 6:15 PM (ya con todo lo del día calculado) y antes de las 6:50 PM: 4 métodos + control
   const hoy = fechaRD(), ahora = minutosActualesRD();
-  if (hoy < L5_DEMO.desde || ahora < 7 * 60 || ahora > L5_DEMO.limiteArmar || yaEnviado('l5-demo-ticket')) return;
+  if (hoy < L5_DEMO.desde || ahora < L5_DEMO.armarMin || ahora > L5_DEMO.limiteArmar || yaEnviado('l5-demo-ticket')) return;
   try { const ya = await axios.get(sbTickets(`?origen=eq.loto5-demo&fecha=eq.${hoy}&select=id&limit=1`), { headers: SB_HEADERS(), timeout: 15000 }); if (ya.data.length) { await marcarEnviado('l5-demo-ticket'); return; } } catch (e) { return; }
   if (estado.especiales && estado.especiales.loto5 && (estado.especiales.loto5.numeros || []).length >= 5) { await marcarEnviado('l5-demo-ticket'); return; } // hoy ya salió
   await cargarHistTeoria(); const serie = loto5Serie(hoy);
