@@ -4469,7 +4469,7 @@ async function loto5DemoResumen() {
 async function kinoDiaExtra() {
   const hoy = fechaRD(), ahora = minutosActualesRD();
   const sorteoMin = horaTextoAMinutos(horaKinoDe(hoy)) ?? (20 * 60 + 55); // 8:55 PM; 3:55 PM los domingos
-  if (hoy < '2026-12-10' || ahora < sorteoMin - 40 || ahora > sorteoMin - 5 || yaEnviado('kino-dia|' + hoy)) return;
+  if (hoy < '2026-12-10' || ahora < sorteoMin - 45 || ahora > sorteoMin - 5 || yaEnviado('kino-dia|' + hoy)) return;
   const { lo, hi, pick } = KINO_TICKET;
   try { const ya = await axios.get(sbTickets(`?origen=eq.kino-personal&metodo=eq.dia&fecha=eq.${hoy}&select=id&limit=1`), { headers: SB_HEADERS(), timeout: 15000 }); if (ya.data.length) { await marcarEnviado('kino-dia|' + hoy); return; } } catch (e) { return; }
   const cuenta = {}, primeros = [];
