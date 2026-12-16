@@ -4077,18 +4077,24 @@ async function kinoPersonalPostSorteo(nuevos) {
   const dueno = TG_CHAT_IDS[0], f = x => String(x).padStart(2, '0');
   const serie = kinoSerieEra(), hoy = fechaRD();
   const previas = serie.filter(x => x.fecha < hoy).map(x => x.nums);
-  const proxima = fechaSorteoTicket();
-  try {
-    const ya = await axios.get(sbTickets(`?origen=eq.kino-personal&fecha=eq.${proxima}&select=id&limit=1`), { headers: SB_HEADERS(), timeout: 15000 });
-    if (ya.data.length) return; // ya se generaron para esa fecha (reinicio del servidor)
-  } catch (e) { return; }
   await ojoEnviar(kinoAnalisis(kino.numeros.map(Number), previas));
-  if (previas.length < 10) { await ojoEnviar('🤖 Todavía tengo pocos sorteos de la era de 84 bolas para armar tickets. Cuando haya 10 o más, empiezo.'); return; }
-  const tickets = kinoGenerar4([...previas, kino.numeros.map(Number)], await kinoUsos());
+}
+// Los 4 tickets del Kino personal llegan a las 8:10 PM del día del sorteo (45 min antes; 3:10 PM los domingos), junto con el extra del día
+async function kinoPersonalDia() {
+  if (!SUPABASE_ACTIVO || !TG_ACTIVO) return;
+  const hoy = fechaRD(), ahora = minutosActualesRD();
+  const sorteoMin = horaTextoAMinutos(horaKinoDe(hoy)) ?? (20 * 60 + 55);
+  if (ahora < sorteoMin - 45 || ahora > sorteoMin - 5 || yaEnviado('kino-4|' + hoy)) return;
+  const s = estado.especiales && estado.especiales.superkino; if (s && s.numeros && s.numeros.length >= 20) return; // ya salió
+  try { const ya = await axios.get(sbTickets(`?origen=eq.kino-personal&metodo=neq.dia&fecha=eq.${hoy}&select=id&limit=1`), { headers: SB_HEADERS(), timeout: 15000 }); if (ya.data.length) { await marcarEnviado('kino-4|' + hoy); return; } } catch (e) { return; }
+  const previas = kinoSerieEra().filter(x => x.fecha < hoy).map(x => x.nums);
+  if (previas.length < 10) { await marcarEnviado('kino-4|' + hoy); await ojoEnviar('🤖 Todavía tengo pocos sorteos de la era de 84 bolas para armar tickets. Cuando haya 10 o más, empiezo.'); return; }
+  const tickets = kinoGenerar4(previas, await kinoUsos());
   try {
-    await axios.post(sbTickets(), tickets.map(t => ({ chat_id: dueno, juego: 'superkino', numeros: t.numeros.join(','), fecha: proxima, metodo: t.metodo, origen: 'kino-personal' })), { headers: { ...SB_HEADERS(), Prefer: 'return=minimal' }, timeout: 15000 });
+    await axios.post(sbTickets(), tickets.map(t => ({ chat_id: TG_CHAT_IDS[0], juego: 'superkino', numeros: t.numeros.join(','), fecha: hoy, metodo: t.metodo, origen: 'kino-personal' })), { headers: { ...SB_HEADERS(), Prefer: 'return=minimal' }, timeout: 15000 });
   } catch (e) { console.error('⚠️ kino-personal:', e.response ? JSON.stringify(e.response.data).slice(0, 200) : e.message); return; }
-  await ojoEnviar(`🤖 <b>Rey, estos son tus 4 tickets para el Súper Kino del ${proxima}</b> (${horaKinoDe(proxima)})\n\n` + rcKino(proxima, tickets) + `\n<i>Mañana, cuando salga el sorteo, te digo cuántos acertó cada uno. /kino · /kinohistorial\nEl "combinado" junta los números que más repiten los otros 3 tickets. Para saber si le ganan a la suerte comparo con el promedio del azar (2.38 aciertos por ticket).</i>`);
+  await marcarEnviado('kino-4|' + hoy);
+  await ojoEnviar(`🤖 <b>Rey, estos son tus 4 tickets para el Súper Kino de hoy</b> (${horaKinoDe(hoy)})\n\n` + rcKino(hoy, tickets) + `\n<i>Cuando salga el sorteo te digo cuántos acertó cada uno. /kino · /kinohistorial\nEl "combinado" junta los números que más repiten los otros 3 tickets.</i>`);
 }
 // /kino ahora: analiza el último sorteo que ya salió y arma los 4 tickets para el próximo (sin esperar al sorteo de las 8:55 PM)
 async function kinoPersonalAhora(chatId) {
@@ -4098,7 +4104,7 @@ async function kinoPersonalAhora(chatId) {
   const ult = serie[serie.length - 1], previas = serie.slice(0, -1).map(x => x.nums);
   const proxima = fechaSorteoTicket();
   try {
-    const ya = await axios.get(sbTickets(`?origen=eq.kino-personal&fecha=eq.${proxima}&select=id&limit=1`), { headers: SB_HEADERS(), timeout: 15000 });
+    const ya = await axios.get(sbTickets(`?origen=eq.kino-personal&metodo=neq.dia&fecha=eq.${proxima}&select=id&limit=1`), { headers: SB_HEADERS(), timeout: 15000 });
     if (ya.data.length) return `🤖 Ya tienes tus 4 tickets para el Súper Kino del ${proxima}. Escribe /kino para verlos.`;
   } catch (e) { return 'No pude revisar los tickets ahora. Intenta de nuevo en un momento.'; }
   const tickets = kinoGenerar4(serie.map(x => x.nums), await kinoUsos());
@@ -4604,6 +4610,7 @@ async function ojoTick() {
   if (!TG_ACTIVO || !SUPABASE_ACTIVO) return;
   const hoy = fechaRD(), ahora = minutosActualesRD();
   try { await ojoEvaluar(); } catch (e) { console.error('⚠️ ojoEvaluar cierre:', e.message); }
+  try { await kinoPersonalDia(); } catch (e) { console.error('⚠️ kino-4:', e.message); }
   try { await kinoDiaExtra(); } catch (e) { console.error('⚠️ kino-dia:', e.message); }
   try { await loto5DemoLiquidar(); await loto5DemoArmar(); } catch (e) { console.error('⚠️ loto5-demo:', e.response ? JSON.stringify(e.response.data).slice(0, 200) : e.message); }
   try { await j3Liquidar(); await j3Armar(); } catch (e) { console.error('⚠️ j3-demo:', e.response ? JSON.stringify(e.response.data).slice(0, 200) : e.message); }
