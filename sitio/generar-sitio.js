@@ -357,7 +357,7 @@ function pagina({ ruta, titulo, descripcion, cuerpo, indexar = true }) {
 <meta name="google-site-verification" content="6MC7HwNcVNURJxS10NwuWc8ULNkpL6qQSwQKE6moCt8" /><link rel="stylesheet" href="${url('/estilos.css')}?v=${require('crypto').createHash('md5').update(CSS).digest('hex').slice(0,8)}">${ads}<script data-goatcounter="https://reydisradar.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
 </head><body>
 <header class="cab"><div class="in"><a class="logo" href="${url('/')}">Reydis <span>Radar</span></a>
-<nav class="menu"><a href="${url('/')}">Hoy</a><a href="${url('/muro/')}">Muro</a><a href="${url('/jugadas/')}">Jugadas</a><a href="${url('/jugadas2/')}">Jugadas 2</a><a href="${url('/jugadas3/')}">Jugadas 3</a><a href="${url('/jugadas4/')}">Jugadas 4</a><a href="${url('/pales/')}">Palés</a><a href="${url('/loterias/')}">Loterías</a><a href="${url('/juegos/')}">Kino y más</a><a class="amplio" href="${url('/numeros/')}">Números</a><a class="amplio" href="${url('/repeticiones/')}">Repetidos</a><a class="amplio" href="${url('/resultados/')}">Historial</a><a class="amplio" href="${url('/guias/')}">Guías</a><a class="amplio" href="${url('/como-funciona/')}">Cómo funciona</a><details class="mas estrecho"><summary>Más ▾</summary><div><a href="${url('/numeros/')}">Números</a><a href="${url('/repeticiones/')}">Repetidos</a><a href="${url('/resultados/')}">Historial</a><a href="${url('/guias/')}">Guías</a><a href="${url('/como-funciona/')}">Cómo funciona</a></div></details></nav></div></header>
+<nav class="menu"><a href="${url('/')}">Hoy</a><a href="${url('/muro/')}">Muro</a><a href="${url('/jugadas/')}">Jugadas</a><a href="${url('/jugadas2/')}">Jugadas 2</a><a href="${url('/jugadas3/')}">Jugadas 3</a><a href="${url('/jugadas4/')}">Jugadas 4</a><a href="${url('/loto/')}">Loto</a><a href="${url('/pales/')}">Palés</a><a href="${url('/loterias/')}">Loterías</a><a href="${url('/juegos/')}">Kino y más</a><a class="amplio" href="${url('/numeros/')}">Números</a><a class="amplio" href="${url('/repeticiones/')}">Repetidos</a><a class="amplio" href="${url('/resultados/')}">Historial</a><a class="amplio" href="${url('/guias/')}">Guías</a><a class="amplio" href="${url('/como-funciona/')}">Cómo funciona</a><details class="mas estrecho"><summary>Más ▾</summary><div><a href="${url('/numeros/')}">Números</a><a href="${url('/repeticiones/')}">Repetidos</a><a href="${url('/resultados/')}">Historial</a><a href="${url('/guias/')}">Guías</a><a href="${url('/como-funciona/')}">Cómo funciona</a></div></details></nav></div></header>
 <main>${cuerpo}</main>
 <footer><div class="in"><p><strong>${NOMBRE_SITIO}</strong> · Resultados y estadísticas reales de las loterías dominicanas. Vende claridad, no esperanza.</p>
 <p>Los resultados se publican tal como los dan las fuentes; ante cualquier duda, el resultado oficial es el de cada lotería. Las estadísticas describen el pasado y <strong>no predicen</strong> el próximo sorteo. Juega con responsabilidad y solo lo que puedas perder. Solo mayores de 18 años.</p>
@@ -3255,6 +3255,54 @@ ${marcadorCards}
   return pagina({ ruta: '/jugadas3/', titulo: `Jugadas 3 · tres números del día | ${NOMBRE_SITIO}`, descripcion: 'Torneo demo de 3 números en Palé, Súper Palé y Tripleta, con un boleto al azar de control.', indexar: true, cuerpo });
 }
 
+// 🎰 Página «Loto Leidsa demo»: 2 líneas de RD$50 los miércoles y sábados (tabla tickets: origen loto-demo)
+const LT_DESDE = '2026-12-16', LT_BANCA = 1000, LT_COSTO = 50, LT_PAGOS = { 3: 50, 4: 1000 };
+async function leerTicketsLoto() {
+  if (DEMO) return [
+    { id: 1, origen: 'loto-demo', fecha: '2026-12-16', metodo: 'lt-poco-popular', numeros: '4,5,24,29,35,39', revisado: true, aciertos: 3, pago: 50 },
+    { id: 2, origen: 'loto-demo', fecha: '2026-12-16', metodo: 'lt-calientes30', numeros: '12,14,20,24,28,36', revisado: true, aciertos: 1, pago: 0 },
+    { id: 3, origen: 'loto-demo', fecha: '2026-12-19', metodo: 'lt-poco-popular', numeros: '3,11,23,30,36,38', revisado: false, aciertos: 0, pago: 0 },
+  ];
+  const out = [];
+  for (let off = 0; off < 20000; off += 1000) {
+    const r = await fetch(`${SUPABASE_URL}/rest/v1/tickets?origen=eq.loto-demo&fecha=gte.${LT_DESDE}&select=id,origen,fecha,metodo,numeros,revisado,aciertos,pago&order=id.asc&limit=1000&offset=${off}`, { headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` } });
+    if (!r.ok) throw new Error('tickets loto HTTP ' + r.status);
+    const j = await r.json(); out.push(...j); if (j.length < 1000) break;
+  }
+  return out;
+}
+function paginaLoto(tk, dias) {
+  const rd = n => 'RD$' + Number(n).toLocaleString('en-US', { maximumFractionDigits: 0 });
+  const signo = n => (n >= 0 ? '+' : '−') + rd(Math.abs(n));
+  const nom = { 'lt-poco-popular': 'Poco popular', 'lt-calientes30': 'Calientes 30' };
+  const resDia = fe => { const d = (dias || []).find(x => x.fecha === fe); const n = d && d.especiales && d.especiales.loto && d.especiales.loto.numeros; return Array.isArray(n) && n.length >= 6 ? n.map(Number).slice(0, 6) : null; };
+  const filas = tk.slice().sort((a, b) => (a.fecha < b.fecha ? -1 : a.fecha > b.fecha ? 1 : a.id - b.id));
+  const jug = filas.length * LT_COSTO, cob = filas.reduce((s, x) => s + (Number(x.pago) || 0), 0), saldo = LT_BANCA - jug + cob;
+  const aci = filas.reduce((s, x) => s + (x.aciertos || 0), 0), con3 = filas.filter(x => (x.aciertos || 0) >= 3).length, con5 = filas.filter(x => (x.aciertos || 0) >= 5).length;
+  const fechas = [...new Set(filas.map(f => f.fecha))].sort().reverse();
+  const bolas = (nums, salio) => nums.map(n => `<span class="mn${salio && salio.includes(n) ? ' si' : ''}">${f2(n)}</span>`).join(' ');
+  const ult = fechas[0], hoyF = filas.filter(f => f.fecha === ult);
+  const panel = ult ? `<div class="j3-m" style="--c:#fbbf24"><div class="t">🎰 Boletos del ${esc(fechaMini(ult))}</div>${hoyF.map(f => { const n = String(f.numeros).split(',').map(Number), r = resDia(ult); return `<div style="margin:10px 0"><small>${esc(nom[f.metodo] || f.metodo)}</small><div style="font-size:1.3rem">${bolas(n, r)}</div><small>${f.revisado ? `${f.aciertos} acierto${f.aciertos === 1 ? '' : 's'}${f.pago ? ' · ' + rd(f.pago) : ''}` : '⏳ pendiente del sorteo'}</small></div>`; }).join('')}${resDia(ult) ? `<small>Salió: ${bolas(resDia(ult), null)}</small>` : '<small class="leyenda">El sorteo es a las 8:55 PM.</small>'}</div>` : '<div class="j3-m"><div class="t">Sin boletos todavía</div><small>El primero sale el miércoles 16 dic, 2 horas antes del sorteo.</small></div>';
+  const porDia = fechas.slice(0, 20).map(fe => {
+    const ff = filas.filter(f => f.fecha === fe), r = resDia(fe), j = ff.length * LT_COSTO, c = ff.reduce((s, x) => s + (Number(x.pago) || 0), 0), pend = ff.some(x => !x.revisado);
+    return `<tr><td>${esc(fechaMini(fe))}</td><td>${r ? bolas(r, null) : '<small class="leyenda">⏳</small>'}</td><td>${ff.map(x => `${esc(nom[x.metodo] || x.metodo)}: <strong>${x.aciertos || 0}</strong>`).join(' · ')}</td><td>${pend ? '<small class="leyenda">en juego</small>' : signo(c - j)}</td></tr>`;
+  }).join('');
+  const cuerpo = `<section class="hero"><h1>🎰 Loto Leidsa · demo</h1>
+<p class="sub">Seguimiento con dinero ficticio del Loto de Leidsa (6 números del 1 al 40, miércoles y sábado). Cada sorteo se juegan 2 líneas de RD$50, y el boleto llega 2 horas antes del sorteo. <strong>No es una ventaja</strong>: se mide y se publica lo que salga.</p></section>
+${J3_CSS}
+<div class="j3-grid">${panel}<div class="j3-m" style="--c:#38bdf8"><div class="t">Marcador</div><div style="margin:8px 0">Jugado <strong>${rd(jug)}</strong> · cobrado <strong>${rd(cob)}</strong> → <strong>${signo(cob - jug)}</strong></div><div>🏦 Banca: <strong>${rd(Math.max(0, saldo))}</strong> <small>(empezó con ${rd(LT_BANCA)})</small></div><small>Aciertos: ${aci} en ${filas.length} líneas · líneas con 3 o más: ${con3}${con5 ? ` · con 5 o más: ${con5}` : ''}</small></div></div>
+<h2>Día por día</h2>
+<div class="tabla"><table><tr><th>Sorteo</th><th>Salió</th><th>Aciertos por línea</th><th>Resultado</th></tr>${porDia || '<tr><td colspan="4">Todavía sin sorteos jugados.</td></tr>'}</table></div>
+<h2>Las reglas, fijas</h2>
+<ul><li>Miércoles y sábado, 2 líneas de 6 números, RD$50 cada una (RD$100 por sorteo). No se juega el Loto Más.</li>
+<li>Línea 1, «poco popular»: una combinación sin fechas puras, sin tres seguidos y sin patrones. No sube la probabilidad de acertar; solo hace menos probable compartir el premio si algún día sale.</li>
+<li>Línea 2, «calientes 30»: los 6 números que más han salido en los últimos 30 sorteos.</li>
+<li>Premios de referencia de Leidsa por una jugada de RD$50: 3 aciertos RD$50 y 4 aciertos RD$1,000. Con 5 y 6 aciertos el premio cambia en cada sorteo (pozo), así que se anota el acierto y no se suma dinero a la banca.</li>
+<li>Los precios y premios pueden cambiar; la referencia es la página oficial de Leidsa.</li></ul>
+<p>Acertar 6 de 40 es de 1 en 3,838,380 por línea. En la práctica, casi todo lo que se verá aquí serán 0, 1 o 2 aciertos, que no pagan.</p>
+<p class="leyenda">Es estadística y entretenimiento, con dinero ficticio. No predice el próximo sorteo ni promete ganancias.</p>`;
+  return pagina({ ruta: '/loto/', titulo: `Loto Leidsa demo | ${NOMBRE_SITIO}`, descripcion: 'Seguimiento con dinero ficticio del Loto de Leidsa: 2 líneas de RD$50 cada miércoles y sábado.', indexar: true, cuerpo });
+}
 // 🎯 Página «Jugadas 4 · Reto Leidsa»: dos retos demo con RD$25 cada uno (tabla tickets: origen reto-leidsa y reto-quiniela)
 const J4_DESDE = '2026-12-16', J4_BANCA = 25, J4_DIAS = 15;
 async function leerTicketsReto() {
@@ -3501,6 +3549,7 @@ async function main() {
   escribir(path.join('/jugadas2/', 'index.html'), paginaJugadas(dias, series, 'anguila', '/jugadas2/', 'Jugadas 2 · números del día con el método Anguila'));
   escribir(path.join('/aciertos/', 'index.html'), paginaAciertos(dias)); // privada
   { let tj3 = []; try { tj3 = await leerTicketsJ3(); } catch (e) { console.log('[J3] no pude leer los tickets:', e.message); } try { guardar('/jugadas3/', paginaJugadas3(tj3, dias)); } catch (e) { console.log('[J3] página no generada:', e.message); } } // vista previa privada
+  { let tlt = []; try { tlt = await leerTicketsLoto(); } catch (e) { console.log('[LT] no pude leer los tickets:', e.message); } try { guardar('/loto/', paginaLoto(tlt, dias)); } catch (e) { console.log('[LT] página no generada:', e.message); } }
   { let tj4 = []; try { tj4 = await leerTicketsReto(); } catch (e) { console.log('[J4] no pude leer los tickets:', e.message); } try { guardar('/jugadas4/', paginaJugadas4(tj4, dias)); } catch (e) { console.log('[J4] página no generada:', e.message); } }
   { let tkf = []; try { tkf = await leerTicketsFondos(); } catch (e) { console.log('[FONDOS] no pude leer los tickets:', e.message); } try { escribir(path.join('/fondos/', 'index.html'), paginaFondos(dias, tkf)); } catch (e) { console.log('[FONDOS] página no generada:', e.message); } } // privada
   escribir(path.join('/sesgos/', 'index.html'), paginaSesgos(dias)); // privada: sin enlace, noindex y fuera del sitemap // privada: sin enlace, noindex y fuera del sitemap

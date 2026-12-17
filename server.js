@@ -4469,6 +4469,110 @@ async function loto5DemoResumen() {
   if (!sd.filas.length) return '🎱 El Loto 5 demo todavía no ha jugado.';
   return `🎱 <b>Loto 5 demo</b>\n${loto5DemoTexto(sd)}`;
 }
+// ── 🎰 LOTO LEIDSA DEMO (desde 16 dic 2026): miércoles y sábado (8:55 PM), 2 líneas de RD$50, banca ficticia de RD$1,000 ──
+// Llega al Ojo 2 horas antes del sorteo (6:55 PM). Línea 1 = combinación poco popular (no sube la probabilidad: solo evita compartir premio); línea 2 = calientes de los últimos 30 sorteos.
+// Premios de referencia (Leidsa): 3 aciertos RD$50 · 4 aciertos RD$1,000. Con 5 y 6 aciertos el premio es variable (pozo): se anota el acierto y NO se suma dinero a la banca.
+// Se guarda en tickets (origen 'loto-demo', una fila por línea).
+const LT_DEMO = { banca: 1000, costo: 50, desde: '2026-12-16', dias: ['Wed', 'Sat'], sorteoMin: 20 * 60 + 55, antesMin: 120, limiteMin: 25, pagos: { 3: 50, 4: 1000 } };
+const LT_NOMBRE = { 'lt-poco-popular': 'POCO POPULAR', 'lt-calientes30': 'CALIENTES 30' };
+const ltPremio = k => LT_DEMO.pagos[k] || 0;
+function ltSerie(antesDe) { // los 6 números del Loto de cada sorteo guardado, en orden de fecha
+  const porFecha = {};
+  for (const d of ((histTeoria && histTeoria.filas) || [])) porFecha[d.fecha] = d;
+  for (const d of (estado.historico || [])) if (d.especiales && d.especiales.loto && (d.especiales.loto.numeros || []).length >= 6) porFecha[d.fecha] = d;
+  return Object.values(porFecha).filter(d => d.fecha < antesDe).sort((a, b) => (a.fecha < b.fecha ? -1 : 1))
+    .map(d => ({ fecha: d.fecha, nums: ((d.especiales && d.especiales.loto && d.especiales.loto.numeros) || []).map(Number).slice(0, 6) }))
+    .filter(x => x.nums.length === 6 && new Set(x.nums).size === 6 && x.nums.every(n => n >= 1 && n <= 40));
+}
+function ltResultadoDia(fecha) { // los 6 números del Loto de esa fecha (sin el Más), o null si todavía no sale
+  const ok = n => (Array.isArray(n) && n.length >= 6 ? n.map(Number).slice(0, 6) : null);
+  let r = null;
+  if (fecha === fechaRD()) r = ok(estado.especiales && estado.especiales.loto && estado.especiales.loto.numeros);
+  if (!r) { const d = (estado.historico || []).find(x => x.fecha === fecha); r = ok(d && d.especiales && d.especiales.loto && d.especiales.loto.numeros); }
+  if (!r) { const d = ((histTeoria && histTeoria.filas) || []).find(x => x.fecha === fecha); r = ok(d && d.especiales && d.especiales.loto && d.especiales.loto.numeros); }
+  return r;
+}
+function ltPocoPopular(fecha) { // 6 números del 1 al 40, siempre los mismos para una misma fecha; sin fechas puras, sin tres seguidos, sin patrones
+  let h = 2166136261; for (const c of 'lt-' + fecha) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); }
+  const rnd = () => { h = Math.imul(h ^ (h >>> 15), 2246822519) ^ Math.imul(h ^ (h >>> 13), 3266489917); h ^= h >>> 16; return (h >>> 0) / 4294967296; };
+  const buena = a => {
+    if (a.filter(x => x > 31).length < 2) return false;
+    for (let i = 2; i < a.length; i++) if (a[i] - a[i - 1] === 1 && a[i - 1] - a[i - 2] === 1) return false;
+    const dif = a.slice(1).map((x, i) => x - a[i]); if (dif.every(d => d === dif[0])) return false;
+    const dec = {}; a.forEach(x => { dec[Math.floor(x / 10)] = (dec[Math.floor(x / 10)] || 0) + 1; }); if (Object.values(dec).some(v => v >= 3)) return false;
+    const imp = a.filter(x => x % 2).length; if (imp === 0 || imp === a.length) return false;
+    if (a.every(x => x % 5 === 0) || a.every(x => x % 7 === 0)) return false;
+    const term = {}; a.forEach(x => { term[x % 10] = (term[x % 10] || 0) + 1; }); if (Object.values(term).some(v => v >= 3)) return false;
+    return true;
+  };
+  for (let i = 0; i < 5000; i++) { const st = new Set(); while (st.size < 6) st.add(1 + Math.floor(rnd() * 40)); const a = [...st].sort((x, y) => x - y); if (buena(a)) return a; }
+  return [4, 13, 22, 28, 35, 39];
+}
+function ltCalientes(serie, n = 30) { // los 6 que más han salido en los últimos n sorteos (si empatan, el que salió más recientemente)
+  const ult = serie.slice(-n), c = {}, rec = {};
+  ult.forEach((x, i) => x.nums.forEach(v => { c[v] = (c[v] || 0) + 1; rec[v] = i; }));
+  return Object.keys(c).map(Number).sort((a, b) => (c[b] - c[a]) || (rec[b] - rec[a]) || (a - b)).slice(0, 6).sort((a, b) => a - b);
+}
+async function ltDemoSaldo() {
+  const r = await axios.get(sbTickets(`?origen=eq.loto-demo&fecha=gte.${LT_DEMO.desde}&select=id,fecha,metodo,numeros,revisado,aciertos,pago&order=id.asc&limit=20000`), { headers: SB_HEADERS(), timeout: 15000 });
+  const filas = r.data, jugado = filas.length * LT_DEMO.costo, cobrado = filas.reduce((s, x) => s + (Number(x.pago) || 0), 0);
+  return { filas, jugado, cobrado, saldo: LT_DEMO.banca - jugado + cobrado };
+}
+async function ltDemoArmar() { // miércoles y sábado, desde 2 horas antes del sorteo hasta 25 min antes
+  const hoy = fechaRD(), ahora = minutosActualesRD();
+  if (hoy < LT_DEMO.desde || !LT_DEMO.dias.includes(diaSemanaRD()) || ahora < LT_DEMO.sorteoMin - LT_DEMO.antesMin || ahora > LT_DEMO.sorteoMin - LT_DEMO.limiteMin || yaEnviado('lt-demo-ticket')) return;
+  try { const ya = await axios.get(sbTickets(`?origen=eq.loto-demo&fecha=eq.${hoy}&select=id&limit=1`), { headers: SB_HEADERS(), timeout: 15000 }); if (ya.data.length) { await marcarEnviado('lt-demo-ticket'); return; } } catch (e) { return; }
+  if (estado.especiales && estado.especiales.loto && (estado.especiales.loto.numeros || []).length >= 6) { await marcarEnviado('lt-demo-ticket'); return; } // hoy ya salió
+  await cargarHistTeoria(); const serie = ltSerie(hoy);
+  const tk = [{ metodo: 'lt-poco-popular', nums: ltPocoPopular(hoy) }];
+  if (serie.length >= 10) { const cal = ltCalientes(serie); if (cal.length === 6 && cal.join() !== tk[0].nums.join()) tk.push({ metodo: 'lt-calientes30', nums: cal }); }
+  const sd = await ltDemoSaldo(), antes = sd.saldo, costo = tk.length * LT_DEMO.costo, despues = antes - costo;
+  try {
+    await axios.post(sbTickets(), tk.map(t => ({ chat_id: 0, juego: 'loto', numeros: t.nums.join(','), fecha: hoy, metodo: t.metodo, origen: 'loto-demo' })), { headers: { ...SB_HEADERS(), Prefer: 'return=minimal' }, timeout: 15000 });
+  } catch (e) {
+    console.error('⚠️ loto-demo:', e.response ? JSON.stringify(e.response.data).slice(0, 200) : e.message);
+    if (!yaEnviado('lt-demo-error')) { await marcarEnviado('lt-demo-error'); await ojoEnviar('⚠️ No pude guardar los tickets demo del Loto. Aviso a Claude para revisarlo.'); }
+    return;
+  }
+  await marcarEnviado('lt-demo-ticket');
+  const L = [rcLinea('='), rcCentro('REYDIS RADAR PRO'), rcCentro('LOTO · LEIDSA'), rcCentro('DEMO · SIN MÁS'), rcLinea('='), rcDer('SORTEO', `${rcFecha(hoy)} 08:55 PM`), rcLinea()];
+  tk.forEach((t, i) => L.push(`LÍNEA ${i + 1} · ${LT_NOMBRE[t.metodo] || t.metodo}`.slice(0, 32), ' ' + t.nums.map(l5f).join('  '), ''));
+  L.pop(); L.push(rcLinea(), rcDer(`${tk.length} LÍNEAS x RD$${LT_DEMO.costo}`, dinero(costo)), rcDer('TOTAL', dinero(costo)), rcLinea(), rcDer('BANCA ANTES', dinero(Math.max(0, antes))), rcDer('BANCA DESPUÉS', dinero(Math.max(0, despues))));
+  if (despues < 0) L.push(rcCentro('SIN FONDO · SIGUE VIRTUAL'));
+  L.push(rcLinea(), 'PAGA POR RD$50:', ' 3 aciertos       RD$50', ' 4 aciertos    RD$1,000', ' 5 aciertos     variable', ' 6 aciertos    acumulado', rcLinea('='), rcCentro('SOLO PRÁCTICA · SIN DINERO'), rcLinea('='));
+  await ojoEnviar(rcEnvolver(L) + `\n<i>El sorteo es hoy a las 8:55 PM (el Loto sale los miércoles y sábados). Con 5 o 6 aciertos el premio varía: te aviso para que lo revises. /demo</i>`);
+}
+async function ltDemoLiquidar() { // cuando sale el Loto: aciertos y pago de cada línea, un solo mensaje por sorteo
+  const sd = await ltDemoSaldo(), hoy = fechaRD(), pend = sd.filas.filter(x => !x.revisado);
+  if (!pend.length) return;
+  const porFecha = {}; for (const f of pend) (porFecha[f.fecha] = porFecha[f.fecha] || []).push(f);
+  for (const [fecha, filas] of Object.entries(porFecha)) {
+    const res = ltResultadoDia(fecha);
+    if (!res && fecha >= hoy) continue;
+    const salio = new Set(res || []), lin = []; let cob = 0, jug = 0, mejor = 0;
+    for (const f of filas) {
+      const nums = String(f.numeros).split(',').map(Number), k = res ? nums.filter(n => salio.has(n)).length : 0, pago = ltPremio(k);
+      await axios.patch(sbTickets(`?id=eq.${f.id}`), { revisado: true, aciertos: k, pago }, { headers: { ...SB_HEADERS(), Prefer: 'return=minimal' }, timeout: 15000 });
+      cob += pago; jug += LT_DEMO.costo; mejor = Math.max(mejor, k);
+      lin.push(`${(LT_NOMBRE[f.metodo] || f.metodo).padEnd(15).slice(0, 15)} ${nums.map(n => (salio.has(n) ? '*' : '') + l5f(n)).join(' ')}`.slice(0, 40) + `\n   ${k} acierto${k === 1 ? '' : 's'}${pago ? ' · ' + dinero(pago) : ''}`);
+    }
+    const nuevo = await ltDemoSaldo();
+    if (yaEnviado('lt-demo-res|' + fecha)) continue; await marcarEnviado('lt-demo-res|' + fecha);
+    await ojoEnviar(`🎰 <b>LOTO DEMO — ${fecha}</b>\n${res ? `Salieron: <b>${res.map(l5f).join(' · ')}</b>` : 'Sin resultado guardado de ese sorteo'}\n\n<pre>${lin.join('\n').replace(/&/g, '&amp;').replace(/</g, '&lt;')}</pre>\n(* = número que salió)\n\nJugó ${dinero(jug)} · cobró ${dinero(cob)} → <b>${signoRD(cob - jug)}</b>${mejor >= 5 ? '\n🎉 ¡Una línea con 5 o más aciertos! El premio es variable: revísalo en Leidsa; aquí no se suma a la banca.' : ''}\n🏦 Banca: <b>${dinero(Math.max(0, nuevo.saldo))}</b>`);
+  }
+}
+function ltDemoTexto(sd) {
+  const por = {}; for (const f of sd.filas) { const d = (por[f.fecha] = por[f.fecha] || { jug: 0, cob: 0, pend: 0 }); d.jug += LT_DEMO.costo; d.cob += Number(f.pago) || 0; if (!f.revisado) d.pend++; }
+  const dias = Object.entries(por).sort((a, b) => (a[0] < b[0] ? 1 : -1)).slice(0, 7);
+  const aciertos = sd.filas.reduce((s, x) => s + (x.aciertos || 0), 0), con3 = sd.filas.filter(x => (x.aciertos || 0) >= 3).length;
+  return `Jugado ${dinero(sd.jugado)} · cobrado ${dinero(sd.cobrado)} → <b>${signoRD(sd.cobrado - sd.jugado)}</b>\n🏦 Banca: <b>${dinero(Math.max(0, sd.saldo))}</b> (empezó con ${dinero(LT_DEMO.banca)})${sd.saldo < 0 ? ' · sin fondo, sigue virtual' : ''}\n🎯 Aciertos: <b>${aciertos}</b> en ${sd.filas.length} líneas jugadas · líneas con 3 o más: <b>${con3}</b>\n\n` +
+    dias.map(([f, d]) => `• ${f}: jugó ${dinero(d.jug)} · cobró ${dinero(d.cob)}${d.pend ? ' · en juego' : ''}`).join('\n');
+}
+async function ltDemoResumen() {
+  const sd = await ltDemoSaldo();
+  if (!sd.filas.length) return '🎰 El Loto demo todavía no ha jugado (sorteos miércoles y sábado).';
+  return `🎰 <b>Loto demo</b>\n${ltDemoTexto(sd)}`;
+}
 // ── 🎰 KINO · TICKET EXTRA "NÚMEROS DEL DÍA" (desde 10 dic 2026): con las quinielas que ya salieron hoy, antes del sorteo (8:55 PM; 3:55 PM los domingos) ──
 // Sale desde 40 min antes del sorteo (8:15 PM; 3:15 PM los domingos) (después de Loteka 7:55 y las de las 7), aparte de los 4 tickets del día (RD$25 más). Primero van los 1.os premios de hoy (los que más se repiten en las quinielas), luego los demás números.
 // El backtest (81 días) no mostró ventaja sobre el azar: es una prueba hacia adelante, medida igual que los otros métodos (promedio del azar: 2.38 aciertos).
@@ -4612,6 +4716,7 @@ async function ojoTick() {
   try { await ojoEvaluar(); } catch (e) { console.error('⚠️ ojoEvaluar cierre:', e.message); }
   try { await kinoPersonalDia(); } catch (e) { console.error('⚠️ kino-4:', e.message); }
   try { await kinoDiaExtra(); } catch (e) { console.error('⚠️ kino-dia:', e.message); }
+  try { await ltDemoLiquidar(); await ltDemoArmar(); } catch (e) { console.error('⚠️ loto-demo:', e.response ? JSON.stringify(e.response.data).slice(0, 200) : e.message); }
   try { await loto5DemoLiquidar(); await loto5DemoArmar(); } catch (e) { console.error('⚠️ loto5-demo:', e.response ? JSON.stringify(e.response.data).slice(0, 200) : e.message); }
   try { await j3Liquidar(); await j3Armar(); } catch (e) { console.error('⚠️ j3-demo:', e.response ? JSON.stringify(e.response.data).slice(0, 200) : e.message); }
   const vig = await ojoVigilados();
@@ -5509,7 +5614,7 @@ async function comandoPrueba(chatId) {
 async function comandoDemo(chatId) {
   if (!TG_CHAT_IDS.includes(String(chatId)) && String(chatId) !== String(process.env.OJO_CHAT_ID || '')) return 'Este comando es personal.';
   if (!SUPABASE_ACTIVO) return 'No disponible en este momento.';
-  try { const [a, b, c, d] = await Promise.all([paleDemoSaldo(), superDemoSaldo(), paleAngSaldo(), superAngSaldo()]); const tot = a.saldo + b.saldo + c.saldo + d.saldo, ini = PALE_DEMO.banca + SUPER_DEMO.banca + PALE_ANG.banca + SUPER_ANG.banca; return `💰 <b>FONDO DEMO TOTAL: ${dinero(tot)}</b> (empezó con ${dinero(ini)} el ${DEMO_DESDE}) → <b>${signoRD(tot - ini)}</b>\n\n` + await paleDemoResumen() + '\n\n' + await superDemoResumen() + '\n\n' + await paleAngResumen() + '\n\n' + await superAngResumen() + '\n\n' + await loto5DemoResumen() + '\n\n' + await demoAciertosPorLoteria() + '\n\n' + await retoResumen(); } catch (e) { console.error('⚠️ demo:', e.message); return 'No pude leer la banca demo ahora. Intenta en un momento.'; }
+  try { const [a, b, c, d] = await Promise.all([paleDemoSaldo(), superDemoSaldo(), paleAngSaldo(), superAngSaldo()]); const tot = a.saldo + b.saldo + c.saldo + d.saldo, ini = PALE_DEMO.banca + SUPER_DEMO.banca + PALE_ANG.banca + SUPER_ANG.banca; return `💰 <b>FONDO DEMO TOTAL: ${dinero(tot)}</b> (empezó con ${dinero(ini)} el ${DEMO_DESDE}) → <b>${signoRD(tot - ini)}</b>\n\n` + await paleDemoResumen() + '\n\n' + await superDemoResumen() + '\n\n' + await paleAngResumen() + '\n\n' + await superAngResumen() + '\n\n' + await loto5DemoResumen() + '\n\n' + await ltDemoResumen() + '\n\n' + await demoAciertosPorLoteria() + '\n\n' + await retoResumen(); } catch (e) { console.error('⚠️ demo:', e.message); return 'No pude leer la banca demo ahora. Intenta en un momento.'; }
 }
 
 // Comando /ojo (solo dueño): estado, agregar números, quitar, récord
