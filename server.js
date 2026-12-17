@@ -210,6 +210,8 @@ const SUPABASE_ACTIVO = !!(SUPABASE_URL && SUPABASE_KEY);
 
 // La columna 'anguilas' (Anguila de cada hora) es nueva: si todavía no se creó
 // en Supabase, se guarda igual todo lo demás y se avisa en /api/debug-anguila.
+// Kino del 14 dic 2026: la base tenía «767» (era un 76 pegado a otro número). Verificado en EnLotería.
+const CORRECCIONES_HIST = { '2026-12-14': { superkino: [2, 4, 5, 7, 11, 14, 19, 25, 32, 34, 51, 53, 57, 59, 60, 70, 75, 76, 77, 83] } };
 let columnaAnguilas = true;
 async function guardarEnSupabase(snapshot) {
   if (!SUPABASE_ACTIVO) return false;
@@ -236,7 +238,14 @@ async function cargarDeSupabase() {
     let res;
     try { res = await leer('fecha,sorteos,cuartetas,especiales,anguilas'); }
     catch (e) { columnaAnguilas = false; res = await leer('fecha,sorteos,cuartetas,especiales'); }
-    return res.data.map(r => ({ fecha: r.fecha, sorteos: r.sorteos, cuartetas: r.cuartetas, especiales: r.especiales || {}, anguilas: r.anguilas || {} }));
+    const filas = res.data.map(r => ({ fecha: r.fecha, sorteos: r.sorteos, cuartetas: r.cuartetas, especiales: r.especiales || {}, anguilas: r.anguilas || {} }));
+    for (const f of filas) { // correcciones manuales verificadas contra EnLotería: se corrigen y se guardan una sola vez
+      const c = CORRECCIONES_HIST[f.fecha]; if (!c) continue;
+      let cambio = false;
+      for (const [k, nums] of Object.entries(c)) { const act = f.especiales && f.especiales[k] && f.especiales[k].numeros; if (!act || act.join() !== nums.join()) { f.especiales[k] = { ...(f.especiales[k] || {}), numeros: nums, estado: 'listo' }; cambio = true; } }
+      if (cambio) guardarEnSupabase(f).then(ok => console.log(`🩹 corrección ${f.fecha}: ${ok ? 'guardada' : 'no se pudo guardar'}`));
+    }
+    return filas;
   } catch (e) { return null; }
 }
 
@@ -3983,7 +3992,7 @@ async function revisarTicketsKino(nuevos) {
 const KINO_ERA = '2026-09-20';                 // desde aquí el Kino tiene 84 bolas
 const KINO_ESPERADO_ACIERTOS = KINO_TICKET.pick * 20 / KINO_TICKET.hi; // 10 elegidos × 20 sorteados / 84 ≈ 2.38
 function kinoSerieEra() {
-  const filas = [...estado.historico].filter(d => d.fecha >= KINO_ERA && d.especiales && d.especiales.superkino && d.especiales.superkino.numeros && d.especiales.superkino.numeros.length >= 20)
+  const filas = [...estado.historico].filter(d => d.fecha >= KINO_ERA && d.especiales && d.especiales.superkino && d.especiales.superkino.numeros && d.especiales.superkino.numeros.length >= 20 && d.especiales.superkino.numeros.every(n => Number(n) >= 1 && Number(n) <= 84))
     .map(d => ({ fecha: d.fecha, nums: d.especiales.superkino.numeros.map(Number) }));
   const hoy = fechaRD(), e = estado.especiales && estado.especiales.superkino;
   if (e && e.numeros && e.numeros.length >= 20 && !filas.some(x => x.fecha === hoy)) filas.push({ fecha: hoy, nums: e.numeros.map(Number) });
