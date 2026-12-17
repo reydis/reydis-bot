@@ -4191,7 +4191,7 @@ async function comandoKinoPersonal(chatId, comando, arg) {
 //   🎲  palé completo / palé con los dos números ya salidos      🔗 súper palé en juego o completo
 //   ⏰  antes de un sorteo, si hay números calientes (2+ salidas) o un palé con los dos ya salidos
 // Siempre dice qué loterías faltan y cada aviso se mide contra el azar (tabla ojo_avisos).
-const OJO = { ventanaMin: 30, minManana: 7 * 60 + 30, maxManana: 15 * 60, minCierre: 23 * 60 + 30, dias: 30, minDias: 10, pesos: [60, 8, 4], maxExtras: 10 };
+const OJO = { ventanaMin: 30, minManana: 7 * 60 + 30, maxManana: 15 * 60, minCierre: 23 * 60 + 45, dias: 30, minDias: 10, pesos: [60, 8, 4], maxExtras: 10 };
 const OJO_PL = 1 - Math.pow(0.99, 3);            // un número tiene ≈2.97% de salir en una quiniela
 const OJO_PARES_PL = 3 / 4950;                    // una pareja concreta en un sorteo: ≈0.06%
 const OJO_SUPER = [['leidsa', 'nacional'], ['real_t', 'gana_mas']];
