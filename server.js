@@ -1933,21 +1933,21 @@ async function informeAtencion() {
   const lab = [];
   for (const e of ests) {
     const v = labVivo(por[e.id] || [], e.creado ? String(e.creado).slice(0, 10) : null); if (!v.sorteos) continue;
-    if (v.z >= 1.5 && v.ret > 0.72) lab.push({ t: `📈 <b>${e.nombre}</b>: ${v.aciertos} aciertos (azar ~${v.esperados}) en ${v.sorteos} sorteos · ret ${v.ret.toFixed(2)}${v.sorteos < LAB_MIN_SORTEOS ? ' · <i>pocos sorteos</i>' : ''}`, z: v.z });
-    else if (v.sorteos >= LAB_MIN_SORTEOS && v.z <= -1.5) lab.push({ t: `📉 <b>${e.nombre}</b>: ${v.aciertos} aciertos (azar ~${v.esperados}) en ${v.sorteos} sorteos · ret ${v.ret.toFixed(2)}`, z: v.z });
+    if (v.z >= 1.5 && v.ret > 0.72) lab.push({ t: `📈 <b>${e.nombre}</b>: ${v.aciertos} aciertos en ${v.sorteos} sorteos · ret ${v.ret.toFixed(2)}${v.sorteos < LAB_MIN_SORTEOS ? ' · <i>pocos sorteos</i>' : ''}`, z: v.z });
+    else if (v.sorteos >= LAB_MIN_SORTEOS && v.z <= -1.5) lab.push({ t: `📉 <b>${e.nombre}</b>: ${v.aciertos} aciertos en ${v.sorteos} sorteos · ret ${v.ret.toFixed(2)}`, z: v.z });
   }
   // las de "bolo cargado" siempre se muestran, aunque vayan normales
   for (const e of ests.filter(x => String(x.id).startsWith('bolo-'))) {
     const v = labVivo(por[e.id] || [], e.creado ? String(e.creado).slice(0, 10) : null);
-    if (!lab.some(x => x.t.includes(e.nombre))) lab.push({ t: `🎯 <b>${e.nombre}</b>: ${v.sorteos ? `${v.aciertos} vez/veces en ${v.sorteos} sorteos (azar ~${v.esperados})` : 'empieza hoy'}`, z: 99 });
+    if (!lab.some(x => x.t.includes(e.nombre))) lab.push({ t: `🎯 <b>${e.nombre}</b>: ${v.sorteos ? `${v.aciertos} vez/veces en ${v.sorteos} sorteos` : 'empieza hoy'}`, z: 99 });
   }
   if (lab.length) partes.push(`🧪 <b>Laboratorio en vivo</b>\n${lab.sort((a, b) => b.z - a.z).slice(0, 6).map(x => x.t).join('\n')}`);
   // 3) Kino: códigos con 20+ sorteos claramente arriba
   const kv = (await kinoVivo()) || [];
   const kz = kv.filter(x => x.sorteos >= 20 && x.prom_aciertos != null).map(x => ({ ...x, z: (x.prom_aciertos - 2.38) / (1.33 / Math.sqrt(x.sorteos)) })).filter(x => x.z >= 1.5);
-  if (kz.length) partes.push(`🎰 <b>Kino</b>\n${kz.map(x => `📈 <b>${x.nombre.replace('Kino · ', '')}</b>: prom ${x.prom_aciertos} aciertos (azar 2.38) en ${x.sorteos} sorteos`).join('\n')}`);
+  if (kz.length) partes.push(`🎰 <b>Kino</b>\n${kz.map(x => `📈 <b>${x.nombre.replace('Kino · ', '')}</b>: prom ${x.prom_aciertos} aciertos en ${x.sorteos} sorteos`).join('\n')}`);
   return { texto: partes.length
-    ? `👀 <b>PARA PONER ATENCIÓN</b> — ${fechaRD()}\n\n${partes.join('\n\n')}\n\n<i>🚨 = pasa la prueba estricta · 👀 = cerca, puede ser suerte · 📈/📉 = en vivo, separándose del azar. Nada de esto es garantía.</i>`
+    ? `👀 <b>PARA PONER ATENCIÓN</b> — ${fechaRD()}\n\n${partes.join('\n\n')}\n\n<i>🚨 = pasa la prueba estricta · 👀 = cerca, puede ser suerte · 📈/📉 = en vivo, subiendo o bajando. Nada de esto es garantía.</i>`
     : `👀 <b>PARA PONER ATENCIÓN</b> — ${fechaRD()}\n\n✅ Nada fuera de lo normal hoy.`, partes: partes.length };
 }
 // 🔎 EXPLORADOR (v9.34): cada domingo prueba miles de ideas "lotería A → transformación → lotería B" (mismo día o de ayer).
@@ -5357,7 +5357,7 @@ async function superCompraAviso(radar) {
   const tarde = pend.filter(p => p.m >= 19 * 60 + 45), nTarde = tarde.length;
   const hLim = (arr) => arr.length ? arr[0].hora : '';
   const pares = arr => { const r = []; for (let i = 0; i < arr.length; i++) for (let j = i + 1; j < arr.length; j++) r.push(`${f2o(arr[i])}-${f2o(arr[j])}`); return r.join('  '); };
-  await ojoEnviar(`🛒 <b>Súper Palé de hoy — para comprar a tiempo</b>\n\n🅰️ Anguila: <b>${pk.map(f2o).join(' · ')}</b>\n📡 Radar: <b>${(radar || []).map(f2o).join(' · ')}</b>\n\n<b>Loterías abiertas ahora</b> (cada una cierra a su hora):\n${lista}\n\n⏰ Cada pareja de loterías vale <b>hasta la hora de la primera</b> de las dos. Si compras a las 7:45 PM solo quedan ${nTarde} lotería${nTarde === 1 ? '' : 's'} (${tarde.map(x => x.nombre).join(', ') || 'ninguna'}) y las de la tarde ya no entran.\n💡 Para que entren todas, compra antes de ${hLim(pend)}.\n\n🔗 Parejas de números (Anguila): ${pares(pk)}\n<i>Gana si cada número sale de 1ra en una de las dos loterías.</i>`);
+  await ojoEnviar(`🛒 <b>Súper Palé de hoy — para comprar a tiempo</b>\n\n🅰️ Anguila: <b>${pk.map(f2o).join(' · ')}</b>\n📡 Radar: <b>${(radar || []).map(f2o).join(' · ')}</b>\n\n<b>Loterías abiertas ahora</b> (cada una cierra 5 minutos antes de su sorteo; las horas son las del sorteo):\n${lista}\n\n⏰ Cada pareja de loterías vale <b>hasta la hora de la primera</b> de las dos. Si compras a las 7:45 PM solo quedan ${nTarde} lotería${nTarde === 1 ? '' : 's'} (${tarde.map(x => x.nombre).join(', ') || 'ninguna'}) y las de la tarde ya no entran.\n💡 Para que entren todas, compra antes de ${hLim(pend)}.\n\n🔗 Parejas de números (Anguila): ${pares(pk)}\n<i>Gana si cada número sale de 1ra en una de las dos loterías.</i>`);
 }
 async function superAngArmar(radar) {
   const hoy = fechaRD();
@@ -6024,7 +6024,7 @@ async function comandoAuditoria(chatId, arg) {
       if (!h.data.length) return '📒 Todavía no hay auditorías guardadas. Escribe /auditoria para hacer la primera.';
       const filas = h.data.map(a => { const d = a.detalle || {}; if (d.tipo === 'profunda') return `${a.veredicto === 'ok' ? '✅' : '⚠️'} ${a.fecha} · ${a.sorteos} sorteos · PROFUNDA (${d.pruebas} pruebas) · menor p=${audP(+a.menor_p)}${(d.fuera || []).length ? ' · ' + d.fuera.join(', ') : ''}`; return `${a.veredicto === 'ok' ? '✅' : '⚠️'} ${a.fecha} · ${a.sorteos} sorteos · χ² bolas p=${audP(+d.unif_p)} · repetidos ${(+d.rep_prom).toFixed(2)} (p=${audP(+d.rep_p)}) · suma z=${audS(+d.suma_z)}`; });
       const alertas = h.data.filter(a => a.veredicto !== 'ok').length;
-      return `📒 <b>Historial de auditorías</b> (últimas ${h.data.length})\n\n${filas.join('\n')}\n\n${alertas ? `⚠️ ${alertas} corrida(s) con alerta. Si no se repite en corridas siguientes, era casualidad.` : '✅ Todas dentro del azar.'}\n<i>Si el sorteo es azar, el p de cada prueba debería bailar entre 0 y 1 sin patrón.</i>`;
+      return `📒 <b>Historial de auditorías</b> (últimas ${h.data.length})\n\n${filas.join('\n')}\n\n${alertas ? `⚠️ ${alertas} corrida(s) con alerta. Si no se repite en corridas siguientes, era casualidad.` : '✅ Todas normales.'}`;
     }
     const profunda = /^prof/i.test(String(arg || '').trim());
     await cargarHistTeoria();
