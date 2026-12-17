@@ -66,7 +66,7 @@ button{font-family:inherit;cursor:pointer}
 </style>
 </head>
 <body>
-<div class="top"><div class="logo">Reydis <b>Radar Pro</b></div><span class="chip" id="reloj">--</span></div>
+<div class="top"><div class="logo">Reydis <b>Radar Pro</b></div><div style="display:flex;gap:8px;align-items:center"><button class="chip" id="lupa" aria-label="Buscar" style="color:var(--cy);border-color:var(--cy);display:flex;align-items:center;gap:6px;font-size:13px"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>Buscar</button><span class="chip" id="reloj">--</span></div></div>
 <div id="err"></div>
 
 <section id="t-inicio">
@@ -249,6 +249,51 @@ function pintarHist(fechaSel) {
     + '<div style="height:40px"></div>';
   const inp = $('h-fecha'); if (inp) inp.addEventListener('change', () => { if (inp.value) pintarHist(inp.value); });
 }
+
+// ── 🔍 BUSCADOR: un número (¿cuándo y dónde salió?) o el nombre de una lotería ──
+function indiceSorteos() {
+  const out = [];
+  const dias = HIST.filter((d) => d.fecha !== D.fecha).concat([{ fecha: D.fecha, sorteos: D.sorteos, anguilas: D.anguilas }]);
+  for (const d of dias) {
+    const vistos = new Set();
+    for (const [gn, grupo] of [['sorteos', d.sorteos], ['anguilas', d.anguilas]]) for (const [k, s0] of Object.entries(grupo || {})) {
+      const ref = (D[gn] && D[gn][k]) || {}, s = s0 && { ...s0, nombre: s0.nombre || ref.nombre, hora: s0.hora || ref.hora };
+      if (!s || !s.nombre || !Array.isArray(s.numeros) || s.numeros.length < 3) continue;
+      const key = s.nombre + '|' + s.hora; if (vistos.has(key)) continue; vistos.add(key);
+      out.push({ f: d.fecha, nombre: s.nombre, hora: s.hora || '', n: s.numeros.slice(0, 3).map(p2) });
+    }
+  }
+  return out;
+}
+function abrirBuscar() {
+  if (!D) return;
+  $('sheet').innerHTML = `<div class="bar"><button class="back" onclick="history.back()" aria-label="Volver">‹</button><input id="q" type="search" inputmode="search" autocomplete="off" placeholder="Número (ej. 49) o lotería (ej. Real)" style="flex:1;height:44px;border-radius:12px;border:1px solid var(--cy);background:var(--card);color:var(--tx);font-size:16px;padding:0 14px;outline:none"></div><div id="qres"></div>`;
+  $('sheet').classList.remove('hide'); $('sheet').scrollTop = 0; history.pushState({ h: 1 }, '');
+  const q = $('q'); q.addEventListener('input', () => pintarBuscar(q.value)); pintarBuscar(''); setTimeout(() => q.focus(), 50);
+}
+function pintarBuscar(txt) {
+  const t = txt.trim(), out = $('qres');
+  if (!t) { out.innerHTML = '<div class="mut" style="margin:16px">Escribe un número del 00 al 99 para ver cuándo y en qué lotería ha salido, o el nombre de una lotería para ir a su historial.</div>'; return; }
+  if (/^\d{1,2}$/.test(t)) {
+    const n = p2(t), todo = indiceSorteos(), hits = [];
+    for (const x of todo) { const i = x.n.indexOf(n); if (i >= 0) hits.push({ ...x, pos: i }); }
+    hits.sort((a, b) => (a.f < b.f ? 1 : a.f > b.f ? -1 : (aMin(b.hora) ?? 0) - (aMin(a.hora) ?? 0)));
+    const hoy = hits.filter((h) => h.f === D.fecha).length, dias = new Set(todo.map((x) => x.f)).size;
+    const por = {}; hits.forEach((h) => { por[h.nombre] = (por[h.nombre] || 0) + 1; });
+    const topL = Object.entries(por).sort((a, b) => b[1] - a[1]).slice(0, 3);
+    const ult = hits[0], POS = ['1ra', '2da', '3ra'];
+    out.innerHTML = `<div class="card" style="margin-top:12px"><div class="row"><div>${bola(n, 'big gold')}</div><div style="flex:1;margin-left:6px"><div style="font-size:17px;font-weight:800">${hits.length} ${hits.length === 1 ? 'vez' : 'veces'}</div><div class="mut">en ${todo.length} sorteos de ${dias} días guardados · hoy ${hoy}</div></div></div>`
+      + (ult ? `<div class="mut" style="margin-top:10px">Última vez: <b style="color:var(--tx)">${ult.f === D.fecha ? 'hoy' : esc(ult.f)}</b> en ${esc(ult.nombre)} ${esc(ult.hora)} (${POS[ult.pos]})</div>` : '<div class="mut" style="margin-top:10px">No ha salido en los días guardados.</div>')
+      + (topL.length ? `<div class="mut" style="margin-top:6px">Más veces en: ${topL.map(([l, c]) => esc(l) + ' (' + c + ')').join(' · ')}</div>` : '')
+      + '</div>'
+      + (hits.length ? `<div class="co" style="margin-top:14px"><h3>Cuándo salió<span>los últimos ${Math.min(hits.length, 40)}</span></h3>${hits.slice(0, 40).map((h) => `<div class="hrow"><div><div class="f">${esc(h.nombre)}</div><div class="d">${h.f === D.fecha ? 'Hoy' : esc(fechaCorta(h.f))} · ${esc(h.hora)}</div></div><div style="display:flex;gap:5px;align-items:center">${h.n.map((x, i) => bola(x, 'mid' + (i === h.pos ? ' rep' : ''))).join('')}</div></div>`).join('')}</div>` : '')
+      + '<div class="mut" style="margin:14px 16px 40px">Es historial: sirve para mirar, no para adivinar. Que un número haya salido mucho no dice nada del próximo sorteo.</div>';
+    return;
+  }
+  const sorteos = todosLosSorteos().filter((x) => x.nombre.toLowerCase().includes(t.toLowerCase()) || compDe(x.nombre).c.toLowerCase().includes(t.toLowerCase())).sort((a, b) => (a.min ?? 0) - (b.min ?? 0));
+  out.innerHTML = sorteos.length ? `<div class="co" style="margin-top:12px"><h3>Loterías<span>${sorteos.length}</span></h3>${sorteos.map((x) => `<div class="dr" role="button" tabindex="0" onclick="abrirHist('${esc(x.k)}')"><div><div class="n">${esc(x.nombre)}</div><div class="h">${esc(x.hora)}</div></div><span class="chev">›</span></div>`).join('')}</div>` : '<div class="mut" style="margin:16px">No encontré ninguna lotería con ese nombre.</div>';
+}
+$('lupa').addEventListener('click', abrirBuscar);
 function cerrarHist() { if (!$('sheet').classList.contains('hide')) { $('sheet').classList.add('hide'); } }
 window.addEventListener('popstate', cerrarHist);
 
