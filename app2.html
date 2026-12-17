@@ -4,6 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b1220">
+<link rel="manifest" href="/app2-assets/manifest.webmanifest">
+<link rel="icon" type="image/png" href="/app2-assets/icon-192.png">
+<link rel="apple-touch-icon" href="/app2-assets/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
 <title>Reydis Radar Pro · app nueva</title>
 <style>
 :root{--bg:#0b1220;--card:#121a2b;--card2:#0f1729;--line:#243251;--line2:#1d2a47;--tx:#eaf0ff;--mut:#9fb0d0;--cy:#22d3ee;--cy2:#67e8f9;--gold:#fbbf24;--red:#fda4af}
@@ -115,7 +120,8 @@ button{font-family:inherit;cursor:pointer}
     <a href="https://t.me/reydis_resultados"><b>Canal de Telegram</b><span>Resultados limpios, uno debajo del otro.</span></a>
     <a href="https://reydis.github.io/reydis-bot/loto/"><b>Loto Leidsa demo</b><span>Seguimiento con dinero ficticio.</span></a>
   </div>
-  <div class="mut" style="margin:18px 16px">App nueva en construcción. La app actual sigue funcionando igual.</div>
+  <div class="card" id="instalar"><div class="lbl" style="color:var(--cy2)">INSTALAR EN TU TELÉFONO</div><div class="mut" style="margin-top:8px">Android (Chrome): menú ⋮ → «Instalar app» o «Agregar a la pantalla de inicio».<br>iPhone (Safari): botón Compartir → «Agregar a pantalla de inicio».</div><button class="btn p hide" id="btn-inst" style="margin-top:12px;width:100%;border:0">Instalar ahora</button></div>
+<div class="mut" style="margin:18px 16px">App nueva en construcción. La app actual sigue funcionando igual.</div>
 </section>
 
 <div class="sheet hide" id="sheet"></div>
@@ -269,6 +275,10 @@ async function cargar() {
 setInterval(() => { $('reloj').textContent = ahoraRD().txt; }, 15000); $('reloj').textContent = ahoraRD().txt;
 setInterval(() => { if (D) pintarInicio(); }, 60000);
 setInterval(cargar, 120000);
+let pedirInst = null;
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); pedirInst = e; $('btn-inst').classList.remove('hide'); });
+$('btn-inst').addEventListener('click', async () => { if (pedirInst) { pedirInst.prompt(); pedirInst = null; $('btn-inst').classList.add('hide'); } });
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/app2-sw.js').catch(() => {});
 cargar();
 </script>
 </body>

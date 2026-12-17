@@ -1514,6 +1514,12 @@ app.get(['/app2', '/app2/'], (req, res) => {
   if (!fs.existsSync(f)) return res.status(404).send('Falta app2.html en el repositorio.');
   res.set('Cache-Control', 'no-cache'); res.sendFile(f);
 });
+app.get('/app2-assets/:f', (req, res) => { // ícono, manifest y service worker de la app instalable
+  const ok = { 'icon-192.png': 'image/png', 'icon-512.png': 'image/png', 'icon.svg': 'image/svg+xml', 'manifest.webmanifest': 'application/manifest+json' };
+  const f = req.params.f; if (!ok[f]) return res.status(404).end();
+  res.set('Content-Type', ok[f]); res.set('Cache-Control', 'public, max-age=3600'); res.sendFile(path.join(__dirname, 'app2-assets', f));
+});
+app.get('/app2-sw.js', (req, res) => { res.set('Content-Type', 'text/javascript'); res.set('Cache-Control', 'no-cache'); res.set('Service-Worker-Allowed', '/'); res.sendFile(path.join(__dirname, 'app2-assets', 'sw.js')); });
 app.get('/api/inicio', async (req, res) => {
   try {
     if (Date.now() - _syncHoyT > 45000) { _syncHoyT = Date.now(); await sincronizar(); }
