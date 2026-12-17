@@ -49,6 +49,15 @@ button{font-family:inherit;cursor:pointer}
 .tools a{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;color:var(--tx);display:flex;flex-direction:column;gap:6px}
 .tools b{font-size:14px}.tools span{font-size:12px;line-height:1.45;color:var(--mut)}
 .hide{display:none}
+.dr{cursor:pointer;-webkit-tap-highlight-color:transparent}.dr:active{background:#16213a}
+.chev{color:var(--mut);font-size:18px;margin-left:2px}
+.sheet{position:fixed;inset:0;z-index:20;background:var(--bg);overflow-y:auto;max-width:560px;margin:0 auto}
+.sheet .bar{position:sticky;top:0;background:var(--bg);display:flex;align-items:center;gap:6px;padding:10px 8px;border-bottom:1px solid var(--line2)}
+.sheet .back{width:44px;height:44px;border:0;background:none;color:var(--tx);font-size:26px}
+.hrow{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 16px;border-top:1px solid var(--line2)}
+.hrow .f{font-size:13px;font-weight:700}.hrow .d{font-size:12px;color:var(--mut)}
+.top3{display:flex;gap:6px;margin-top:12px}.top3 div{flex:1;background:var(--card2);border:1px solid var(--line);border-radius:14px;padding:10px;text-align:center}
+.top3 b{display:block;font-size:20px}.top3 span{font-size:11px;color:var(--mut)}
 </style>
 </head>
 <body>
@@ -109,6 +118,7 @@ button{font-family:inherit;cursor:pointer}
   <div class="mut" style="margin:18px 16px">App nueva en construcción. La app actual sigue funcionando igual.</div>
 </section>
 
+<div class="sheet hide" id="sheet"></div>
 <nav class="nav" id="nav">
   <button data-t="inicio" class="on"><svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8M5 10v10h14V10"/></svg>Inicio</button>
   <button data-t="res"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 9h8M8 13h8M8 17h5"/></svg>Resultados</button>
@@ -181,7 +191,7 @@ function pintarResultados() {
     return `<div class="co"><h3>${esc(c)}<span>${ok} de ${f.length} publicados</span></h3>` + f.map((s) => {
       const rep = listo(s) ? repetidos(s.k, s.nums) : [];
       const cuerpo = listo(s) ? `<div style="display:flex;gap:5px">${s.nums.slice(0, 5).map((n) => bola(n, 'mid' + (rep.includes(n) ? ' rep' : ''))).join('')}</div>` : '<span class="pend">pendiente</span>';
-      return `<div class="dr"><div><div class="n">${esc(s.nombre)}</div><div class="h">${esc(s.hora)}</div></div>${cuerpo}</div>`;
+      return `<div class="dr" role="button" tabindex="0" onclick="abrirHist('${esc(s.k)}')"><div><div class="n">${esc(s.nombre)}</div><div class="h">${esc(s.hora)}</div></div><div style="display:flex;align-items:center">${cuerpo}<span class="chev">›</span></div></div>`;
     }).join('') + '</div>';
   }).join('') || '<div class="mut" style="margin:16px">Sin resultados para este filtro.</div>';
 }
@@ -196,6 +206,35 @@ function pintarKino() {
   $('k-hoy').innerHTML = dib(serie[0], 0, 'b k52');
   $('k-ant').innerHTML = serie.slice(1, 8).map((s, i) => `<div class="card"><div class="row"><b style="font-size:14px">${s.fecha}</b><span class="mut">20 números</span></div><div class="kgrid" style="gap:8px">${dib(s, i + 1, 'b k44')}</div></div>`).join('');
 }
+
+
+const DIAS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'], MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+const fechaCorta = (f) => { const d = new Date(f + 'T12:00:00Z'); return `${DIAS[d.getUTCDay()]} ${d.getUTCDate()} ${MESES[d.getUTCMonth()]}`; };
+function abrirHist(k) {
+  const info = todosLosSorteos().find((x) => x.k === k); if (!info) return;
+  const base = k.replace(/^a_/, '');
+  const dias = [];
+  if (listo(info)) dias.push({ f: D.fecha, n: info.nums, hoy: true });
+  for (const d of HIST.slice().sort((a, b) => (a.fecha < b.fecha ? 1 : -1))) {
+    if (d.fecha === D.fecha) continue;
+    const s = (d.sorteos && d.sorteos[base]) || (d.anguilas && d.anguilas[base]);
+    const n = s && Array.isArray(s.numeros) && s.numeros.length >= 3 ? s.numeros.map(p2) : null;
+    if (n) dias.push({ f: d.fecha, n, hoy: false });
+  }
+  const primeros = {}; dias.forEach((x) => { const n = x.n[0]; primeros[n] = (primeros[n] || 0) + 1; });
+  const frec = {}; dias.forEach((x) => x.n.slice(0, 3).forEach((n) => { frec[n] = (frec[n] || 0) + 1; }));
+  const top = Object.entries(frec).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).slice(0, 3);
+  const filas = dias.slice(0, 60).map((x, i) => {
+    const prev = dias[i + 1] ? dias[i + 1].n : [];
+    return `<div class="hrow"><div><div class="f">${x.hoy ? 'Hoy' : esc(fechaCorta(x.f))}</div><div class="d">${esc(x.f)}</div></div><div style="display:flex;gap:5px">${x.n.slice(0, 5).map((n) => bola(n, 'mid' + (prev.includes(n) ? ' rep' : ''))).join('')}</div></div>`;
+  }).join('');
+  $('sheet').innerHTML = `<div class="bar"><button class="back" onclick="history.back()" aria-label="Volver">‹</button><div><div style="font-size:17px;font-weight:800">${esc(info.nombre)}</div><div class="mut">${esc(info.hora)} · ${dias.length} sorteos guardados</div></div></div>`
+    + (top.length ? `<div class="card" style="margin-top:12px"><div class="lbl" style="color:var(--cy2)">LOS QUE MÁS HAN SALIDO (EN LOS 3 PREMIOS)</div><div class="top3">${top.map(([n, c]) => `<div><b>${n}</b><span>${c} ${c === 1 ? 'vez' : 'veces'}</span></div>`).join('')}</div><div class="mut" style="margin-top:10px">Es un conteo de lo que pasó. No dice nada del próximo sorteo.</div></div>` : '')
+    + `<div class="co" style="margin-top:14px"><h3>Historial<span>amarillo = salió también en el sorteo anterior</span></h3>${filas || '<div class="mut" style="padding:16px">Todavía no hay historial guardado de esta lotería.</div>'}</div><div style="height:30px"></div>`;
+  $('sheet').classList.remove('hide'); $('sheet').scrollTop = 0; history.pushState({ h: 1 }, '');
+}
+function cerrarHist() { if (!$('sheet').classList.contains('hide')) { $('sheet').classList.add('hide'); } }
+window.addEventListener('popstate', cerrarHist);
 
 function ir(t) {
   ['inicio', 'res', 'kino', 'mas'].forEach((x) => $('t-' + x).classList.toggle('hide', x !== t));
