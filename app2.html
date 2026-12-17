@@ -210,6 +210,7 @@ function pintarKino() {
 
 const DIAS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'], MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 const fechaCorta = (f) => { const d = new Date(f + 'T12:00:00Z'); return `${DIAS[d.getUTCDay()]} ${d.getUTCDate()} ${MESES[d.getUTCMonth()]}`; };
+let HIST_DIAS = [], HIST_N = 15, HIST_INFO = null;
 function abrirHist(k) {
   const info = todosLosSorteos().find((x) => x.k === k); if (!info) return;
   const base = k.replace(/^a_/, '');
@@ -221,17 +222,25 @@ function abrirHist(k) {
     const n = s && Array.isArray(s.numeros) && s.numeros.length >= 3 ? s.numeros.map(p2) : null;
     if (n) dias.push({ f: d.fecha, n, hoy: false });
   }
-  const primeros = {}; dias.forEach((x) => { const n = x.n[0]; primeros[n] = (primeros[n] || 0) + 1; });
-  const frec = {}; dias.forEach((x) => x.n.slice(0, 3).forEach((n) => { frec[n] = (frec[n] || 0) + 1; }));
-  const top = Object.entries(frec).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).slice(0, 3);
-  const filas = dias.slice(0, 60).map((x, i) => {
-    const prev = dias[i + 1] ? dias[i + 1].n : [];
-    return `<div class="hrow"><div><div class="f">${x.hoy ? 'Hoy' : esc(fechaCorta(x.f))}</div><div class="d">${esc(x.f)}</div></div><div style="display:flex;gap:5px">${x.n.slice(0, 5).map((n) => bola(n, 'mid' + (prev.includes(n) ? ' rep' : ''))).join('')}</div></div>`;
-  }).join('');
+  HIST_DIAS = dias; HIST_N = 15; HIST_INFO = info;
+  $('sheet').classList.remove('hide'); pintarHist(); $('sheet').scrollTop = 0; history.pushState({ h: 1 }, '');
+}
+function pintarHist(fechaSel) {
+  const info = HIST_INFO, dias = HIST_DIAS; if (!info) return;
+  const frec = {}; dias.slice(0, 30).forEach((x) => x.n.slice(0, 3).forEach((n) => { frec[n] = (frec[n] || 0) + 1; }));
+  const top = Object.entries(frec).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).slice(0, 6);
+  const sel = fechaSel ? dias.filter((x) => x.f === fechaSel) : dias.slice(0, HIST_N);
+  const fila = (x) => { const i = dias.indexOf(x), prev = dias[i + 1] ? dias[i + 1].n : []; return `<div class="hrow"><div><div class="f">${x.hoy ? 'Hoy' : esc(fechaCorta(x.f))}</div><div class="d">${esc(x.f)}</div></div><div style="display:flex;gap:5px">${x.n.slice(0, 5).map((n) => bola(n, 'mid' + (prev.includes(n) ? ' rep' : ''))).join('')}</div></div>`; };
+  const hoyEstado = listo(info) ? `<div class="mut">Ya salió hoy · ${esc(info.hora)}</div>` : `<div class="row"><div><div style="font-size:17px;font-weight:800">Aún no sale</div><div class="mut">Sorteo a las ${esc(info.hora)}</div></div><span class="chip" style="border-color:var(--cy);color:var(--cy2)">pendiente</span></div>`;
   $('sheet').innerHTML = `<div class="bar"><button class="back" onclick="history.back()" aria-label="Volver">‹</button><div><div style="font-size:17px;font-weight:800">${esc(info.nombre)}</div><div class="mut">${esc(info.hora)} · ${dias.length} sorteos guardados</div></div></div>`
-    + (top.length ? `<div class="card" style="margin-top:12px"><div class="lbl" style="color:var(--cy2)">LOS QUE MÁS HAN SALIDO (EN LOS 3 PREMIOS)</div><div class="top3">${top.map(([n, c]) => `<div><b>${n}</b><span>${c} ${c === 1 ? 'vez' : 'veces'}</span></div>`).join('')}</div><div class="mut" style="margin-top:10px">Es un conteo de lo que pasó. No dice nada del próximo sorteo.</div></div>` : '')
-    + `<div class="co" style="margin-top:14px"><h3>Historial<span>amarillo = salió también en el sorteo anterior</span></h3>${filas || '<div class="mut" style="padding:16px">Todavía no hay historial guardado de esta lotería.</div>'}</div><div style="height:30px"></div>`;
-  $('sheet').classList.remove('hide'); $('sheet').scrollTop = 0; history.pushState({ h: 1 }, '');
+    + `<div class="card" style="margin-top:12px">${hoyEstado}</div>`
+    + (top.length ? `<div class="card"><div class="lbl" style="color:var(--gold)">NÚMEROS CALIENTES · ÚLTIMOS 30 DÍAS</div><div class="balls" style="flex-wrap:wrap">${top.map(([n, c]) => `<span style="text-align:center">${bola(n, 'big gold')}<div class="mut" style="font-size:11px;margin-top:4px">${c} ${c === 1 ? 'vez' : 'veces'}</div></span>`).join('')}</div><div class="mut" style="margin-top:10px">Cuenta lo que salió en los 3 premios. Describe el pasado: no dice nada del próximo sorteo.</div></div>` : '')
+    + `<div class="row" style="margin:20px 16px 0"><div style="font-size:16px;font-weight:800">Historial</div><label class="chip" style="display:flex;gap:6px;align-items:center">📅 Elegir fecha <input type="date" id="h-fecha" value="${fechaSel || ''}" max="${esc(D.fecha)}" style="background:none;border:0;color:var(--tx);font-family:inherit;width:118px"></label></div>`
+    + `<div class="co" style="margin-top:10px"><h3>${fechaSel ? esc(fechaSel) : 'Últimos sorteos'}<span>amarillo = salió también en el sorteo anterior</span></h3>${sel.map(fila).join('') || `<div class="mut" style="padding:16px">${fechaSel ? 'No hay resultado guardado de esa fecha.' : 'Todavía no hay historial guardado de esta lotería.'}</div>`}</div>`
+    + (!fechaSel && dias.length > HIST_N ? `<button class="btn s" style="margin:14px 16px 0;width:calc(100% - 32px)" onclick="HIST_N+=15;pintarHist()">Cargar más</button>` : '')
+    + (fechaSel ? `<button class="btn s" style="margin:14px 16px 0;width:calc(100% - 32px)" onclick="pintarHist()">Ver todo el historial</button>` : '')
+    + '<div style="height:40px"></div>';
+  const inp = $('h-fecha'); if (inp) inp.addEventListener('change', () => { if (inp.value) pintarHist(inp.value); });
 }
 function cerrarHist() { if (!$('sheet').classList.contains('hide')) { $('sheet').classList.add('hide'); } }
 window.addEventListener('popstate', cerrarHist);
