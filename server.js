@@ -4357,7 +4357,7 @@ function ojoAnalisis(n, pend, corto) {
   const K = Math.max(1, pend.length);
   const top = pend.map(p => { const o = porLot[p.clave]; if (!o) return null; const pr = ojoBinSup(o.n, OJO_PL, o.hits); return { p, hits: o.hits, n: o.n, exp: o.n * OJO_PL, pr, padj: 1 - Math.pow(1 - pr, K) }; }).filter(x => x && x.hits >= 1 && x.hits > x.exp).sort((a, b) => a.padj - b.padj).slice(0, 3);
   const pasa = top.some(x => x.padj < 0.05);
-  if (corto) { const veces = top.filter(x => x.hits >= 3).slice(0, 3); return veces.length ? `🔎 Donde más ha salido el <b>${f(n)}</b> (últimos ${dias} días), entre las de hoy que vienen: ` + veces.map(x => `${x.p.nombre} <b>${x.hits}×</b>`).join(' · ') : ''; }
+  if (corto) { const veces = top.filter(x => x.hits >= 3).slice(0, 3); return veces.length ? `🔎 Donde más ha salido el <b>${f(n)}</b> (últimos ${dias} días), entre las de hoy que vienen: ` + veces.map(x => `${x.p.nombre} <b>${x.hits}×</b>`).join(' · ') + ' <i>(historial, no predicción)</i>' : ''; }
   lin.push(top.length ? `🔎 De las que faltan, donde más ha salido el ${f(n)}: ` + top.map(x => `${x.p.nombre} <b>${x.hits} de ${x.n}</b>`).join(' · ') : `🔎 Para el ${f(n)} no hay una lotería de las que faltan donde haya salido tres veces o más.`);
   return lin.join('\n');
 }
@@ -4430,7 +4430,7 @@ async function ojoPostSorteo(nuevos) {
 const L5_DEMO = { banca: 1000, costo: 20, desde: '2026-12-10', sorteoMin: 19 * 60, armarMin: 18 * 60 + 10, limiteArmar: 18 * 60 + 50, pagos: { 2: 20, 3: 100, 4: 5000, 5: 3000000 } };
 // Solo los métodos que el azar NO le ganó en el backtest de 132 sorteos (z >= 0): terminación de ayer, calientes de 30 y los 5 de ayer. Se quitaron fríos 10, atrasados y calientes 10 (z negativo).
 const L5_DEMO_METODOS = [{ id: 'l5-terminacion', w: { term: 1 } }, { id: 'l5-calientes30', w: { f30: 1 } }, { id: 'l5-ayer', w: { ayer: 1 } }];
-const L5_NOMBRE = { 'l5-calientes30': 'CALIENTES 30', 'l5-ayer': 'LOS 5 DE AYER', 'l5-calientes10': 'CALIENTES 10', 'l5-frios10': 'FRÍOS 10', 'l5-atrasados': 'ATRASADOS', 'l5-terminacion': 'TERMINACIÓN', combinado: 'COMBINADO', azar: 'AZAR (CONTROL)' };
+const L5_NOMBRE = { 'l5-calientes30': 'CALIENTES 30', 'l5-ayer': 'LOS 5 DE AYER', 'l5-calientes10': 'CALIENTES 10', 'l5-frios10': 'FRÍOS 10', 'l5-atrasados': 'ATRASADOS', 'l5-terminacion': 'TERMINACIÓN', combinado: 'COMBINADO', azar: 'CONTROL' };
 const l5Premio = k => L5_DEMO.pagos[k] || 0;
 const l5f = x => String(x).padStart(2, '0');
 function l5Azar(fecha) { // ticket de control: 5 números al azar, siempre el mismo para una misma fecha (si el servidor reinicia no cambia)
@@ -4650,7 +4650,7 @@ async function kinoDiaExtra() {
 const J3 = { desde: '2026-12-13', banca: 1000, recarga: 1000, armarMin: 12 * 60 + 5, armarMax: 13 * 60, tope: 23 * 60 + 30,
   loterias: ['florida_d', 'gana_mas', 'new_york_t', 'suerte_t2', 'laprimera_n', 'loteka', 'leidsa', 'nacional'], // en orden de hora (el Súper Palé empareja cada una con la siguiente)
   palePaga: { '0-1': 1000, '0-2': 1000, '1-2': 100 }, superPaga: 3000, tripPaga: { 3: 20000, 2: 100 } };
-const J3_METODOS = [['radar', 'RADAR'], ['anguila', 'ANGUILA'], ['calientes', 'CALIENTES 8'], ['azar', 'AZAR (CONTROL)']];
+const J3_METODOS = [['radar', 'RADAR'], ['anguila', 'ANGUILA'], ['calientes', 'CALIENTES 8'], ['azar', 'CONTROL']];
 const J3_JUEGOS = [['pale', 'PALÉ'], ['super', 'SÚPER PALÉ'], ['tripleta', 'TRIPLETA']];
 const j3f = n => String(n).padStart(2, '0');
 const j3Comb = (a, k) => { const r = []; const f = (i, cur) => { if (cur.length === k) { r.push(cur.slice()); return; } for (let j = i; j < a.length; j++) { cur.push(a[j]); f(j + 1, cur); cur.pop(); } }; f(0, []); return r; };
