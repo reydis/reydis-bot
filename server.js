@@ -1508,6 +1508,21 @@ app.get(['/app', '/app/'], (req, res) => {
   if (!fs.existsSync(f)) return res.status(404).send('Falta subir index.html al repositorio de GitHub (junto a server.js).');
   res.set('Cache-Control', 'no-cache'); res.sendFile(f);
 });
+// 🆕 App nueva (en construcción, /app sigue igual): una pantalla de Inicio con los números del día y los resultados por compañía
+app.get(['/app2', '/app2/'], (req, res) => {
+  const f = path.join(__dirname, 'app2.html');
+  if (!fs.existsSync(f)) return res.status(404).send('Falta app2.html en el repositorio.');
+  res.set('Cache-Control', 'no-cache'); res.sendFile(f);
+});
+app.get('/api/inicio', async (req, res) => {
+  try {
+    if (Date.now() - _syncHoyT > 45000) { _syncHoyT = Date.now(); await sincronizar(); }
+    let radar = [], anguila = [];
+    try { radar = ojoRadarDelDia() || []; } catch (e) {}
+    try { anguila = await angPicksPrincipal(); } catch (e) {}
+    res.json({ fecha: estado.fecha, hora_actualizacion: estado.hora_actualizacion, radar, anguila, sorteos: estado.sorteos, cuartetas: estado.cuartetas, especiales: estado.especiales, anguilas: estado.anguilas || {} });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
 app.get('/', (req, res) => res.json({ version: 'v9.40-LOTO5-EVO', status: 'ok', fecha_rd: fechaRD() }));
 
 // ── ENDPOINTS BACKFILL RESTAURADOS ─────────────────────────────────────────
