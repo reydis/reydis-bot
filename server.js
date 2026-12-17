@@ -4940,11 +4940,11 @@ async function demoAciertosPorLoteria() {
   const T = {}; const get = k => (T[k] = T[k] || { pale: 0, jug: 0, sup: 0 });
   for (const sd of [pr, pa]) for (const f of sd.filas) { const t = get(f.metodo); if (f.revisado) t.jug++; t.pale += f.aciertos || 0; }
   for (const [sd, parse] of [[sr, superDemoParse], [sa, superAngParse]]) for (const f of sd.filas) for (const key of parse(f).avisados) { const par = String(key).split('@')[1]; if (!par) continue; for (const k of par.split('+')) get(k).sup++; }
-  const info = k => { const e = (estado.sorteos && estado.sorteos[k]) || {}; return { nombre: e.nombre || k, hora: e.hora || '', min: horaTextoAMinutos(e.hora) }; };
+  const info = k => { const e = (estado.sorteos && estado.sorteos[k]) || (estado.anguilas && estado.anguilas[k]) || {}; return { nombre: e.nombre || k, hora: e.hora || '', min: horaTextoAMinutos(e.hora) }; };
   const con = Object.entries(T).filter(([, t]) => t.pale + t.sup > 0).map(([k, t]) => ({ k, ...t, ...info(k) })).sort((a, b) => (a.min ?? 9999) - (b.min ?? 9999));
   const totP = Object.values(T).reduce((a, t) => a + t.pale, 0), totS = Object.values(T).reduce((a, t) => a + t.sup, 0), loterias = Object.values(T).filter(t => t.jug > 0).length;
   if (!con.length) return `📍 <b>Aciertos por lotería y horario</b> (desde ${DEMO_DESDE})\nTodavía no ha salido ningún palé ni súper palé.`;
-  return `📍 <b>Aciertos por lotería y horario</b> (desde ${DEMO_DESDE}, por hora del sorteo)\n` + con.map(x => `• ${x.hora ? x.hora + ' · ' : ''}${x.nombre}: ${x.pale ? `🎲 ${x.pale} palé${x.pale > 1 ? 's' : ''}` : ''}${x.pale && x.sup ? ' · ' : ''}${x.sup ? `🔗 ${x.sup} en súper palé` : ''}`).join('\n') + `\n\nTotal: ${totP} palés y ${totS} súper palés repartidos entre ${con.length} de ${loterias} loterías jugadas. <i>Con tan pocos aciertos casi todo es casualidad; sirve para vigilar si algún horario se repite de verdad en semanas.</i>`;
+  return `📍 <b>Aciertos por lotería y horario</b> (desde ${DEMO_DESDE}, por hora del sorteo)\n` + con.map(x => `• ${x.hora ? x.hora + ' · ' : ''}${x.nombre}: ${x.pale ? `🎲 ${x.pale} palé${x.pale > 1 ? 's' : ''}` : ''}${x.pale && x.sup ? ' · ' : ''}${x.sup ? `🔗 ${x.sup} en súper palé` : ''}`).join('\n') + `\n\nTotal: ${totP} palés y ${totS} súper palés repartidos entre ${con.length} de ${loterias} loterías jugadas.`;
 }
 async function paleDemoCierre() { // después del cierre del día: lo jugado, lo cobrado y la banca
   if (!yaEnviado('ojo-cierre') || yaEnviado('ojo-demo-cierre')) return;
