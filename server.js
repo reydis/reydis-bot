@@ -1446,7 +1446,7 @@ async function sincronizar() {
     await paso('nuevos-sorteos', notificarNuevosSorteos);
     await paso('aciertos', () => cazarAciertos({ enviar: true }));
     await paso('predicciones', revisarYEnviarPredicciones);
-    await paso('ojo', ojoTick);
+    await paso('ojo', () => ojoTickSeguro(true));
     await paso('vigia-fuentes', vigiaFuentes);
     await paso('jugadas-personales', notificarJugadasPersonales);
     await paso('resumen-radar', enviarResumenRadarDelDia);
@@ -1459,7 +1459,15 @@ async function sincronizar() {
   } catch(e) { console.error('⚠️ Error en sincronizar:', e.message); } finally { sincronizando = false; }
 }
 
-setInterval(sincronizar, 15 * 60 * 1000); 
+setInterval(sincronizar, 15 * 60 * 1000);
+// ⏱️ El Ojo (tickets del día, avisos de hora) corre también cada 2 min por su cuenta; antes solo corría tras cada sincronización (cada 15 min) y los tickets llegaban hasta 14 min tarde. Un candado evita que dos corran a la vez.
+let ojoOcupado = false;
+async function ojoTickSeguro(desdeSync) {
+  if (ojoOcupado || (!desdeSync && sincronizando)) return;
+  ojoOcupado = true;
+  try { await ojoTick(); } finally { ojoOcupado = false; }
+}
+setInterval(() => { ojoTickSeguro(false).catch(e => console.error('⚠️ ojo-tick:', e.message)); }, 2 * 60 * 1000); 
 // ⚡ Carril rápido: cada 2 min, SOLO si hay un sorteo que ya debió salir (últimos 30 min) y aún no tiene sus números
 setInterval(() => {
   const ahora = minutosActualesRD();
@@ -5284,7 +5292,7 @@ function retoSueltos(filas) {
   return { hits, slots };
 }
 // ── 🎯 RETO QUINIELA (demo aparte): 1 número del Radar en cada lotería de la lista, RD$1 c/u, tope RD$8/día, fondo RD$25. Paga 60/8/4 por RD$1 (1.º/2.º/3.º) ──
-const RETOQ = { banca: 25, apuesta: 1, pagos: [60, 8, 4], tope: 8 };
+const RETOQ = { banca: 2025, /* 25 iniciales + RD$2,000 añadidos el 24 dic 2026 */ apuesta: 1, pagos: [60, 8, 4], tope: 8 };
 function retoQCierreMin(cfg) { const s = sorteosOjo()[cfg.k], m = cfg.cierra ? horaTextoAMinutos(cfg.cierra) : (s ? horaTextoAMinutos(horaDeHoy(cfg.k, s.hora)) : null); return m === null ? null : m - RETO.margen; }
 function retoQParse(f) { const [n = '', l = '', a = ''] = String(f.numeros || '').split('|'); return { num: n === '' ? null : Number(n), claves: l.split(',').filter(Boolean), avisados: new Set(a.split(';').filter(Boolean)) }; }
 const retoQPago = p => [...p.avisados].reduce((s, k) => s + (RETOQ.pagos[+String(k).split(':')[1]] || 0) * RETOQ.apuesta, 0);
