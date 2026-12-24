@@ -4785,6 +4785,7 @@ async function ojoTick() {
     const pk = ANG_PICKS_HOY.fecha === fechaRD() ? ANG_PICKS_HOY.pick : null;
     if (pk && minutosActualesRD() < ANG_TEST.desde * 60 + 30) { await paleAngArmar(pk); await superAngArmar(pk); }
   } catch (e) { console.error('⚠️ demo-anguila:', e.response ? JSON.stringify(e.response.data).slice(0, 200) : e.message); }
+  try { await asupTick(vig.radarReal); } catch (e) { console.error('⚠️ proyecto-anguila:', e.response ? JSON.stringify(e.response.data).slice(0, 200) : e.message); }
   try { await retoLiquidar(); await retoArmar(vig.radarReal); await retoQLiquidar(); await retoQArmar(vig.radarReal); } catch (e) { console.error('⚠️ reto-leidsa:', e.response ? JSON.stringify(e.response.data).slice(0, 200) : e.message); }
   try { await superCompraAviso(vig.radarReal); } catch (e) { console.error('⚠️ aviso súper palé:', e.message); }
 
@@ -6343,6 +6344,93 @@ app.post('/api/telegram-webhook', async (req, res) => {
     }
   } catch (e) { console.error('⚠️ comando de Telegram:', e.message); }
 });
+
+
+// ── 🅰️ PROYECTO ANGUILA SÚPER (24 dic 2026): dos tickets de Súper Palé por separado, para medir cada día su desempeño.
+// Estrategia RADAR (los 5 números del Radar, ticket de la mañana) y estrategia ANGUILA (los 5 de Anguila, ticket de las 12:05).
+// Cada ticket compra TODAS las parejas de loterías donde al menos una es Anguila (Anguila con cada otra lotería y Anguila con Anguila), con las 10 parejas de números.
+// Banca demo RD$10,000 cada uno. Gana RD$3,000 por RD$1 si cada número sale de 1ra en las dos loterías. Todo va a su propio chat (ANGUILA_CHAT_ID) o, si no existe, al Ojo.
+const ASUP = { banca: 10000, apuesta: 1, pago: 3000, desde: '2026-12-24',
+  vars: { radar: { origen: 'asup-radar', serie: 'AR', nombre: 'RADAR', titulo: 'PROYECTO ANGUILA · RADAR', etiqueta: 'NÚMEROS · RADAR DEL DÍA', icono: '📡' },
+          anguila: { origen: 'asup-ang', serie: 'AN', nombre: 'ANGUILA', titulo: 'PROYECTO ANGUILA · ANGUILA', etiqueta: 'NÚMEROS · ANGUILA AM', icono: '🅰️' } } };
+const asupEsAng = k => /^anguila_/.test(k) || ANGUILAS_PALE.includes(k);
+function asupPares(claves) { const o = []; for (let i = 0; i < claves.length; i++) for (let j = i + 1; j < claves.length; j++) if (asupEsAng(claves[i]) || asupEsAng(claves[j])) o.push([claves[i], claves[j]]); return o; }
+const asupBoletos = claves => asupPares(claves).length * 10 * ASUP.apuesta;
+async function anguilaEnviar(texto) { // chat propio "Proyecto Anguila"; sin configurar, va al Ojo
+  const id = process.env.ANGUILA_CHAT_ID;
+  if (!id) return ojoEnviar(texto);
+  if (!TG_ACTIVO) return;
+  try { await axios.post(`https://api.telegram.org/bot${TG_TOKEN}/sendMessage`, { chat_id: id, text: texto, parse_mode: 'HTML', disable_web_page_preview: true }, { timeout: 8000 }); } catch (e) { console.error('⚠️ anguila-enviar:', e.message); }
+}
+const asupParse = f => { const [n = '', l = '', a = ''] = String(f.numeros || '').split('|'); return { nums: n.split(',').filter(Boolean).map(Number), claves: l.split(',').filter(Boolean), avisados: new Set(a.split(';').filter(Boolean)) }; };
+function asupHits(nums, claves, fuente) {
+  const prim = {}; for (const k of claves) { const s = fuente[k]; if (s && s.numeros && s.numeros.length >= 3) prim[k] = +s.numeros[0]; }
+  const hits = [];
+  for (const [ka, kb] of asupPares(claves)) {
+    if (!(ka in prim) || !(kb in prim)) continue;
+    const u = prim[ka], v = prim[kb];
+    if (u !== v && nums.includes(u) && nums.includes(v)) { const [x, y] = [ka, kb].sort(); hits.push({ u, v, ka, kb, key: `${f2o(Math.min(u, v))}-${f2o(Math.max(u, v))}@${x}+${y}` }); }
+  }
+  return hits;
+}
+async function asupSaldo(v) {
+  const r = await axios.get(sbTickets(`?origen=eq.${v.origen}&fecha=gte.${ASUP.desde}&select=id,fecha,numeros,revisado,aciertos,pago&order=id.asc&limit=5000`), { headers: SB_HEADERS(), timeout: 15000 });
+  let jugado = 0, cobrado = 0;
+  for (const f of r.data) { jugado += asupBoletos(asupParse(f).claves); cobrado += Number(f.pago) || 0; }
+  return { filas: r.data, jugado, cobrado, saldo: ASUP.banca - jugado + cobrado };
+}
+async function asupArmar(v, nums) {
+  const hoy = fechaRD(), etq = 'asup-ticket-' + v.origen;
+  if (hoy < ASUP.desde || yaEnviado(etq) || !nums || nums.length < 5) return;
+  const pend = ojoPendientes(); if (pend.length < 2) return;
+  const sd = await asupSaldo(v);
+  if (sd.filas.some(x => x.fecha === hoy)) { await marcarEnviado(etq); return; }
+  const claves = pend.map(p => p.clave), pares = asupPares(claves).length, costo = pares * 10 * ASUP.apuesta;
+  if (!pares || costo > sd.saldo) { await marcarEnviado(etq); if (!yaEnviado('asup-fin-' + v.origen) && sd.saldo < costo) { await marcarEnviado('asup-fin-' + v.origen); await anguilaEnviar(`🏁 <b>Se acabó la banca del Proyecto Anguila · ${v.nombre}</b>\n${asupTexto(v, sd)}`); } return; }
+  try {
+    await axios.post(sbTickets(), [{ chat_id: 0, juego: 'super-pale', numeros: `${nums.join(',')}|${claves.join(',')}|`, fecha: hoy, metodo: 'dia', origen: v.origen }], { headers: { ...SB_HEADERS(), Prefer: 'return=minimal' }, timeout: 15000 });
+  } catch (e) { console.error('⚠️ asup:', e.response ? JSON.stringify(e.response.data).slice(0, 200) : e.message); return; }
+  await marcarEnviado(etq);
+  await anguilaEnviar(rcTicketDemo({ juego: 'SÚPER PALÉ', serie: v.serie, titulo: v.titulo, etiqueta: v.etiqueta, radar: nums, jug: pend, detalle: [`${pares} PARES DE LOTERÍAS x 10`, rcDer(`${(pares * 10).toLocaleString('en-US')} BOLETOS x RD$${ASUP.apuesta}`, dinero(costo)), 'CADA ANGUILA CON TODAS', 'Y ANGUILA CON ANGUILA'], costo, antes: sd.saldo, despues: sd.saldo - costo, paga: ['GANA SI CADA NÚMERO SALE', 'DE 1ra EN LAS DOS LOTERÍAS', rcDer('PAGA POR RD$1:', dinero(ASUP.pago))] }));
+}
+async function asupLiquidar(v) {
+  const sd = await asupSaldo(v), hoy = fechaRD(), premios = []; let cambio = false;
+  for (const f of sd.filas.filter(x => !x.revisado)) {
+    const fuente = sorteosOjoDia(f.fecha); if (!fuente) continue;
+    const p = asupParse(f), hits = asupHits(p.nums, p.claves, fuente), nuevos = hits.filter(h => !p.avisados.has(h.key));
+    const completo = f.fecha < hoy || p.claves.every(k => fuente[k] && fuente[k].numeros && fuente[k].numeros.length >= 3);
+    if (!nuevos.length && !completo) continue;
+    nuevos.forEach(h => p.avisados.add(h.key));
+    const nombre = k => (fuente[k] && fuente[k].nombre) || k;
+    await axios.patch(sbTickets(`?id=eq.${f.id}`), { numeros: `${p.nums.join(',')}|${p.claves.join(',')}|${[...p.avisados].join(';')}`, aciertos: p.avisados.size, pago: p.avisados.size * ASUP.pago * ASUP.apuesta, ...(completo ? { revisado: true } : {}) }, { headers: { ...SB_HEADERS(), Prefer: 'return=minimal' }, timeout: 15000 });
+    cambio = true;
+    for (const h of nuevos) premios.push({ lineas: [rcDer('PAREJA', h.key.split('@')[0]), 'LOTERÍAS (1ra de cada una)', ' ' + nombre(h.ka), ' ' + nombre(h.kb)], premio: ASUP.pago * ASUP.apuesta });
+  }
+  if (!cambio) return;
+  const nuevo = await asupSaldo(v);
+  if (premios.length) await anguilaEnviar(rcPremio('ANGUILA SÚPER · ' + v.nombre, premios, nuevo.saldo));
+}
+function asupTexto(v, sd) {
+  const dias = sd.filas.map(f => ({ f: f.fecha, jug: asupBoletos(asupParse(f).claves), cob: Number(f.pago) || 0, hits: f.aciertos || 0, pend: !f.revisado })).sort((a, b) => (a.f < b.f ? 1 : -1)).slice(0, 7);
+  const hits = sd.filas.reduce((s, x) => s + (x.aciertos || 0), 0);
+  return `Jugado ${dinero(sd.jugado)} · cobrado ${dinero(sd.cobrado)} → <b>${signoRD(sd.cobrado - sd.jugado)}</b>\n🏦 Banca: <b>${dinero(sd.saldo)}</b> (empezó con ${dinero(ASUP.banca)})\n🔗 Súper palés que salieron: <b>${hits}</b> en ${sd.filas.length} día${sd.filas.length === 1 ? '' : 's'} jugado${sd.filas.length === 1 ? '' : 's'}\n\n` + dias.map(d => `• ${d.f}: jugó ${dinero(d.jug)} · cobró ${dinero(d.cob)} (${d.hits} acierto${d.hits === 1 ? '' : 's'})${d.pend ? ' · en juego' : ''}`).join('\n');
+}
+async function asupCierre(v) {
+  const etq = 'asup-cierre-' + v.origen;
+  if (!yaEnviado('ojo-cierre') || yaEnviado(etq)) return;
+  const hoy = fechaRD(), sd = await asupSaldo(v), f = sd.filas.find(x => x.fecha === hoy); if (!f) return;
+  await marcarEnviado(etq);
+  const jug = asupBoletos(asupParse(f).claves), cob = Number(f.pago) || 0;
+  await anguilaEnviar(`${v.icono} <b>Proyecto Anguila · ${v.nombre} — cierre de hoy</b>\n\nJugó ${dinero(jug)} (${(jug / 10).toLocaleString('en-US')} pares de loterías) · cobró ${dinero(cob)} → <b>${signoRD(cob - jug)}</b>\n🔗 Súper palés que salieron hoy: <b>${f.aciertos || 0}</b>\n\n🏦 Banca: <b>${dinero(sd.saldo)}</b> · acumulado ${signoRD(sd.cobrado - sd.jugado)}`);
+}
+async function asupTick(radarReal) {
+  const R = ASUP.vars.radar, A = ASUP.vars.anguila;
+  await asupLiquidar(R); await asupLiquidar(A);
+  if (minutosActualesRD() >= OJO.minManana) await asupArmar(R, radarReal);
+  const pk = ANG_PICKS_HOY.fecha === fechaRD() ? ANG_PICKS_HOY.pick : null;
+  if (pk && minutosActualesRD() < ANG_TEST.desde * 60 + 30) await asupArmar(A, pk);
+  await asupCierre(R); await asupCierre(A);
+}
 
 // ── Protección anti-crash ──────────────────────────────────────────────────
 process.on('uncaughtException', (err) => console.error('⚠️ [uncaughtException]', err.message));
