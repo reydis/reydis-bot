@@ -357,7 +357,7 @@ function pagina({ ruta, titulo, descripcion, cuerpo, indexar = true }) {
 <meta name="google-site-verification" content="6MC7HwNcVNURJxS10NwuWc8ULNkpL6qQSwQKE6moCt8" /><link rel="stylesheet" href="${url('/estilos.css')}?v=${require('crypto').createHash('md5').update(CSS).digest('hex').slice(0,8)}">${ads}<script data-goatcounter="https://reydisradar.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
 </head><body>
 <header class="cab"><div class="in"><a class="logo" href="${url('/')}">Reydis <span>Radar</span></a>
-<nav class="menu"><a href="${url('/')}">Hoy</a><a href="${url('/muro/')}">Muro</a><a href="${url('/jugadas/')}">Jugadas</a><a href="${url('/jugadas2/')}">Jugadas 2</a><a href="${url('/jugadas3/')}">Jugadas 3</a><a href="${url('/jugadas4/')}">Jugadas 4</a><a href="${url('/loto/')}">Loto</a><a href="${url('/pales/')}">Palés</a><a href="${url('/loterias/')}">Loterías</a><a href="${url('/juegos/')}">Kino y más</a><a class="amplio" href="${url('/numeros/')}">Números</a><a class="amplio" href="${url('/repeticiones/')}">Repetidos</a><a class="amplio" href="${url('/resultados/')}">Historial</a><a class="amplio" href="${url('/guias/')}">Guías</a><a class="amplio" href="${url('/como-funciona/')}">Cómo funciona</a><details class="mas estrecho"><summary>Más ▾</summary><div><a href="${url('/numeros/')}">Números</a><a href="${url('/repeticiones/')}">Repetidos</a><a href="${url('/resultados/')}">Historial</a><a href="${url('/guias/')}">Guías</a><a href="${url('/como-funciona/')}">Cómo funciona</a></div></details></nav></div></header>
+<nav class="menu"><a href="${url('/')}">Hoy</a><a href="${url('/muro/')}">Muro</a><a href="${url('/jugadas/')}">Jugadas</a><a href="${url('/jugadas2/')}">Jugadas 2</a><a href="${url('/jugadas3/')}">Jugadas 3</a><a href="${url('/jugadas4/')}">Jugadas 4</a><a href="${url('/loto/')}">Loto</a><a href="${url('/anguila-super/')}">Anguila Súper</a><a href="${url('/pales/')}">Palés</a><a href="${url('/loterias/')}">Loterías</a><a href="${url('/juegos/')}">Kino y más</a><a class="amplio" href="${url('/numeros/')}">Números</a><a class="amplio" href="${url('/repeticiones/')}">Repetidos</a><a class="amplio" href="${url('/resultados/')}">Historial</a><a class="amplio" href="${url('/guias/')}">Guías</a><a class="amplio" href="${url('/como-funciona/')}">Cómo funciona</a><details class="mas estrecho"><summary>Más ▾</summary><div><a href="${url('/numeros/')}">Números</a><a href="${url('/repeticiones/')}">Repetidos</a><a href="${url('/resultados/')}">Historial</a><a href="${url('/guias/')}">Guías</a><a href="${url('/como-funciona/')}">Cómo funciona</a></div></details></nav></div></header>
 <main>${cuerpo}</main>
 <footer><div class="in"><p><strong>${NOMBRE_SITIO}</strong> · Resultados y estadísticas reales de las loterías dominicanas. Vende claridad, no esperanza.</p>
 <p>Los resultados se publican tal como los dan las fuentes; ante cualquier duda, el resultado oficial es el de cada lotería. Las estadísticas describen el pasado y <strong>no predicen</strong> el próximo sorteo. Juega con responsabilidad y solo lo que puedas perder. Solo mayores de 18 años.</p>
@@ -3303,8 +3303,73 @@ ${J3_CSS}
 <p class="leyenda">Es estadística y entretenimiento, con dinero ficticio. No predice el próximo sorteo ni promete ganancias.</p>`;
   return pagina({ ruta: '/loto/', titulo: `Loto Leidsa demo | ${NOMBRE_SITIO}`, descripcion: 'Seguimiento con dinero ficticio del Loto de Leidsa: 2 líneas de RD$50 cada miércoles y sábado.', indexar: true, cuerpo });
 }
+// 🅰️ Página «Anguila Súper»: dos tickets de Súper Palé (estrategia Radar y estrategia Anguila), cada Anguila con todas las loterías, banca demo RD$10,000 c/u (tabla tickets: origen asup-radar y asup-ang)
+const AS_DESDE = '2026-12-24', AS_BANCA = 10000, AS_PAGO = 3000;
+async function leerTicketsAnguilaSuper() {
+  if (DEMO) return [
+    { id: 1, origen: 'asup-radar', fecha: '2026-12-24', numeros: '65,77,24,69,50|anguila_m,laprimera,loteka,ang_19,nacional|65-77@ang_19+loteka', revisado: true, aciertos: 1, pago: 3000 },
+    { id: 2, origen: 'asup-ang', fecha: '2026-12-24', numeros: '97,39,16,26,73|laprimera,loteka,ang_19,nacional|', revisado: true, aciertos: 0, pago: 0 },
+    { id: 3, origen: 'asup-radar', fecha: '2026-12-25', numeros: '9,77,90,24,55|anguila_m,laprimera,loteka,ang_19,nacional|', revisado: false, aciertos: 0, pago: 0 },
+  ];
+  const out = [];
+  for (let off = 0; off < 20000; off += 1000) {
+    const r = await fetch(`${SUPABASE_URL}/rest/v1/tickets?origen=in.(asup-radar,asup-ang)&fecha=gte.${AS_DESDE}&select=id,origen,fecha,numeros,revisado,aciertos,pago&order=id.asc&limit=1000&offset=${off}`, { headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` } });
+    if (!r.ok) throw new Error('tickets anguila-super HTTP ' + r.status);
+    const j = await r.json(); out.push(...j); if (j.length < 1000) break;
+  }
+  return out;
+}
+function paginaAnguilaSuper(tk) {
+  const rd = n => 'RD$' + Number(n).toLocaleString('en-US', { maximumFractionDigits: 0 });
+  const signo = n => (n >= 0 ? '+' : '−') + rd(Math.abs(n));
+  const esAng = k => /^anguila_/.test(k) || /^ang_\d+$/.test(k);
+  const nombreLot = k => {
+    const m = /^ang_(\d+)$/.exec(k); if (m) { const h = +m[1]; return `Anguila ${h % 12 || 12}:00 ${h < 12 ? 'AM' : 'PM'}`; }
+    const fijo = { anguila_m: 'Anguila Mañana', anguila_t: 'Anguila 1:00 PM', anguila_n: 'Anguila 6:00 PM', anguila_nn: 'Anguila 9:00 PM' }; if (fijo[k]) return fijo[k];
+    return ((LOTERIAS.find(l => l.clave === k) || {}).nombre) || k;
+  };
+  const parse = f => { const [n = '', l = '', a = ''] = String(f.numeros || '').split('|'); return { nums: n.split(',').filter(Boolean).map(Number), claves: l.split(',').filter(Boolean), hits: a.split(';').filter(Boolean) }; };
+  const pares = claves => { let c = 0; for (let i = 0; i < claves.length; i++) for (let j = i + 1; j < claves.length; j++) if (esAng(claves[i]) || esAng(claves[j])) c++; return c; };
+  const mets = [['asup-radar', '📡 Estrategia Radar', '#fbbf24', 'Los 5 números del Radar, boleto de la mañana.'], ['asup-ang', '🅰️ Estrategia Anguila', '#22d3ee', 'Los 5 números del método Anguila, boleto de las 12:05 PM.']];
+  const R = {};
+  for (const [o] of mets) {
+    const filas = tk.filter(x => x.origen === o).sort((a, b) => (a.fecha < b.fecha ? -1 : a.fecha > b.fecha ? 1 : a.id - b.id));
+    let jug = 0, cob = 0, aci = 0, esp = 0;
+    for (const f of filas) { const p = parse(f), pr = pares(p.claves); jug += pr * 10; cob += Number(f.pago) || 0; aci += f.aciertos || 0; esp += pr * 0.002; }
+    R[o] = { filas, jug, cob, aci, esp, saldo: AS_BANCA - jug + cob };
+  }
+  const tarjeta = ([o, nom, col, desc]) => {
+    const x = R[o], pc = x.jug ? Math.round(100 * x.cob / x.jug) : 0;
+    return `<div class="j3-m" style="--c:${col}"><div class="t">${esc(nom)}</div><small>${esc(desc)}</small><div style="margin:10px 0">Jugado <strong>${rd(x.jug)}</strong> · cobrado <strong>${rd(x.cob)}</strong> → <strong>${signo(x.cob - x.jug)}</strong></div><div>🏦 Banca: <strong>${rd(Math.max(0, x.saldo))}</strong> <small>(empezó con ${rd(AS_BANCA)})</small></div><div style="margin-top:8px">🔗 Súper palés que salieron: <strong>${x.aci}</strong> <small>· por puro azar se esperaban ${x.esp.toFixed(1)}</small></div><div style="margin-top:8px"><small>Devolvió ${x.jug ? pc + '%' : '—'} de lo jugado. El puro azar devuelve cerca de 60%.</small></div></div>`;
+  };
+  const fechas = [...new Set(tk.map(f => f.fecha))].sort().reverse();
+  const porDia = fechas.slice(0, 30).map(fe => {
+    const celda = o => {
+      const f = tk.find(x => x.origen === o && x.fecha === fe); if (!f) return '<td><small class="leyenda">sin ticket</small></td>';
+      const p = parse(f), pr = pares(p.claves), j = pr * 10, c = Number(f.pago) || 0;
+      const det = p.hits.map(h => { const [par, lots] = h.split('@'); const [a, b] = (lots || '').split('+'); return `<div><strong>${esc(par)}</strong> <small>${esc(nombreLot(a))} + ${esc(nombreLot(b))}</small></div>`; }).join('');
+      return `<td><div>${pr} pares · <strong>${f.aciertos || 0}</strong> acierto${(f.aciertos || 0) === 1 ? '' : 's'} · ${f.revisado ? signo(c - j) : '<small class="leyenda">en juego</small>'}</div>${det}</td>`;
+    };
+    return `<tr><td>${esc(fechaMini(fe))}</td>${celda('asup-radar')}${celda('asup-ang')}</tr>`;
+  }).join('');
+  const cuerpo = `<section class="hero"><h1>🅰️ Anguila Súper · demo</h1>
+<p class="sub">Dos tickets de Súper Palé con dinero ficticio, uno con los números del Radar y otro con los del método Anguila. Cada ticket compra todas las parejas de loterías donde al menos una es Anguila: cada Anguila con cada otra lotería, y cada Anguila con las demás Anguilas. <strong>No es una ventaja</strong>: se mide cada día y se publica lo que salga.</p></section>
+${J3_CSS}
+<div class="j3-grid">${mets.map(tarjeta).join('')}</div>
+<h2>Día por día</h2>
+<div class="tabla"><table><tr><th>Día</th><th>📡 Radar</th><th>🅰️ Anguila</th></tr>${porDia || '<tr><td colspan="3">Todavía sin días jugados.</td></tr>'}</table></div>
+<h2>Las reglas, fijas</h2>
+<ul><li>Cada ticket juega las 10 parejas de sus 5 números en cada pareja de loterías. El del Radar se arma por la mañana y compra hasta 180 parejas de loterías (RD$1,800); el de Anguila se arma a las 12:05 PM con las loterías que quedan.</li>
+<li>Gana RD$3,000 por RD$1 si cada número de la pareja sale de 1ra en una de las dos loterías. Es el pago de referencia; el real depende de la banca.</li>
+<li>Cada ticket empieza con RD$10,000 ficticios y se detiene cuando ya no alcanza para el ticket del día.</li>
+<li>Las reglas no se cambian durante la prueba.</li></ul>
+<h2>Qué esperar</h2>
+<p>Con 5 números y dos loterías al azar, una pareja concreta de loterías da un Súper Palé 2 veces de cada 1,000. Un ticket de 180 parejas debería dar unos 0.36 súper palés al día, y devolver más o menos 60 de cada 100 jugados. Si el marcador se parece a eso, no hay ventaja; si se separa de eso durante semanas, vale la pena mirarlo con calma.</p>
+<p class="leyenda">Es estadística y entretenimiento, con dinero ficticio. No predice el próximo sorteo ni promete ganancias.</p>`;
+  return pagina({ ruta: '/anguila-super/', titulo: `Anguila Súper · demo de Súper Palé | ${NOMBRE_SITIO}`, descripcion: 'Seguimiento diario con dinero ficticio de dos tickets de Súper Palé, con los números del Radar y del método Anguila.', indexar: true, cuerpo });
+}
 // 🎯 Página «Jugadas 4 · Reto Leidsa»: dos retos demo con RD$25 cada uno (tabla tickets: origen reto-leidsa y reto-quiniela)
-const J4_DESDE = '2026-12-16', J4_BANCA = 25, J4_DIAS = 15;
+const J4_DESDE = '2026-12-16', J4_BANCA = 2025, J4_DIAS = 15;
 async function leerTicketsReto() {
   if (DEMO) {
     const cl = 'laprimera,lotedom,suerte,real_t,gana_mas,laprimera_n,loteka,nacional', f = [];
@@ -3343,7 +3408,7 @@ function paginaJugadas4(tk, dias) {
   }
   const fechas = [...new Set(tk.map(f => f.fecha))].sort(), ultima = fechas[fechas.length - 1];
   const nDia = ultima ? Math.max(1, Math.round((Date.parse(ultima) - Date.parse(J4_DESDE)) / 864e5) + 1) : 0;
-  const diaHtml = `<div class="j3-dia"><div><div class="gran">${nDia ? 'Día ' + nDia : 'Empieza el 16 dic'}</div><small>de ${J4_DIAS} para evaluar</small></div><div class="barra"><i><b style="width:${Math.min(100, Math.round(100 * nDia / J4_DIAS))}%"></b></i><small>2 retos · RD$25 cada uno · RD$8 al día como máximo</small></div></div>`;
+  const diaHtml = `<div class="j3-dia"><div><div class="gran">${nDia ? 'Día ' + nDia : 'Empieza el 16 dic'}</div><small>de ${J4_DIAS} para evaluar</small></div><div class="barra"><i><b style="width:${Math.min(100, Math.round(100 * nDia / J4_DIAS))}%"></b></i><small>2 retos · RD$2,025 cada uno (25 + 2,000 añadidos el 24 dic) · RD$8 al día como máximo</small></div></div>`;
   const panel = ([o, nom, col]) => {
     const f = R[o].filas.find(x => x.fecha === ultima); if (!f) return `<div class="j3-m" style="--c:${col}"><div class="t">${esc(nom)}</div><small>Sin boleto todavía.</small></div>`;
     const p = parse(f), balls = p.nums.map(n => `<span class="mn si">${f2(n)}</span>`).join(' ');
@@ -3365,7 +3430,7 @@ function paginaJugadas4(tk, dias) {
     return `<tr><td>${esc(fechaMini(fe))}</td><td>${c('reto-leidsa')}</td><td>${c('reto-quiniela')}</td></tr>`;
   }).join('');
   const cuerpo = `<section class="hero"><h1>🎯 Jugadas 4 · Reto Leidsa</h1>
-<p class="sub">Dos retos demo que juegan con las reglas de Leidsa en línea: Súper Palé «lotería + Leidsa» y Quiniela, con poquito dinero ficticio (RD$25 cada uno, máximo RD$8 al día). Sirve para medir con datos reales cuánto devuelve esta forma de jugar. <strong>No es una ventaja</strong>: se mide y se publica lo que salga.</p></section>
+<p class="sub">Dos retos demo que juegan con las reglas de Leidsa en línea: Súper Palé «lotería + Leidsa» y Quiniela, con dinero ficticio (RD$2,025 cada uno: RD$25 de inicio y RD$2,000 añadidos el 24 dic; máximo RD$8 al día). Sirve para medir con datos reales cuánto devuelve esta forma de jugar. <strong>No es una ventaja</strong>: se mide y se publica lo que salga.</p></section>
 ${J3_CSS}
 ${diaHtml}
 <h2>🎯 Boletos de hoy</h2>
@@ -3384,7 +3449,7 @@ ${diaHtml}
 <h2>Qué decía la prueba hacia atrás</h2>
 <p>Antes de empezar se probaron 680 días con varias formas de elegir los 2 números (Radar, Anguila, los más frecuentes de Leidsa, atrasados y otros). Ninguna le ganó al azar, y ninguna lotería mostró ventaja. Lo que sí cambia el resultado es el juego: la Quiniela devuelve más que el Súper Palé, aunque paga menos por acierto.</p>
 <p class="leyenda">Es estadística y entretenimiento, con dinero ficticio. No predice el próximo sorteo ni promete ganancias.</p>`;
-  return pagina({ ruta: '/jugadas4/', titulo: `Jugadas 4 · Reto Leidsa | ${NOMBRE_SITIO}`, descripcion: 'Dos retos demo con las reglas de Leidsa en línea: Súper Palé «lotería + Leidsa» y Quiniela, con RD$25 ficticios cada uno.', indexar: true, cuerpo });
+  return pagina({ ruta: '/jugadas4/', titulo: `Jugadas 4 · Reto Leidsa | ${NOMBRE_SITIO}`, descripcion: 'Dos retos demo con las reglas de Leidsa en línea: Súper Palé «lotería + Leidsa» y Quiniela, con RD$2,025 ficticios cada uno.', indexar: true, cuerpo });
 }
 
 // 💰 Página privada /fondos/ (sin enlace, noindex): todos los fondos juntos, con lo jugado, lo cobrado y lo que queda en cada uno
@@ -3550,6 +3615,7 @@ async function main() {
   escribir(path.join('/aciertos/', 'index.html'), paginaAciertos(dias)); // privada
   { let tj3 = []; try { tj3 = await leerTicketsJ3(); } catch (e) { console.log('[J3] no pude leer los tickets:', e.message); } try { guardar('/jugadas3/', paginaJugadas3(tj3, dias)); } catch (e) { console.log('[J3] página no generada:', e.message); } } // vista previa privada
   { let tlt = []; try { tlt = await leerTicketsLoto(); } catch (e) { console.log('[LT] no pude leer los tickets:', e.message); } try { guardar('/loto/', paginaLoto(tlt, dias)); } catch (e) { console.log('[LT] página no generada:', e.message); } }
+  { let tas = []; try { tas = await leerTicketsAnguilaSuper(); } catch (e) { console.log('[AS] no pude leer los tickets:', e.message); } try { guardar('/anguila-super/', paginaAnguilaSuper(tas)); } catch (e) { console.log('[AS] no pude armar la página:', e.message); } }
   { let tj4 = []; try { tj4 = await leerTicketsReto(); } catch (e) { console.log('[J4] no pude leer los tickets:', e.message); } try { guardar('/jugadas4/', paginaJugadas4(tj4, dias)); } catch (e) { console.log('[J4] página no generada:', e.message); } }
   { let tkf = []; try { tkf = await leerTicketsFondos(); } catch (e) { console.log('[FONDOS] no pude leer los tickets:', e.message); } try { escribir(path.join('/fondos/', 'index.html'), paginaFondos(dias, tkf)); } catch (e) { console.log('[FONDOS] página no generada:', e.message); } } // privada
   escribir(path.join('/sesgos/', 'index.html'), paginaSesgos(dias)); // privada: sin enlace, noindex y fuera del sitemap // privada: sin enlace, noindex y fuera del sitemap
