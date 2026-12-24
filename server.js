@@ -5175,7 +5175,7 @@ async function superAngSaldo() {
 // Fondo demo RD$25 (el mismo balance real que tiene en Leidsa). Se guarda en tickets (origen 'reto-leidsa', una fila por día: números|loterías|aciertos ya avisados).
 // ⚠️ La lista RETO.loterias y sus horas de cierre se editan aquí: 'cierra' (opcional, ej. '1:30 PM') manda sobre la hora del sorteo. Quita o agrega según lo que muestre Leidsa en línea.
 const RETO = {
-  banca: 25, apuesta: 1, pago: 3000, tope: 8, desde: '2026-12-16', margen: 5, numeros: 2,
+  banca: 2025, /* 25 iniciales + RD$2,000 añadidos el 24 dic 2026 */ apuesta: 1, pago: 3000, tope: 8, desde: '2026-12-16', margen: 5, numeros: 2,
   loterias: [{ k: 'laprimera' }, { k: 'lotedom' }, { k: 'suerte' }, { k: 'real_t' }, { k: 'gana_mas' }, { k: 'laprimera_n' }, { k: 'loteka' }, { k: 'nacional' }]
 };
 function retoFmt(m) { const h = Math.floor(m / 60), mm = String(m % 60).padStart(2, '0'); return `${h % 12 || 12}:${mm} ${h < 12 ? 'AM' : 'PM'}`; }
