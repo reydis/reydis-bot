@@ -4413,7 +4413,7 @@ async function ojoPostSorteo(nuevos) {
     for (const kb of Object.keys(sorteosOjo())) {
       if (kb === ka || (nuevasClaves.has(kb) && kb < ka)) continue; // si las dos son nuevas, se avisa una sola vez
       const y = prim1(kb);
-      if (y !== null && y !== x && vig.todos.includes(y)) supLin.push(`🔗✅ <b>SÚPER PALÉ ${f2o(x)}-${f2o(y)}</b>: 1ra de ${sorteosOjo()[ka].nombre} + 1ra de ${sorteosOjo()[kb].nombre}`);
+      if (y !== null && y !== x && vig.todos.includes(y)) supLin.push(`🔗✅ <b>SÚPER PALÉ · números ${f2o(x)} y ${f2o(y)}</b>: 1ra de ${sorteosOjo()[ka].nombre} + 1ra de ${sorteosOjo()[kb].nombre}`);
     }
   }
   if (supLin.length) partes.push(supLin.join('\n'));
@@ -4640,7 +4640,7 @@ async function kinoDiaExtra() {
   try { await axios.post(sbTickets(), [{ chat_id: TG_CHAT_IDS[0], juego: 'superkino', numeros: nums.join(','), fecha: hoy, metodo: 'dia', origen: 'kino-personal' }], { headers: { ...SB_HEADERS(), Prefer: 'return=minimal' }, timeout: 15000 }); }
   catch (e) { console.error('⚠️ kino-dia:', e.response ? JSON.stringify(e.response.data).slice(0, 200) : e.message); return; }
   await marcarEnviado('kino-dia|' + hoy);
-  await ojoEnviar(`🎰 <b>Ticket extra del Súper Kino de hoy</b> (${horaKinoDe(hoy)})\nMétodo nuevo: los números que ya salieron en las quinielas de hoy.\n\n` + rcKino(hoy, [{ metodo: 'numeros del dia', numeros: nums }]) + `\n<i>Es un ticket más (RD$${KINO_TICKET.precio}). Mañana te digo cuántos acertó, junto a los otros 4. /kinohistorial</i>`);
+  await ojoEnviar(`🎰 <b>Ticket extra del Súper Kino de hoy</b> (${horaKinoDe(hoy)})\nMétodo nuevo: los números que ya salieron en las quinielas de hoy.\n\n` + rcKino(hoy, [{ metodo: 'numeros del dia', numeros: nums }]) + `\n<i>Es un ticket más (RD$${KINO_TICKET.precio}). Cuando salga el sorteo te digo cuántos acertó, junto a los otros 4. /kinohistorial</i>`);
 }
 // ── 🔺 JUGADAS 3 DEMO (desde 13 dic 2026): torneo de 60 días con 3 números ──
 // 4 boletos de 3 números (Radar, Anguila, Calientes de las 8, Azar como control). Cada uno juega Palé (3 parejas), Súper Palé (3 parejas) y Tripleta (1 tripleta)
@@ -4814,8 +4814,10 @@ async function ojoTick() {
     const espera = vig.todos.length * ojoAzar(hechos);
     const palesOk = ojoPares(vig.todos, sal).filter(p => p.juntos.length);
     const lin = vig.todos.map(n => `${(sal[n] || []).length ? '✅' : '▫️'} <b>${f2o(n)}</b>: ${(sal[n] || []).length ? `${sal[n].length}× — ${ojoDonde(sal[n], true)}` : 'no salió hoy'}`);
-    let av = ''; try { const f = await ojoLeer(`?fecha=eq.${hoy}&evaluado=eq.true&select=salio,esperado`); if (f.length) av = `\n👁 Avisos de hoy: <b>${f.filter(x => x.salio).length} de ${f.length}</b> salieron después (azar ≈ ${f.reduce((s, x) => s + Number(x.esperado || 0), 0).toFixed(1)})`; } catch (e) {}
-    await ojoEnviar(`🌙 <b>OJO — cierre del día</b> ${hoy}\n\n${lin.join('\n')}\n\nSalieron <b>${salieron.length} de ${vig.todos.length}</b>\n🎲 Palés completos: ${palesOk.length ? palesOk.map(p => `<b>${f2o(p.a)}-${f2o(p.b)}</b> en ${p.juntos.map(x => x.nombre).join(', ')}`).join(' · ') : 'ninguno'}`);
+    let av = ''; try { const f = await ojoLeer(`?fecha=eq.${hoy}&evaluado=eq.true&select=salio,esperado`); if (f.length) av = `\n👁 Avisos de hoy: <b>${f.filter(x => x.salio).length} de ${f.length}</b> salieron después`; } catch (e) {}
+    const prim1c = [], supOk = []; for (const [k, S] of Object.entries(sorteosOjo())) { if (S && S.numeros && S.numeros.length >= 3 && ojoDesdeCorte(k, S) && vig.todos.includes(+S.numeros[0])) prim1c.push({ n: +S.numeros[0], nombre: S.nombre }); }
+    for (let i = 0; i < prim1c.length; i++) for (let j = i + 1; j < prim1c.length; j++) if (prim1c[i].n !== prim1c[j].n) supOk.push(`<b>${f2o(prim1c[i].n)}-${f2o(prim1c[j].n)}</b> (${prim1c[i].nombre} + ${prim1c[j].nombre})`);
+    await ojoEnviar(`🌙 <b>OJO — cierre del día</b> ${hoy}\n\n${lin.join('\n')}\n\nSalieron <b>${salieron.length} de ${vig.todos.length}</b>\n🎲 Palés completos: ${palesOk.length ? palesOk.map(p => `<b>${f2o(p.a)}-${f2o(p.b)}</b> en ${p.juntos.map(x => x.nombre).join(', ')}`).join(' · ') : 'ninguno'}\n🔗 Súper palés completos: ${supOk.length ? supOk.join(' · ') : 'ninguno'}`);
   }
   try { await paleDemoCierre(); } catch (e) { console.error('⚠️ demo-cierre:', e.message); }
   try { await superDemoCierre(); } catch (e) { console.error('⚠️ super-cierre:', e.message); }
@@ -5210,7 +5212,7 @@ async function retoArmar(radar) {
   if (sd.filas.some(x => x.fecha === hoy)) { await marcarEnviado('reto-ticket'); return; }
   const abiertas = RETO.loterias.map(c => ({ k: c.k, cierre: retoCierreMin(c) })).filter(p => p.cierre !== null && p.cierre > ahora).sort((a, b) => a.cierre - b.cierre);
   const k = Math.min(abiertas.length, RETO.tope, Math.floor(sd.saldo / RETO.apuesta));
-  if (k < 1) { await marcarEnviado('reto-ticket'); if (sd.saldo < RETO.apuesta && !yaEnviado('reto-fin')) { await marcarEnviado('reto-fin'); await ojoEnviar(`🏁 <b>Se acabó el fondo del Reto Leidsa</b>\n${retoTexto(sd)}`); } return; }
+  if (k < 1) { await marcarEnviado('reto-ticket'); const ultF = sd.filas.reduce((m, x) => (x.fecha > m ? x.fecha : m), ''), ayerF = new Date(Date.parse(hoy + 'T12:00:00Z') - 864e5).toISOString().slice(0, 10); if (sd.saldo < RETO.apuesta && ultF === ayerF && !yaEnviado('reto-fin')) { await marcarEnviado('reto-fin'); await ojoEnviar(`🏁 <b>Se acabó el fondo del Reto Leidsa</b>\n${retoTexto(sd)}`); } return; }
   const jug = abiertas.slice(0, k), nums = radar.slice(0, RETO.numeros), costo = k * RETO.apuesta, despues = sd.saldo - costo;
   try {
     await axios.post(sbTickets(), [{ chat_id: 0, juego: 'super-pale', numeros: `${nums.join(',')}|${jug.map(p => p.k).join(',')}|`, fecha: hoy, metodo: 'dia', origen: 'reto-leidsa' }], { headers: { ...SB_HEADERS(), Prefer: 'return=minimal' }, timeout: 15000 });
