@@ -6355,7 +6355,7 @@ app.post('/api/telegram-webhook', async (req, res) => {
 // Estrategia RADAR (los 5 números del Radar, ticket de la mañana) y estrategia ANGUILA (los 5 de Anguila, ticket de las 12:05).
 // Cada ticket compra TODAS las parejas de loterías donde al menos una es Anguila (Anguila con cada otra lotería y Anguila con Anguila), con las 10 parejas de números.
 // Banca demo RD$10,000 cada uno. Gana RD$3,000 por RD$1 si cada número sale de 1ra en las dos loterías. Todo va a su propio chat (ANGUILA_CHAT_ID) o, si no existe, al Ojo.
-const ASUP = { banca: 10000, apuesta: 1, pago: 3000, desde: '2026-12-24',
+const ASUP = { banca: 20000, apuesta: 1, pago: 3000, desde: '2026-12-24',
   vars: { radar: { origen: 'asup-radar', serie: 'AR', nombre: 'RADAR', titulo: 'PROYECTO ANGUILA · RADAR', etiqueta: 'NÚMEROS · RADAR DEL DÍA', icono: '📡' },
           anguila: { origen: 'asup-ang', serie: 'AN', nombre: 'ANGUILA', titulo: 'PROYECTO ANGUILA · ANGUILA', etiqueta: 'NÚMEROS · ANGUILA AM', icono: '🅰️' },
           // Variantes "sin Anguila con Anguila": solo cada Anguila con las loterías que NO son Anguila (se mide de las dos formas)
@@ -6412,24 +6412,36 @@ async function asupLiquidar(v) {
     const nombre = k => (fuente[k] && fuente[k].nombre) || k;
     await axios.patch(sbTickets(`?id=eq.${f.id}`), { numeros: `${p.nums.join(',')}|${p.claves.join(',')}|${[...p.avisados].join(';')}`, aciertos: p.avisados.size, pago: p.avisados.size * ASUP.pago * ASUP.apuesta, ...(completo ? { revisado: true } : {}) }, { headers: { ...SB_HEADERS(), Prefer: 'return=minimal' }, timeout: 15000 });
     cambio = true;
-    for (const h of nuevos) premios.push({ lineas: [rcDer('PAREJA', h.key.split('@')[0]), 'LOTERÍAS (1ra de cada una)', ' ' + nombre(h.ka), ' ' + nombre(h.kb)], premio: ASUP.pago * ASUP.apuesta });
+    const lot = (k, n) => { const nm = nombre(k), hr = fuente[k] && fuente[k].hora; return rcDer(` ${f2o(n)} → ${nm}`, hr && !nm.includes(hr) ? hr : ''); };
+    for (const h of nuevos) premios.push({ lineas: [rcDer('SÚPER PALÉ', h.key.split('@')[0]), '1ra DE CADA LOTERÍA:', lot(h.ka, h.u), lot(h.kb, h.v)], premio: ASUP.pago * ASUP.apuesta });
   }
   if (!cambio) return;
   const nuevo = await asupSaldo(v);
-  if (premios.length) await anguilaEnviar(rcPremio('ANGUILA SÚPER · ' + v.nombre, premios, nuevo.saldo));
+  if (premios.length) await anguilaEnviar(rcPremio('ANGUILA SÚPER · ' + v.nombre.replace(/ \(.*\)/, '') + (v.sinAA ? ' 2' : ''), premios, nuevo.saldo));
 }
 function asupTexto(v, sd) {
   const dias = sd.filas.map(f => ({ f: f.fecha, jug: asupBoletos(asupParse(f).claves, v.sinAA), cob: Number(f.pago) || 0, hits: f.aciertos || 0, pend: !f.revisado })).sort((a, b) => (a.f < b.f ? 1 : -1)).slice(0, 7);
   const hits = sd.filas.reduce((s, x) => s + (x.aciertos || 0), 0);
   return `Jugado ${dinero(sd.jugado)} · cobrado ${dinero(sd.cobrado)} → <b>${signoRD(sd.cobrado - sd.jugado)}</b>\n🏦 Banca: <b>${dinero(sd.saldo)}</b> (empezó con ${dinero(ASUP.banca)})\n🔗 Súper palés que salieron: <b>${hits}</b> en ${sd.filas.length} día${sd.filas.length === 1 ? '' : 's'} jugado${sd.filas.length === 1 ? '' : 's'}\n\n` + dias.map(d => `• ${d.f}: jugó ${dinero(d.jug)} · cobró ${dinero(d.cob)} (${d.hits} acierto${d.hits === 1 ? '' : 's'})${d.pend ? ' · en juego' : ''}`).join('\n');
 }
-async function asupCierre(v) {
-  const etq = 'asup-cierre-' + v.origen;
+async function asupCierreTodos() { // cierre de la noche: compara los 4 tickets en un solo mensaje
+  const etq = 'asup-cierre-todos';
   if (!yaEnviado('ojo-cierre') || yaEnviado(etq)) return;
-  const hoy = fechaRD(), sd = await asupSaldo(v), f = sd.filas.find(x => x.fecha === hoy); if (!f) return;
+  const hoy = fechaRD(), filas = [];
+  for (const v of Object.values(ASUP.vars)) { const sd = await asupSaldo(v), f = sd.filas.find(x => x.fecha === hoy); filas.push({ v, sd, f }); }
+  if (!filas.some(x => x.f)) return;
   await marcarEnviado(etq);
-  const jug = asupBoletos(asupParse(f).claves, v.sinAA), cob = Number(f.pago) || 0;
-  await anguilaEnviar(`${v.icono} <b>Proyecto Anguila · ${v.nombre} — cierre de hoy</b>\n\nJugó ${dinero(jug)} (${(jug / 10).toLocaleString('en-US')} pares de loterías) · cobró ${dinero(cob)} → <b>${signoRD(cob - jug)}</b>\n🔗 Súper palés que salieron hoy: <b>${f.aciertos || 0}</b>\n\n🏦 Banca: <b>${dinero(sd.saldo)}</b> · acumulado ${signoRD(sd.cobrado - sd.jugado)}`);
+  const L = [`🅰️ <b>Proyecto Anguila — cierre de hoy</b>`, ''];
+  let mejor = null;
+  for (const { v, sd, f } of filas) {
+    const acum = sd.cobrado - sd.jugado;
+    if (!f) { L.push(`${v.icono} <b>${v.nombre}</b>\n   Sin ticket hoy · banca ${dinero(sd.saldo)} · acumulado ${signoRD(acum)}`, ''); continue; }
+    const jug = asupBoletos(asupParse(f).claves, v.sinAA), cob = Number(f.pago) || 0, dia = cob - jug;
+    if (!mejor || dia > mejor.dia) mejor = { v, dia };
+    L.push(`${v.icono} <b>${v.nombre}</b>\n   Jugó ${dinero(jug)} · cobró ${dinero(cob)} → <b>${signoRD(dia)}</b> · súper palés hoy: ${f.aciertos || 0}\n   🏦 Banca ${dinero(sd.saldo)} · acumulado ${signoRD(acum)}`, '');
+  }
+  if (mejor) L.push(mejor.dia > 0 ? `🏆 Mejor de hoy: <b>${mejor.v.nombre}</b> (${signoRD(mejor.dia)})` : `Hoy ninguno ganó: el que menos perdió fue <b>${mejor.v.nombre}</b> (${signoRD(mejor.dia)})`);
+  await anguilaEnviar(L.join('\n'));
 }
 async function asupTick(radarReal) {
   const { radar, radar2, anguila, anguila2 } = ASUP.vars;
@@ -6437,7 +6449,7 @@ async function asupTick(radarReal) {
   if (minutosActualesRD() >= OJO.minManana) { await asupArmar(radar, radarReal); await asupArmar(radar2, radarReal); }
   const pk = ANG_PICKS_HOY.fecha === fechaRD() ? ANG_PICKS_HOY.pick : null;
   if (pk && minutosActualesRD() < ANG_TEST.desde * 60 + 30) { await asupArmar(anguila, pk); await asupArmar(anguila2, pk); }
-  for (const v of [radar, radar2, anguila, anguila2]) await asupCierre(v);
+  await asupCierreTodos();
 }
 
 // ── Protección anti-crash ──────────────────────────────────────────────────

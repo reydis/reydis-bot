@@ -3304,7 +3304,7 @@ ${J3_CSS}
   return pagina({ ruta: '/loto/', titulo: `Loto Leidsa demo | ${NOMBRE_SITIO}`, descripcion: 'Seguimiento con dinero ficticio del Loto de Leidsa: 2 líneas de RD$50 cada miércoles y sábado.', indexar: true, cuerpo });
 }
 // 🅰️ Página «Anguila Súper»: dos tickets de Súper Palé (estrategia Radar y estrategia Anguila), cada Anguila con todas las loterías, banca demo RD$10,000 c/u (tabla tickets: origen asup-radar y asup-ang)
-const AS_DESDE = '2026-12-24', AS_BANCA = 10000, AS_PAGO = 3000;
+const AS_DESDE = '2026-12-24', AS_BANCA = 20000, AS_PAGO = 3000;
 async function leerTicketsAnguilaSuper() {
   if (DEMO) return [
     { id: 1, origen: 'asup-radar', fecha: '2026-12-24', numeros: '65,77,24,69,50|anguila_m,laprimera,loteka,ang_19,nacional|65-77@ang_19+loteka', revisado: true, aciertos: 1, pago: 3000 },
@@ -3376,7 +3376,7 @@ ${J3_CSS}<h2>Las cuatro formas, lado a lado</h2><div class="tabla"><table><tr><t
 <h2>Las reglas, fijas</h2>
 <ul><li>Cada ticket juega las 10 parejas de sus 5 números en cada pareja de loterías con al menos una Anguila: hasta 180 parejas por RD$1,800 el del Radar (armado por la mañana); el de Anguila se arma a las 12:05 PM con las loterías que quedan. Las versiones «sin Anguila con Anguila» dejan fuera las parejas de dos Anguilas: hasta 144 parejas por RD$1,440.</li>
 <li>Gana RD$3,000 por RD$1 si cada número de la pareja sale de 1ra en una de las dos loterías. Es el pago de referencia; el real depende de la banca.</li>
-<li>Cada ticket empieza con RD$10,000 ficticios y se detiene cuando ya no alcanza para el ticket del día. Las reglas no se cambian durante la prueba.</li></ul>
+<li>Cada ticket empieza con RD$20,000 ficticios y se detiene cuando ya no alcanza para el ticket del día. Las reglas no se cambian durante la prueba.</li></ul>
 <h2>Qué esperar</h2>
 <p>Con 5 números y dos loterías al azar, una pareja concreta de loterías da un Súper Palé 2 veces de cada 1,000. Un ticket de 180 parejas debería dar unos 0.36 súper palés al día y devolver cerca de 60 de cada 100 jugados. Si el marcador se parece a eso, no hay ventaja; si se separa durante semanas, vale mirarlo con calma.</p>
 ${avisoHonesto()}
