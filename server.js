@@ -6333,6 +6333,11 @@ app.post('/api/telegram-webhook', async (req, res) => {
 
     if (comando === '/start') {
       await axios.post(`https://api.telegram.org/bot${TG_TOKEN}/sendMessage`, { chat_id: chatId, text: `🇩🇴 <b>REYDIS RADAR PRO</b> 📡\n\nTu chat ID: <code>${chatId}</code>`, parse_mode: 'HTML' });
+    } else if (comando === '/proyectoanguila' && [process.env.OJO_CHAT_ID, process.env.ANGUILA_CHAT_ID].filter(Boolean).map(String).includes(String(chatId))) {
+      const id = process.env.ANGUILA_CHAT_ID; let t = `🅰️ <b>Proyecto Anguila</b>\n${id ? `Chat configurado (termina en ${String(id).slice(-4)}). Te mando una prueba allá.` : 'ANGUILA_CHAT_ID NO está configurado: los tickets llegan al Ojo.'}`;
+      try { for (const v of [ASUP.vars.radar, ASUP.vars.anguila]) { const sd = await asupSaldo(v); t += `\n${v.icono} ${v.nombre}: ${sd.filas.length} día${sd.filas.length === 1 ? '' : 's'} jugado${sd.filas.length === 1 ? '' : 's'} · banca ${dinero(sd.saldo)}`; } } catch (e) { t += '\n(no pude leer los tickets: ' + e.message + ')'; }
+      await axios.post(`https://api.telegram.org/bot${TG_TOKEN}/sendMessage`, { chat_id: chatId, text: t, parse_mode: 'HTML' });
+      if (id) await anguilaEnviar('🅰️ <b>Proyecto Anguila</b>: prueba de conexión ✅\nAquí llegarán los dos tickets de Súper Palé (Radar y Anguila), los premios y el cierre del día.');
     } else if (comando === '/hoy') {
       await axios.post(`https://api.telegram.org/bot${TG_TOKEN}/sendMessage`, { chat_id: chatId, text: `🇩🇴 <b>RESULTADOS</b> — ${fechaRD()}\n\nConsulta la web para ver en tiempo real.`, parse_mode: 'HTML' });
     } else if (['/ojo', '/kino', '/kinohistorial', '/auditoria', '/cruce', '/donde', '/demo', '/reto', '/prueba', '/metodo', '/historial', '/ok', '/cancelar', '/jugado', '/virtual'].includes(comando) && process.env.OJO_CHAT_ID && String(chatId) === String(process.env.OJO_CHAT_ID)) {
