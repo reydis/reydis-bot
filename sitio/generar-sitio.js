@@ -2836,6 +2836,8 @@ function analisisCruceEspeciales(dias) {
     'Los 3 números de las quinielas de ayer': (d, corte, i) => { const o = new Set(); const a = dias[i - 1]; if (!a) return o; for (const n of Object.values(a.quinielas)) n.forEach(v => o.add(v)); return o; },
     'Solo EE. UU. de hoy: los 3 números de Florida Día y New York Tarde': (d, corte) => { const o = new Set(); for (const k of US_DIA) { const n = d.quinielas[k]; if (n && hora[k] != null && hora[k] < corte) n.forEach(v => o.add(v)); } return o; },
     'Solo EE. UU. de hoy: los 1.os premios de Florida Día y New York Tarde': (d, corte) => { const o = new Set(); for (const k of US_DIA) { const n = d.quinielas[k]; if (n && hora[k] != null && hora[k] < corte) o.add(n[0]); } return o; },
+    'Método Anguila: los 5 números de las 12:05 PM (de las Anguila de la mañana)': (d) => { const pts = new Map(); let n = 0; for (const [h, v] of Object.entries(d.angH || {})) { if (+h >= 12 || !v || v.length < 3) continue; n++; v.slice(0, 3).forEach((x, i) => pts.set(Number(x), (pts.get(Number(x)) || 0) + [60, 8, 4][i])); } if (n < 3) return new Set(); return new Set([...pts.entries()].sort((x, y) => y[1] - x[1]).slice(0, 5).map(x => x[0])); },
+    'Los 3 números de las Anguila de la mañana (antes de las 12:00)': (d) => { const o = new Set(); for (const [h, v] of Object.entries(d.angH || {})) if (+h < 12 && v) v.slice(0, 3).forEach(x => o.add(Number(x))); return o; },
     'Solo EE. UU. de ayer: los 3 números de Florida y New York (día y noche)': (d, corte, i) => { const o = new Set(); const a = dias[i - 1]; if (!a) return o; for (const k of US_TODAS) { const n = a.quinielas[k]; if (n) n.forEach(v => o.add(v)); } return o; }
   };
   for (const J of JUEGOS) {
