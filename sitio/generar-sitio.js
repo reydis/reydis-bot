@@ -2825,6 +2825,14 @@ function analisisCruceEspeciales(dias) {
     { nombre: 'Loto 5 (La Primera, 7:00 PM)', corte: 19 * 60, R: 38, k: 5, datos: porFecha(jL5, 5, 38) },
     { nombre: 'Súper Kino TV (8:55 PM, 84 bolas)', corte: 20 * 60 + 55, R: 84, k: 20, datos: porFecha(jK, 20, 84, '2026-09-20') }
   ];
+  // Resto de los juegos especiales: la hora de corte es la de cada sorteo (los domingos Leidsa sortea más temprano) y el rango sale de las reglas del juego
+  const EXTRA_J = [{ nom: 'Loto de Leidsa', ok: n => /^loto$/i.test(n.trim()), k: 6, lo: 1, hi: 40 }, { nom: 'Loto Pool Real', ok: n => /loto ?pool.*real/i.test(n), k: 4, lo: 0, hi: 99 }, { nom: 'Loto Pool Leidsa', ok: n => /loto ?pool/i.test(n) && !/real/i.test(n), k: 5, lo: 1, hi: 31 }, { nom: 'Pega 3 Más', ok: n => /pega ?3/i.test(n), k: 3, lo: 0, hi: 50 }, { nom: 'Mega Chance', ok: n => /mega ?chance/i.test(n), k: 5, lo: 0, hi: 99 }, { nom: 'Quemaito', ok: n => /quemaito/i.test(n), k: 1, lo: 0, hi: 99 }];
+  for (const e of EXTRA_J) {
+    const j = juegos.find(x => e.ok(String(x.nombre || ''))); if (!j) continue;
+    const datos = new Map(), cortes = new Map();
+    for (const x of j.sorteos) { const n = (x.numeros || []).slice(0, e.k).map(Number); const c = horaMin(x.o && x.o.hora) ?? horaMin(j.hora); if (c == null || n.length !== e.k || !n.every(v => Number.isInteger(v) && v >= e.lo && v <= e.hi) || new Set(n).size !== e.k) continue; datos.set(x.fecha, n); cortes.set(x.fecha, c); }
+    JUEGOS.push({ nombre: e.nom, cortes, lo: e.lo, hi: e.hi, R: e.hi - e.lo + 1, k: e.k, datos });
+  }
   const idx = new Map(dias.map((d, i) => [d.fecha, i]));
   const Phi = z => { const t = 1 / (1 + 0.2316419 * Math.abs(z)), d = 0.3989423 * Math.exp(-z * z / 2), q = d * t * (0.3193815 + t * (-0.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274)))); return z > 0 ? 1 - q : q; };
   const US_DIA = ['florida_d', 'new_york_t'], US_TODAS = ['florida_d', 'new_york_t', 'florida_n', 'new_york_n'];
@@ -2845,7 +2853,7 @@ function analisisCruceEspeciales(dias) {
       let H = 0, M = 0, E = 0, V = 0, n = 0, diasConHit = 0, esperaDias = 0;
       for (const [fecha, sale] of J.datos) {
         const i = idx.get(fecha); if (i === undefined) continue;
-        const d = dias[i], S = [...f(d, J.corte, i)].filter(v => v >= 1 && v <= J.R), m = S.length;
+        const d = dias[i], S = [...f(d, J.cortes ? J.cortes.get(fecha) : J.corte, i)].filter(v => v >= (J.lo ?? 1) && v <= (J.hi ?? J.R)), m = S.length;
         if (!m) continue;
         const h = S.filter(v => sale.includes(v)).length, p = m / J.R;
         H += h; M += m; E += J.k * p; V += J.k * p * (1 - p) * (J.R - J.k) / (J.R - 1); n++; if (h > 0) diasConHit++;
@@ -2858,13 +2866,13 @@ function analisisCruceEspeciales(dias) {
     }
   }
   if (!filas.length) return { html: '', logs: logs.length ? logs : ['sin datos suficientes'] };
-  const umbral = 0.05 / filas.length, hallazgos = filas.filter(r => r.pz < umbral).length;
-  const html = `<h2>🔗 ¿Los números que salen en el día salen en el Loto 5 y el Súper Kino?</h2>
+  const umbral = 0.05 / filas.length, hallazgos = filas.filter(r => r.pz < umbral).length; let zCrit = 2; while (2 * (1 - Phi(zCrit)) > umbral && zCrit < 6) zCrit += 0.01;
+  const html = `<h2>🔗 ¿Los números que salen en el día salen en el Loto 5, el Súper Kino y los demás juegos especiales?</h2>
 <p>Para cada día juntamos los números que ya habían salido en las quinielas <strong>antes</strong> del sorteo (solo las loterías que sortean antes) y miramos cuántos de ellos salieron esa noche. Lo comparamos con lo que pasaría por puro azar (cuentas exactas, sin simulación).</p>
 <div class="tabla"><table><tr><th>Sorteo</th><th>Números que miramos</th><th>Días</th><th>Aciertos</th><th>Esperado por azar</th><th>De cada 100 números, salen</th><th>Días con al menos 1</th><th>z</th></tr>
 ${filas.map(r => `<tr><td>${esc(r.juego)}</td><td>${esc(r.conjunto)}</td><td>${r.n}</td><td>${r.H}</td><td>${r.E.toFixed(1)}</td><td>${r.tasa.toFixed(1)} <small class="leyenda">(azar ${r.tasaEsp.toFixed(1)})</small></td><td>${r.dh.toFixed(0)}% <small class="leyenda">(azar ${r.dhEsp.toFixed(0)}%)</small></td><td>${r.z.toFixed(2)}</td></tr>`).join('\n')}
 </table></div>
-<p class="leyenda">Como se miran ${filas.length} combinaciones a la vez, solo contaría un resultado con z mayor a unos 2.7 (o menor a −2.7). ${hallazgos ? `<strong>${hallazgos} combinación(es) lo pasaron: hay que vigilarlas hacia adelante.</strong>` : '<strong>Ninguna lo pasa: los números del día no ayudan a adivinar el Loto 5 ni el Kino.</strong>'}</p>`;
+<p class="leyenda">Como se miran ${filas.length} combinaciones a la vez, solo contaría un resultado con z mayor a unos ${zCrit.toFixed(1)} (o menor a −${zCrit.toFixed(1)}). ${hallazgos ? `<strong>${hallazgos} combinación(es) lo pasaron: hay que vigilarlas hacia adelante.</strong>` : '<strong>Ninguna lo pasa: los números del día no ayudan a adivinar los juegos especiales.</strong>'}</p>`;
   return { html, logs };
 }
 
