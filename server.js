@@ -4283,10 +4283,30 @@ function ojoPares(nums, sal) {
   }
   return out;
 }
+// Cola de envío por chat: un mensaje a la vez, ~1.2 s entre uno y otro, y reintento si Telegram dice "demasiado rápido" (429) o falla un momento.
+// Antes, dos avisos pegados (p. ej. dos tickets que ganan al mismo tiempo) podían perder el segundo.
+const TG_COLAS = new Map();
+function tgEnviarCola(chatId, texto, etiqueta) {
+  const previa = TG_COLAS.get(String(chatId)) || Promise.resolve();
+  const tarea = previa.catch(() => {}).then(async () => {
+    for (let intento = 1; intento <= 4; intento++) {
+      try { await axios.post(`https://api.telegram.org/bot${TG_TOKEN}/sendMessage`, { chat_id: chatId, text: texto, parse_mode: 'HTML', disable_web_page_preview: true }, { timeout: 8000 }); break; }
+      catch (e) {
+        const st = e.response && e.response.status, espera = st === 429 ? ((e.response.data && e.response.data.parameters && e.response.data.parameters.retry_after) || 3) * 1000 + 300 : 1500 * intento;
+        if (intento === 4 || (st && st < 500 && st !== 429)) { console.error(`⚠️ ${etiqueta}:`, e.message); break; }
+        console.error(`⚠️ ${etiqueta} (intento ${intento}, reintento en ${espera} ms):`, e.message);
+        await new Promise(r => setTimeout(r, espera));
+      }
+    }
+    await new Promise(r => setTimeout(r, 1200));
+  });
+  TG_COLAS.set(String(chatId), tarea);
+  return tarea;
+}
 async function ojoEnviar(texto) {
   const dueno = process.env.OJO_CHAT_ID || TG_CHAT_IDS[0]; // grupo privado "OJO" si está configurado
   if (!TG_ACTIVO || !dueno) return;
-  try { await axios.post(`https://api.telegram.org/bot${TG_TOKEN}/sendMessage`, { chat_id: dueno, text: texto, parse_mode: 'HTML', disable_web_page_preview: true }, { timeout: 8000 }); } catch (e) { console.error('⚠️ ojo-enviar:', e.message); }
+  await tgEnviarCola(dueno, texto, 'ojo-enviar');
 }
 async function ojoLeer(q) { // Supabase devuelve máx. 1000 filas por consulta
   const out = [];
@@ -6368,7 +6388,7 @@ async function anguilaEnviar(texto) { // chat propio "Proyecto Anguila"; sin con
   const id = process.env.ANGUILA_CHAT_ID;
   if (!id) return ojoEnviar(texto);
   if (!TG_ACTIVO) return;
-  try { await axios.post(`https://api.telegram.org/bot${TG_TOKEN}/sendMessage`, { chat_id: id, text: texto, parse_mode: 'HTML', disable_web_page_preview: true }, { timeout: 8000 }); } catch (e) { console.error('⚠️ anguila-enviar:', e.message); }
+  await tgEnviarCola(id, texto, 'anguila-enviar');
 }
 const asupParse = f => { const [n = '', l = '', a = ''] = String(f.numeros || '').split('|'); return { nums: n.split(',').filter(Boolean).map(Number), claves: l.split(',').filter(Boolean), avisados: new Set(a.split(';').filter(Boolean)) }; };
 function asupHits(nums, claves, fuente, sinAA) {
