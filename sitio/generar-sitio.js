@@ -2876,6 +2876,48 @@ ${filas.map(r => `<tr><td>${esc(r.juego)}</td><td>${esc(r.conjunto)}</td><td>${r
   return { html, logs };
 }
 
+// 🧪 ¿Dónde salen los Súper Palé? (solo log). Para cada método, cuenta los súper palé del ticket (5 números, todas las parejas de loterías con 1ra)
+// por lotería, contra lo que daría el azar, y prueba hacia adelante si jugar solo unas pocas loterías (elegidas con la primera parte de los datos) mejora algo en la segunda parte.
+function dondeSuper(dias, metodo) {
+  const out = [], ang = metodo === 'anguila', P1 = 20 / 9900;
+  const dd = [];
+  for (let i = ang ? 0 : 30; i < dias.length; i++) {
+    const d = dias[i]; if (Object.keys(d.quinielas).length < 8) continue;
+    const top = ang ? picksAnguilaDia(d) : topN(puntajes(dias, i)); if (!top) continue;
+    const qp = desdeCorte(d.qps, metodo), prim = {};
+    for (const [k, n] of Object.entries(qp)) if (n && n.length >= 3) prim[k] = n[0];
+    const ks = Object.keys(prim); if (ks.length < 4) continue;
+    const T = new Set(top), hits = [];
+    for (let a = 0; a < ks.length; a++) for (let b = a + 1; b < ks.length; b++) { const u = prim[ks[a]], v = prim[ks[b]]; if (u !== v && T.has(u) && T.has(v)) hits.push([ks[a], ks[b]]); }
+    dd.push({ fecha: d.fecha, ks, hits });
+  }
+  if (dd.length < 40) return [`[DONDE-SUPER ${metodo}] pocos días (${dd.length})`];
+  const por = {}; const aj = k => (por[k] = por[k] || { k, n: 0, h: 0, e: 0 });
+  for (const x of dd) for (const k of x.ks) { const r = aj(k); r.n++; r.e += (x.ks.length - 1) * P1; }
+  for (const x of dd) for (const [a, b] of x.hits) { aj(a).h++; aj(b).h++; }
+  const nom = k => nombreLoteria(k).replace(/ \(.*\)/, '');
+  const filas = Object.values(por).filter(r => r.n >= 40).map(r => ({ ...r, z: (r.h - r.e) / Math.sqrt(r.e || 1) })).sort((p, q) => q.z - p.z);
+  const totH = dd.reduce((s, x) => s + x.hits.length, 0), totE = dd.reduce((s, x) => s + x.ks.length * (x.ks.length - 1) / 2 * P1, 0);
+  out.push(`[DONDE-SUPER ${metodo}] ${dd.length} días (${dd[0].fecha} → ${dd[dd.length - 1].fecha}) · súper palés ${totH} vs ${totE.toFixed(1)} esperados por azar · días con al menos uno ${(100 * dd.filter(x => x.hits.length).length / dd.length).toFixed(0)}%`);
+  out.push(`[DONDE-SUPER ${metodo}] más aciertos que el azar: ` + filas.slice(0, 6).map(r => `${nom(r.k)} ${r.h} vs ${r.e.toFixed(1)} (z ${r.z.toFixed(1)})`).join(' · '));
+  out.push(`[DONDE-SUPER ${metodo}] menos aciertos que el azar: ` + filas.slice(-4).reverse().map(r => `${nom(r.k)} ${r.h} vs ${r.e.toFixed(1)} (z ${r.z.toFixed(1)})`).join(' · '));
+  const zMax = filas.length ? filas[0].z : 0;
+  out.push(`[DONDE-SUPER ${metodo}] ${filas.length} loterías comparadas: la mejor llega a z ${zMax.toFixed(2)} (con tantas comparaciones, por azar se llega a z 2 a 3 sin que signifique algo)`);
+  // Hacia adelante: elegir las N loterías con más súper palés en el primer 60% de los días y jugar solo parejas entre ellas en el 40% restante
+  const corte = Math.floor(dd.length * 0.6), ent = dd.slice(0, corte), pru = dd.slice(corte);
+  const cnt = {}; for (const x of ent) for (const [a, b] of x.hits) { cnt[a] = (cnt[a] || 0) + 1; cnt[b] = (cnt[b] || 0) + 1; }
+  const rank = Object.keys(cnt).sort((p, q) => cnt[q] - cnt[p]);
+  const eval_ = (set, dias2) => { let jug = 0, cob = 0, hh = 0; const S = new Set(set); for (const x of dias2) { const ks = x.ks.filter(k => S.has(k)); jug += ks.length * (ks.length - 1) / 2 * 10; for (const [a, b] of x.hits) if (S.has(a) && S.has(b)) { cob += 3000; hh++; } } return { jug, cob, hh }; };
+  for (const N of [4, 6, 8, 12]) {
+    const set = rank.slice(0, N), e = eval_(set, ent), t = eval_(set, pru);
+    // referencia: el azar con ese mismo gasto devuelve cerca de 60%
+    out.push(`[DONDE-SUPER ${metodo}] N=${N} (${set.map(nom).join(', ')}): primer 60% devolvió ${e.jug ? Math.round(100 * e.cob / e.jug) : 0}% (${e.hh} súper palés) · segundo 40% (prueba) jugó RD$${t.jug.toLocaleString('en-US')} cobró RD$${t.cob.toLocaleString('en-US')} → devolvió ${t.jug ? Math.round(100 * t.cob / t.jug) : 0}% (${t.hh} súper palés)`);
+  }
+  const todas = x => x.ks, tt = pru.reduce((s, x) => s + x.ks.length * (x.ks.length - 1) / 2 * 10, 0), tc = pru.reduce((s, x) => s + x.hits.length * 3000, 0);
+  out.push(`[DONDE-SUPER ${metodo}] referencia, jugando todas las loterías en el segundo 40%: jugó RD$${tt.toLocaleString('en-US')} cobró RD$${tc.toLocaleString('en-US')} → devolvió ${tt ? Math.round(100 * tc / tt) : 0}%`);
+  return out;
+}
+
 // 🧪 Backtest privado (solo log): ticket extra del Súper Kino "números del día" con la regla exacta del bot (quinielas de antes de las 8:15 PM, 10 números)
 function backtestKinoDia(dias) {
   const horaMin = h => { const m = /^(\d{1,2}):(\d{2})\s*(AM|PM)$/i.exec(String(h || '').trim()); if (!m) return null; return (parseInt(m[1], 10) % 12 + (m[3].toUpperCase() === 'PM' ? 12 : 0)) * 60 + parseInt(m[2], 10); };
@@ -3542,6 +3584,7 @@ function paginaFondos(dias, tk) {
   } catch (e) { console.log('[BACKTEST] error:', e.message); }
   let loto5Html = ''; try { const a5 = analisisLoto5(dias); loto5Html = a5.html; a5.logs.forEach(l => console.log('[LOTO5] ' + l)); } catch (e) { console.log('[LOTO5] error:', e.message); }
   try { backtestKinoDia(dias).forEach(l => console.log('[KINODIA] ' + l)); } catch (e) { console.log('[KINODIA] error:', e.message); }
+  for (const m of ['radar', 'anguila']) { try { dondeSuper(dias, m).forEach(l => console.log(l)); } catch (e) { console.log('[DONDE-SUPER] error', m, e.message); } }
   let cruceHtml = ''; try { const ac = analisisCruceEspeciales(dias); cruceHtml = ac.html; ac.logs.forEach(l => console.log('[CRUCE] ' + l)); } catch (e) { console.log('[CRUCE] error:', e.message); }
   const cuerpo = `<section class="hero"><h1>💰 Todos los fondos</h1>
 <p class="sub">Página privada de trabajo. Todo es dinero ficticio. Las cifras salen de la base de datos y se actualizan cada vez que se publica el sitio.</p></section>
