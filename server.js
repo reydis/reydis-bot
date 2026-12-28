@@ -6380,10 +6380,18 @@ const ASUP = { banca: 20000, apuesta: 1, pago: 3000, desde: '2026-12-24',
           anguila: { origen: 'asup-ang', serie: 'AN', nombre: 'ANGUILA', titulo: 'PROYECTO ANGUILA · ANGUILA', etiqueta: 'NÚMEROS · ANGUILA AM', icono: '🅰️' },
           // Variantes "sin Anguila con Anguila": solo cada Anguila con las loterías que NO son Anguila (se mide de las dos formas)
           radar2: { origen: 'asup-radar2', serie: 'AR2', nombre: 'RADAR (sin Anguila-Anguila)', titulo: 'PROYECTO ANGUILA · RADAR 2', etiqueta: 'NÚMEROS · RADAR DEL DÍA', icono: '📡', sinAA: true, desde: '2026-12-26' },
-          anguila2: { origen: 'asup-ang2', serie: 'AN2', nombre: 'ANGUILA (sin Anguila-Anguila)', titulo: 'PROYECTO ANGUILA · ANGUILA 2', etiqueta: 'NÚMEROS · ANGUILA AM', icono: '🅰️', sinAA: true, desde: '2026-12-26' } } };
+          anguila2: { origen: 'asup-ang2', serie: 'AN2', nombre: 'ANGUILA (sin Anguila-Anguila)', titulo: 'PROYECTO ANGUILA · ANGUILA 2', etiqueta: 'NÚMEROS · ANGUILA AM', icono: '🅰️', sinAA: true, desde: '2026-12-26' },
+          // Tickets chicos: solo 6 loterías fijas (elegidas el 28 dic con datos históricos), todas las parejas entre ellas, banca RD$3,000
+          radar6: { origen: 'asup-radar6', serie: 'AR6', nombre: 'RADAR 6', titulo: 'PROYECTO ANGUILA · RADAR 6', etiqueta: 'NÚMEROS · RADAR DEL DÍA', icono: '📡', banca: 3000, desde: '2026-12-29', fijas: ['lotedom', 'king_t', 'real_t', 'suerte_t2', 'leidsa', 'nacional'] },
+          anguila6: { origen: 'asup-ang6', serie: 'AN6', nombre: 'ANGUILA 6', titulo: 'PROYECTO ANGUILA · ANGUILA 6', etiqueta: 'NÚMEROS · ANGUILA AM', icono: '🅰️', banca: 3000, desde: '2026-12-29', fijas: ['anguila_t', 'ang_16', 'ang_17', 'anguila_n', 'king_n', 'ang_22'] } } };
 const asupEsAng = k => /^anguila_/.test(k) || ANGUILAS_PALE.includes(k);
-function asupPares(claves, sinAA) { const o = []; for (let i = 0; i < claves.length; i++) for (let j = i + 1; j < claves.length; j++) { const a = asupEsAng(claves[i]), b = asupEsAng(claves[j]); if (sinAA ? (a !== b) : (a || b)) o.push([claves[i], claves[j]]); } return o; }
-const asupBoletos = (claves, sinAA) => asupPares(claves, sinAA).length * 10 * ASUP.apuesta;
+function asupPares(claves, o) { // o = la variante: con "fijas" se juegan todas las parejas entre esas loterías; si no, las que tienen al menos una Anguila (o solo Anguila con no-Anguila si sinAA)
+  const out = [], sinAA = o && o.sinAA, fijas = o && o.fijas;
+  if (fijas) claves = claves.filter(k => fijas.includes(k));
+  for (let i = 0; i < claves.length; i++) for (let j = i + 1; j < claves.length; j++) { const a = asupEsAng(claves[i]), b = asupEsAng(claves[j]); if (fijas || (sinAA ? (a !== b) : (a || b))) out.push([claves[i], claves[j]]); }
+  return out;
+}
+const asupBoletos = (claves, o) => asupPares(claves, o).length * 10 * ASUP.apuesta;
 async function anguilaEnviar(texto) { // chat propio "Proyecto Anguila"; sin configurar, va al Ojo
   const id = process.env.ANGUILA_CHAT_ID;
   if (!id) return ojoEnviar(texto);
@@ -6391,10 +6399,10 @@ async function anguilaEnviar(texto) { // chat propio "Proyecto Anguila"; sin con
   await tgEnviarCola(id, texto, 'anguila-enviar');
 }
 const asupParse = f => { const [n = '', l = '', a = ''] = String(f.numeros || '').split('|'); return { nums: n.split(',').filter(Boolean).map(Number), claves: l.split(',').filter(Boolean), avisados: new Set(a.split(';').filter(Boolean)) }; };
-function asupHits(nums, claves, fuente, sinAA) {
+function asupHits(nums, claves, fuente, opc) {
   const prim = {}; for (const k of claves) { const s = fuente[k]; if (s && s.numeros && s.numeros.length >= 3) prim[k] = +s.numeros[0]; }
   const hits = [];
-  for (const [ka, kb] of asupPares(claves, sinAA)) {
+  for (const [ka, kb] of asupPares(claves, opc)) {
     if (!(ka in prim) || !(kb in prim)) continue;
     const u = prim[ka], v = prim[kb];
     if (u !== v && nums.includes(u) && nums.includes(v)) { const [x, y] = [ka, kb].sort(); hits.push({ u, v, ka, kb, key: `${f2o(Math.min(u, v))}-${f2o(Math.max(u, v))}@${x}+${y}` }); }
@@ -6404,8 +6412,8 @@ function asupHits(nums, claves, fuente, sinAA) {
 async function asupSaldo(v) {
   const r = await axios.get(sbTickets(`?origen=eq.${v.origen}&fecha=gte.${ASUP.desde}&select=id,fecha,numeros,revisado,aciertos,pago&order=id.asc&limit=5000`), { headers: SB_HEADERS(), timeout: 15000 });
   let jugado = 0, cobrado = 0;
-  for (const f of r.data) { jugado += asupBoletos(asupParse(f).claves, v.sinAA); cobrado += Number(f.pago) || 0; }
-  return { filas: r.data, jugado, cobrado, saldo: ASUP.banca - jugado + cobrado };
+  for (const f of r.data) { jugado += asupBoletos(asupParse(f).claves, v); cobrado += Number(f.pago) || 0; }
+  return { filas: r.data, jugado, cobrado, saldo: (v.banca || ASUP.banca) - jugado + cobrado };
 }
 async function asupArmar(v, nums) {
   const hoy = fechaRD(), etq = 'asup-ticket-' + v.origen;
@@ -6413,19 +6421,20 @@ async function asupArmar(v, nums) {
   const pend = ojoPendientes(); if (pend.length < 2) return;
   const sd = await asupSaldo(v);
   if (sd.filas.some(x => x.fecha === hoy)) { await marcarEnviado(etq); return; }
-  const claves = pend.map(p => p.clave), pares = asupPares(claves, v.sinAA).length, costo = pares * 10 * ASUP.apuesta;
+  const pendV = v.fijas ? pend.filter(p => v.fijas.includes(p.clave)) : pend;
+  const claves = pendV.map(p => p.clave), pares = asupPares(claves, v).length, costo = pares * 10 * ASUP.apuesta;
   if (!pares || costo > sd.saldo) { await marcarEnviado(etq); if (!yaEnviado('asup-fin-' + v.origen) && sd.saldo < costo) { await marcarEnviado('asup-fin-' + v.origen); await anguilaEnviar(`🏁 <b>Se acabó la banca del Proyecto Anguila · ${v.nombre}</b>\n${asupTexto(v, sd)}`); } return; }
   try {
     await axios.post(sbTickets(), [{ chat_id: 0, juego: 'super-pale', numeros: `${nums.join(',')}|${claves.join(',')}|`, fecha: hoy, metodo: 'dia', origen: v.origen }], { headers: { ...SB_HEADERS(), Prefer: 'return=minimal' }, timeout: 15000 });
   } catch (e) { console.error('⚠️ asup:', e.response ? JSON.stringify(e.response.data).slice(0, 200) : e.message); return; }
   await marcarEnviado(etq);
-  await anguilaEnviar(rcTicketDemo({ juego: 'SÚPER PALÉ', serie: v.serie, titulo: v.titulo, etiqueta: v.etiqueta, radar: nums, jug: pend, detalle: [`${pares} PARES DE LOTERÍAS x 10`, rcDer(`${(pares * 10).toLocaleString('en-US')} BOLETOS x RD$${ASUP.apuesta}`, dinero(costo)), ...(v.sinAA ? ['CADA ANGUILA CON LAS LOTERÍAS', 'QUE NO SON ANGUILA'] : ['CADA ANGUILA CON TODAS', 'Y ANGUILA CON ANGUILA'])], costo, antes: sd.saldo, despues: sd.saldo - costo, paga: ['GANA SI CADA NÚMERO SALE', 'DE 1ra EN LAS DOS LOTERÍAS', rcDer('PAGA POR RD$1:', dinero(ASUP.pago))] }));
+  await anguilaEnviar(rcTicketDemo({ juego: 'SÚPER PALÉ', serie: v.serie, titulo: v.titulo, etiqueta: v.etiqueta, radar: nums, jug: pendV, detalle: [`${pares} PARES DE LOTERÍAS x 10`, rcDer(`${(pares * 10).toLocaleString('en-US')} BOLETOS x RD$${ASUP.apuesta}`, dinero(costo)), ...(v.fijas ? [`TODAS LAS PAREJAS ENTRE LAS ${claves.length}`] : v.sinAA ? ['CADA ANGUILA CON LAS LOTERÍAS', 'QUE NO SON ANGUILA'] : ['CADA ANGUILA CON TODAS', 'Y ANGUILA CON ANGUILA'])], costo, antes: sd.saldo, despues: sd.saldo - costo, paga: ['GANA SI CADA NÚMERO SALE', 'DE 1ra EN LAS DOS LOTERÍAS', rcDer('PAGA POR RD$1:', dinero(ASUP.pago))] }));
 }
 async function asupLiquidar(v) {
   const sd = await asupSaldo(v), hoy = fechaRD(), premios = []; let cambio = false;
   for (const f of sd.filas.filter(x => !x.revisado)) {
     const fuente = sorteosOjoDia(f.fecha); if (!fuente) continue;
-    const p = asupParse(f), hits = asupHits(p.nums, p.claves, fuente, v.sinAA), nuevos = hits.filter(h => !p.avisados.has(h.key));
+    const p = asupParse(f), hits = asupHits(p.nums, p.claves, fuente, v), nuevos = hits.filter(h => !p.avisados.has(h.key));
     const completo = f.fecha < hoy || p.claves.every(k => fuente[k] && fuente[k].numeros && fuente[k].numeros.length >= 3);
     if (!nuevos.length && !completo) continue;
     nuevos.forEach(h => p.avisados.add(h.key));
@@ -6440,11 +6449,11 @@ async function asupLiquidar(v) {
   if (premios.length) await anguilaEnviar(rcPremio('ANGUILA SÚPER · ' + v.nombre.replace(/ \(.*\)/, '') + (v.sinAA ? ' 2' : ''), premios, nuevo.saldo));
 }
 function asupTexto(v, sd) {
-  const dias = sd.filas.map(f => ({ f: f.fecha, jug: asupBoletos(asupParse(f).claves, v.sinAA), cob: Number(f.pago) || 0, hits: f.aciertos || 0, pend: !f.revisado })).sort((a, b) => (a.f < b.f ? 1 : -1)).slice(0, 7);
+  const dias = sd.filas.map(f => ({ f: f.fecha, jug: asupBoletos(asupParse(f).claves, v), cob: Number(f.pago) || 0, hits: f.aciertos || 0, pend: !f.revisado })).sort((a, b) => (a.f < b.f ? 1 : -1)).slice(0, 7);
   const hits = sd.filas.reduce((s, x) => s + (x.aciertos || 0), 0);
-  return `Jugado ${dinero(sd.jugado)} · cobrado ${dinero(sd.cobrado)} → <b>${signoRD(sd.cobrado - sd.jugado)}</b>\n🏦 Banca: <b>${dinero(sd.saldo)}</b> (empezó con ${dinero(ASUP.banca)})\n🔗 Súper palés que salieron: <b>${hits}</b> en ${sd.filas.length} día${sd.filas.length === 1 ? '' : 's'} jugado${sd.filas.length === 1 ? '' : 's'}\n\n` + dias.map(d => `• ${d.f}: jugó ${dinero(d.jug)} · cobró ${dinero(d.cob)} (${d.hits} acierto${d.hits === 1 ? '' : 's'})${d.pend ? ' · en juego' : ''}`).join('\n');
+  return `Jugado ${dinero(sd.jugado)} · cobrado ${dinero(sd.cobrado)} → <b>${signoRD(sd.cobrado - sd.jugado)}</b>\n🏦 Banca: <b>${dinero(sd.saldo)}</b> (empezó con ${dinero(v.banca || ASUP.banca)})\n🔗 Súper palés que salieron: <b>${hits}</b> en ${sd.filas.length} día${sd.filas.length === 1 ? '' : 's'} jugado${sd.filas.length === 1 ? '' : 's'}\n\n` + dias.map(d => `• ${d.f}: jugó ${dinero(d.jug)} · cobró ${dinero(d.cob)} (${d.hits} acierto${d.hits === 1 ? '' : 's'})${d.pend ? ' · en juego' : ''}`).join('\n');
 }
-async function asupCierreTodos() { // cierre de la noche: compara los 4 tickets en un solo mensaje
+async function asupCierreTodos() { // cierre de la noche: compara todos los tickets en un solo mensaje
   const etq = 'asup-cierre-todos';
   if (!yaEnviado('ojo-cierre') || yaEnviado(etq)) return;
   const hoy = fechaRD(), filas = [];
@@ -6455,8 +6464,9 @@ async function asupCierreTodos() { // cierre de la noche: compara los 4 tickets 
   let mejor = null;
   for (const { v, sd, f } of filas) {
     const acum = sd.cobrado - sd.jugado;
+    if (!f && hoy < (v.desde || ASUP.desde)) continue;
     if (!f) { L.push(`${v.icono} <b>${v.nombre}</b>\n   Sin ticket hoy · banca ${dinero(sd.saldo)} · acumulado ${signoRD(acum)}`, ''); continue; }
-    const jug = asupBoletos(asupParse(f).claves, v.sinAA), cob = Number(f.pago) || 0, dia = cob - jug;
+    const jug = asupBoletos(asupParse(f).claves, v), cob = Number(f.pago) || 0, dia = cob - jug;
     if (!mejor || dia > mejor.dia) mejor = { v, dia };
     L.push(`${v.icono} <b>${v.nombre}</b>\n   Jugó ${dinero(jug)} · cobró ${dinero(cob)} → <b>${signoRD(dia)}</b> · súper palés hoy: ${f.aciertos || 0}\n   🏦 Banca ${dinero(sd.saldo)} · acumulado ${signoRD(acum)}`, '');
   }
@@ -6464,11 +6474,11 @@ async function asupCierreTodos() { // cierre de la noche: compara los 4 tickets 
   await anguilaEnviar(L.join('\n'));
 }
 async function asupTick(radarReal) {
-  const { radar, radar2, anguila, anguila2 } = ASUP.vars;
-  for (const v of [radar, radar2, anguila, anguila2]) await asupLiquidar(v);
-  if (minutosActualesRD() >= OJO.minManana) { await asupArmar(radar, radarReal); await asupArmar(radar2, radarReal); }
+  const { radar, radar2, anguila, anguila2, radar6, anguila6 } = ASUP.vars;
+  for (const v of Object.values(ASUP.vars)) await asupLiquidar(v);
+  if (minutosActualesRD() >= OJO.minManana) { await asupArmar(radar, radarReal); await asupArmar(radar2, radarReal); await asupArmar(radar6, radarReal); }
   const pk = ANG_PICKS_HOY.fecha === fechaRD() ? ANG_PICKS_HOY.pick : null;
-  if (pk && minutosActualesRD() < ANG_TEST.desde * 60 + 30) { await asupArmar(anguila, pk); await asupArmar(anguila2, pk); }
+  if (pk && minutosActualesRD() < ANG_TEST.desde * 60 + 30) { await asupArmar(anguila, pk); await asupArmar(anguila2, pk); await asupArmar(anguila6, pk); }
   await asupCierreTodos();
 }
 
