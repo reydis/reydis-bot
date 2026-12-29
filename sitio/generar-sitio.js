@@ -341,7 +341,7 @@ a.boton{transition:transform .15s,filter .15s,box-shadow .15s}a.boton:hover{tran
 @media(max-width:560px){.heroR{padding-top:16px}.heroR h1{font-size:1.18rem;margin:.4em 0 .5em}.heroR .vivo{font-size:.74rem;padding:4px 10px}}
 @media(min-width:900px){.hr-panel{padding:26px 34px 20px}.hr-bolas{max-width:820px;margin:0 auto}.hr-cab strong{font-size:1.3rem}}
 .dtabs{display:flex;gap:8px;margin:18px 0 12px;flex-wrap:wrap}.dtabs button{font:inherit;font-weight:700;cursor:pointer;color:var(--suave);background:var(--panel2);border:1px solid var(--borde);border-radius:999px;padding:8px 18px;transition:all .15s}.dtabs button:hover{color:#fff;border-color:#4a6fc0}.dtabs button.on{color:#03150e;background:linear-gradient(135deg,#6ee7b7,#22d3ee);border-color:transparent;box-shadow:0 6px 18px -6px rgba(34,211,238,.6)}.dpan[hidden]{display:none}
-.tarjeta{position:relative}.tarjeta[hidden]{display:none}.filtros{margin:14px 0 4px}.ftr-chips{display:flex;gap:8px;flex-wrap:wrap}.ftr-q{width:100%;max-width:420px;margin-top:10px;background:var(--panel2);border:1px solid var(--borde);border-radius:12px;padding:10px 14px;color:var(--texto);font:inherit}.ftr-q:focus{outline:2px solid var(--acento)}.ftr-no{display:none!important}.tarjeta .fav{position:absolute;top:6px;right:6px;width:30px;height:30px;border:0;border-radius:50%;background:transparent;color:var(--suave);font-size:1.2rem;line-height:1;cursor:pointer;padding:0}.tarjeta .fav:hover{color:var(--ojo);background:rgba(251,191,36,.12)}.tarjeta.esfav{border-color:rgba(251,191,36,.55);box-shadow:0 0 18px -6px rgba(251,191,36,.5)}.tarjeta.esfav .fav{color:var(--ojo)}.tarjeta h3{padding-right:26px}.dtabs .dfav{margin-left:auto;font:inherit;font-weight:700;cursor:pointer;color:var(--ojo);background:rgba(251,191,36,.1);border:1px solid rgba(251,191,36,.45);border-radius:999px;padding:8px 14px}.dtabs .dfav.on{color:#1a1200;background:var(--ojo)}.dtabs .dfav[hidden]{display:none}
+.tarjeta{position:relative}.tarjeta[hidden]{display:none}.filtros{margin:14px 0 4px}.ftr-chips{display:flex;gap:8px;flex-wrap:wrap}.ftr-q{width:100%;max-width:420px;margin-top:10px;background:var(--panel2);border:1px solid var(--borde);border-radius:12px;padding:10px 14px;color:var(--texto);font:inherit}.ftr-q:focus{outline:2px solid var(--acento)}.ftr-no{display:none!important}.tarjeta[data-h]{cursor:pointer}.tarjeta .hist{margin-top:10px;padding-top:8px;border-top:1px dashed var(--borde);font-size:.82rem;text-align:left}.hist .hf{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:3px 0}.hist .hd{color:var(--tenue,#8a93ad);white-space:nowrap}.hist .hn{font-weight:700;white-space:nowrap;font-size:.8rem}.hist .hn b:first-child{color:#f5c542}.hist .hm{display:block;margin-top:6px;color:var(--acento)}.hist-pista{font-size:.75rem;opacity:.7;margin:2px 0 8px}.tarjeta .fav{position:absolute;top:6px;right:6px;width:30px;height:30px;border:0;border-radius:50%;background:transparent;color:var(--suave);font-size:1.2rem;line-height:1;cursor:pointer;padding:0}.tarjeta .fav:hover{color:var(--ojo);background:rgba(251,191,36,.12)}.tarjeta.esfav{border-color:rgba(251,191,36,.55);box-shadow:0 0 18px -6px rgba(251,191,36,.5)}.tarjeta.esfav .fav{color:var(--ojo)}.tarjeta h3{padding-right:26px}.dtabs .dfav{margin-left:auto;font:inherit;font-weight:700;cursor:pointer;color:var(--ojo);background:rgba(251,191,36,.1);border:1px solid rgba(251,191,36,.45);border-radius:999px;padding:8px 14px}.dtabs .dfav.on{color:#1a1200;background:var(--ojo)}.dtabs .dfav[hidden]{display:none}
 .hr-tg{display:block;text-align:center;margin:12px 0 0;padding:10px 14px;border-radius:12px;font-weight:700;font-size:.92rem;color:#fff;text-decoration:none;background:linear-gradient(135deg,#229ed9,#1b7fb8);box-shadow:0 8px 20px -8px rgba(34,158,217,.7)}.hr-tg:hover{filter:brightness(1.1)}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 `;
@@ -1072,13 +1072,13 @@ function paginaInicio(dias, series) {
   const extCard = (d, k, esHoyPanel) => {
     const nums = d && d.ext && d.ext[k];
     const cont = nums ? `<span class="bolas">${nums.map((n, i) => bola(f2(n), ' p' + (i + 1))).join('')}</span>` : (esHoyPanel ? '<span class="pend">Pendiente</span>' : '<span class="pend">Sin resultado guardado</span>');
-    return `<div class="tarjeta"><h3>🌎 ${esc(nomExt(k))}</h3><div class="hora">${esc(horaTxtDe(extHr[k]))}</div><p>${cont}</p></div>`;
+    return `<div class="tarjeta" data-h="${esc(k)}"><h3>🌎 ${esc(nomExt(k))}</h3><div class="hora">${esc(horaTxtDe(extHr[k]))}</div><p>${cont}</p></div>`;
   };
   const tarjetasDe = (d, c, esHoyPanel = false) => LOTERIAS.filter(l => series[l.clave].length).map(l => {
     const nums = d && d.quinielas[l.clave];
     const marc = d ? marcadosRadar(d.fecha, l.clave) : new Set();
     const cont = nums ? `<span class="bolas">${nums.map((n, i) => bola(f2(n), (nums.length === 3 ? ' p' + (i + 1) : '') + claseMarca(d.fecha, l.clave, n) + (c[n] && c[n].length >= 2 ? ' rep' : ''))).join('')}</span>` : (() => { const u = series[l.clave][series[l.clave].length - 1]; return `<span class="pend">Pendiente</span>` + (u ? `<span class="ult">Último (${esc(fechaCorta(u.fecha))}): ${u.nums.map(n => f2(n)).join(' · ')}</span>` : ''); })();
-    return { h: horaNum(horaHoy(l)), html: `<div class="tarjeta" data-k="${esc(l.clave)}"><button type="button" class="fav" aria-label="Marcar ${esc(l.nombre)} como favorita" title="Favorita">☆</button><h3><a href="${url(`/loterias/${l.slug}/`)}">${esc(l.nombre)}</a></h3><div class="hora">${esc(horaHoy(l))}</div><p>${cont}</p></div>` };
+    return { h: horaNum(horaHoy(l)), html: `<div class="tarjeta" data-k="${esc(l.clave)}" data-h="${esc(l.clave)}"><button type="button" class="fav" aria-label="Marcar ${esc(l.nombre)} como favorita" title="Favorita">☆</button><h3><a href="${url(`/loterias/${l.slug}/`)}">${esc(l.nombre)}</a></h3><div class="hora">${esc(horaHoy(l))}</div><p>${cont}</p></div>` };
   }).concat(extClaves.map(k => ({ h: extHr[k], html: extCard(d, k, esHoyPanel) }))).map((x, i) => ({ ...x, i })).sort((x, y) => x.h - y.h || x.i - y.i).map(x => { const f = x.h < 12 ? 0 : x.h < 18 ? 1 : 2; return { f, html: x.html }; }).reduce((o, x) => { if (x.f !== o.f) { o.f = x.f; o.out += `<h3 class="franja">${['🌅 Mañana · hasta las 11:59 AM', '☀️ Tarde · de 12:00 PM a 5:59 PM', '🌙 Noche · de 6:00 PM en adelante'][x.f]}</h3>`; } o.out += x.html; return o; }, { f: -1, out: '' }).out;
   const repsDe = (rep, cuando, marc = new Set()) => rep.length ? `<h2>⚡ Repetidos en varias loterías ${cuando}</h2><div class="tabla"><table><tr><th>Número</th><th>Salió en</th></tr>${rep.map(([n, ks]) => `<tr><td><a href="${url(`/numeros/${f2(n)}/`)}">${bola(f2(n), (marc.has(+n) ? ' ya' : '') + ' rep')}</a></td><td>${ks.map(k => esc(nombre(k))).join(', ')}</td></tr>`).join('')}</table></div>` : '';
 
@@ -1153,7 +1153,7 @@ fb.addEventListener('click',function(){solo=!solo;apply()});apply()})();</script
   // 🔎 Filtros por tipo de lotería + buscador (solo en el navegador; no cambia ningún dato)
   const filtroScript = `<script>(function(){var bar=document.querySelector('.dtabs');if(!bar||!document.querySelector('.rq'))return;
 var box=document.createElement('div');box.className='filtros';
-box.innerHTML='<div class="ftr-chips">'+[['todas','Todas'],['dom','Dominicanas'],['ang','Anguila'],['hai','Haití'],['usa','EE. UU.']].map(function(x,i){return '<button type="button" class="chip" data-c="'+x[0]+'" aria-pressed="'+(i?'false':'true')+'">'+x[1]+'</button>'}).join('')+'</div><input type="search" class="ftr-q" placeholder="🔍 Buscar lotería (ej: Anguila 4PM, Leidsa)" aria-label="Buscar lotería"><p class="leyenda ftr-n" hidden></p>';
+box.innerHTML='<div class="ftr-chips">'+[['todas','Todas'],['dom','Dominicanas'],['ang','Anguila'],['hai','Haití'],['usa','EE. UU.']].map(function(x,i){return '<button type="button" class="chip" data-c="'+x[0]+'" aria-pressed="'+(i?'false':'true')+'">'+x[1]+'</button>'}).join('')+'</div><input type="search" class="ftr-q" placeholder="🔍 Buscar lotería (ej: Anguila 4PM, Leidsa)" aria-label="Buscar lotería"><p class="leyenda ftr-n" hidden></p><p class="hist-pista">💡 Toca una tarjeta para ver sus últimos 14 días.</p>';
 bar.parentNode.insertBefore(box,bar);
 var cat='todas',q='';
 function tipo(t){t=t.toLowerCase();if(/anguil/.test(t))return 'ang';if(/haiti|haití|bolet/.test(t))return 'hai';if(/new york|florida|georgia|new jersey|texas|connecticut|illinois|maryland|massachusetts|pennsylvania|virginia/.test(t))return 'usa';return 'dom'}
@@ -1166,6 +1166,17 @@ if(cat==='todas'&&!q){n.hidden=true}else{n.hidden=false;n.textContent=shown?('Mo
 box.addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('.chip');if(!b)return;cat=b.getAttribute('data-c');box.querySelectorAll('.chip').forEach(function(x){x.setAttribute('aria-pressed',x===b?'true':'false')});ap()});
 box.querySelector('.ftr-q').addEventListener('input',function(){q=norm(this.value);ap()});
 document.querySelectorAll('.dtabs button[data-t]').forEach(function(b){b.addEventListener('click',function(){setTimeout(ap,0)})})})();</script>`;
+  // 🕘 Historial al tocar la tarjeta: últimos 14 días de esa lotería (se muestra dentro de la misma tarjeta)
+  const HIST = {};
+  dias.slice(-14).forEach(d => { for (const [k, nums] of Object.entries(d.quinielas || {})) (HIST[k] = HIST[k] || []).push([d.fecha, nums.map(f2)]); for (const [k, nums] of Object.entries(d.ext || {})) if (k !== '_h' && Array.isArray(nums)) (HIST[k] = HIST[k] || []).push([d.fecha, nums.map(f2)]); });
+  const histScript = `<script>(function(){var H=${JSON.stringify(HIST).replace(/</g, '\\u003c')};
+function fd(f){try{return new Date(f+'T12:00:00Z').toLocaleDateString('es-DO',{weekday:'short',day:'numeric',month:'short',timeZone:'UTC'})}catch(e){return f}}
+document.addEventListener('click',function(e){var c=e.target.closest&&e.target.closest('.tarjeta[data-h]');if(!c||!c.closest('.rq'))return;if(e.target.closest('a,button,input'))return;
+var ya=c.querySelector('.hist');if(ya){ya.remove();return}
+var h=(H[c.getAttribute('data-h')]||[]).slice().reverse(),a=c.querySelector('h3 a'),d=document.createElement('div');d.className='hist';
+d.innerHTML=h.length?h.map(function(x){return '<div class="hf"><span class="hd">'+fd(x[0])+'</span><span class="hn">'+x[1].map(function(n){return '<b>'+n+'</b>'}).join(' · ')+'</span></div>'}).join(''):'<div class="hf">Sin resultados guardados.</div>';
+if(a)d.innerHTML+='<a class="hm" href="'+a.getAttribute('href')+'">Ver todo el historial →</a>';
+c.appendChild(d)})})();</script>`;
   const titulo = `Resultados de la lotería de hoy, ${fechaLarga(hoy)}`;
   const heroNuevo = heroRadar(dias, dia, titulo);
   const cuerpo = `${heroNuevo || `<section class="hero"><span class="vivo">En vivo · se actualiza minutos después de cada sorteo</span>
@@ -1176,7 +1187,7 @@ ${verificadorTicket(dias)}
 ${TOP_M.radar.has(hoy) || TOP_M.anguila.has(hoy) ? '<p class="leyenda">🟢 Anillo <strong>verde</strong>: uno de los números del <strong>Radar</strong> que ya salió en esa lotería. 🟣 Anillo <strong>violeta</strong>: uno de los del <strong>Anguila</strong> (cuenta desde la 1:00 PM).</p>' : ''}${selectorDias}${favScript}
 <p class="leyenda" style="margin-top:6px">⭐ Toca la estrella de una lotería para marcarla como favorita: queda guardada en tu teléfono y sale de primera.</p>
 <p class="leyenda" style="margin-top:4px">Bolas: 🟡 1.er premio · ⚪ 2.º premio · 🟤 3.er premio · ⚡ = ese número salió en 2 o más loterías hoy.</p>
-${seccionEspeciales}${espScript}${filtroScript}
+${seccionEspeciales}${espScript}${filtroScript}${histScript}
 ${tarjetaLectura(dias)}
 ${ctaTelegram()}
 <h2>Busca tu número</h2>
