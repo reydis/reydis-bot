@@ -341,7 +341,7 @@ a.boton{transition:transform .15s,filter .15s,box-shadow .15s}a.boton:hover{tran
 @media(max-width:560px){.heroR{padding-top:16px}.heroR h1{font-size:1.18rem;margin:.4em 0 .5em}.heroR .vivo{font-size:.74rem;padding:4px 10px}}
 @media(min-width:900px){.hr-panel{padding:26px 34px 20px}.hr-bolas{max-width:820px;margin:0 auto}.hr-cab strong{font-size:1.3rem}}
 .dtabs{display:flex;gap:8px;margin:18px 0 12px;flex-wrap:wrap}.dtabs button{font:inherit;font-weight:700;cursor:pointer;color:var(--suave);background:var(--panel2);border:1px solid var(--borde);border-radius:999px;padding:8px 18px;transition:all .15s}.dtabs button:hover{color:#fff;border-color:#4a6fc0}.dtabs button.on{color:#03150e;background:linear-gradient(135deg,#6ee7b7,#22d3ee);border-color:transparent;box-shadow:0 6px 18px -6px rgba(34,211,238,.6)}.dpan[hidden]{display:none}
-.tarjeta{position:relative}.tarjeta[hidden]{display:none}.tarjeta .fav{position:absolute;top:6px;right:6px;width:30px;height:30px;border:0;border-radius:50%;background:transparent;color:var(--suave);font-size:1.2rem;line-height:1;cursor:pointer;padding:0}.tarjeta .fav:hover{color:var(--ojo);background:rgba(251,191,36,.12)}.tarjeta.esfav{border-color:rgba(251,191,36,.55);box-shadow:0 0 18px -6px rgba(251,191,36,.5)}.tarjeta.esfav .fav{color:var(--ojo)}.tarjeta h3{padding-right:26px}.dtabs .dfav{margin-left:auto;font:inherit;font-weight:700;cursor:pointer;color:var(--ojo);background:rgba(251,191,36,.1);border:1px solid rgba(251,191,36,.45);border-radius:999px;padding:8px 14px}.dtabs .dfav.on{color:#1a1200;background:var(--ojo)}.dtabs .dfav[hidden]{display:none}
+.tarjeta{position:relative}.tarjeta[hidden]{display:none}.filtros{margin:14px 0 4px}.ftr-chips{display:flex;gap:8px;flex-wrap:wrap}.ftr-q{width:100%;max-width:420px;margin-top:10px;background:var(--panel2);border:1px solid var(--borde);border-radius:12px;padding:10px 14px;color:var(--texto);font:inherit}.ftr-q:focus{outline:2px solid var(--acento)}.ftr-no{display:none!important}.tarjeta .fav{position:absolute;top:6px;right:6px;width:30px;height:30px;border:0;border-radius:50%;background:transparent;color:var(--suave);font-size:1.2rem;line-height:1;cursor:pointer;padding:0}.tarjeta .fav:hover{color:var(--ojo);background:rgba(251,191,36,.12)}.tarjeta.esfav{border-color:rgba(251,191,36,.55);box-shadow:0 0 18px -6px rgba(251,191,36,.5)}.tarjeta.esfav .fav{color:var(--ojo)}.tarjeta h3{padding-right:26px}.dtabs .dfav{margin-left:auto;font:inherit;font-weight:700;cursor:pointer;color:var(--ojo);background:rgba(251,191,36,.1);border:1px solid rgba(251,191,36,.45);border-radius:999px;padding:8px 14px}.dtabs .dfav.on{color:#1a1200;background:var(--ojo)}.dtabs .dfav[hidden]{display:none}
 .hr-tg{display:block;text-align:center;margin:12px 0 0;padding:10px 14px;border-radius:12px;font-weight:700;font-size:.92rem;color:#fff;text-decoration:none;background:linear-gradient(135deg,#229ed9,#1b7fb8);box-shadow:0 8px 20px -8px rgba(34,158,217,.7)}.hr-tg:hover{filter:brightness(1.1)}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 `;
@@ -1126,8 +1126,8 @@ function paginaInicio(dias, series) {
   const ayerFecha = (() => { const a = new Date(hoy + 'T12:00:00Z'); a.setUTCDate(a.getUTCDate() - 1); return a.toISOString().slice(0, 10); })();
   const antesFecha = (() => { const a = new Date(hoy + 'T12:00:00Z'); a.setUTCDate(a.getUTCDate() - 2); return a.toISOString().slice(0, 10); })();
   const rotuloDia = (d, i) => d.fecha === ayerFecha ? 'Ayer' : d.fecha === antesFecha ? 'Anteayer' : fechaCorta(d.fecha);
-  const paneles = [{ r: 'Hoy', html: `<div class="rejilla">${tarjetas || '<p>Todavía no hay resultados.</p>'}</div>${reps}` }]
-    .concat(anteriores.map((d, i) => { const c = conteoDe(d); return { r: rotuloDia(d, i), html: `<p class="leyenda">Resultados del ${esc(fechaLarga(d.fecha))}.</p><div class="rejilla">${tarjetasDe(d, c)}</div>${repsDe(repetidosDe(c), 'ese día', marcadosRadar(d.fecha))}` }; }));
+  const paneles = [{ r: 'Hoy', html: `<div class="rejilla rq">${tarjetas || '<p>Todavía no hay resultados.</p>'}</div>${reps}` }]
+    .concat(anteriores.map((d, i) => { const c = conteoDe(d); return { r: rotuloDia(d, i), html: `<p class="leyenda">Resultados del ${esc(fechaLarga(d.fecha))}.</p><div class="rejilla rq">${tarjetasDe(d, c)}</div>${repsDe(repetidosDe(c), 'ese día', marcadosRadar(d.fecha))}` }; }));
   const selectorDias = paneles.length > 1
     ? `<div class="dtabs" role="tablist" aria-label="Día">${paneles.map((x, i) => `<button type="button" role="tab" class="${i ? '' : 'on'}" data-t="${i}">${esc(x.r)}</button>`).join('')}</div>` + paneles.map((x, i) => `<div class="dpan" data-p="${i}"${i ? ' hidden' : ''}>${x.html}</div>`).join('') +
       `<script>(function(){var b=document.querySelectorAll('.dtabs button');b.forEach(function(x){x.addEventListener('click',function(){var t=x.getAttribute('data-t');b.forEach(function(y){y.classList.toggle('on',y===x)});document.querySelectorAll('.dpan').forEach(function(q){q.hidden=q.getAttribute('data-p')!==t})})})})();</script>`
@@ -1150,6 +1150,22 @@ var solo=false,fb=document.createElement('button');fb.type='button';fb.className
 function apply(){document.querySelectorAll('.tarjeta[data-k]').forEach(function(c){var on=f.indexOf(c.getAttribute('data-k'))>-1;c.classList.toggle('esfav',on);c.style.order=on?'-1':'';c.hidden=solo&&!on;var b=c.querySelector('.fav');if(b){b.textContent=on?'★':'☆';b.setAttribute('aria-pressed',on?'true':'false')}});fb.hidden=!f.length;if(!f.length)solo=false;fb.classList.toggle('on',solo);fb.textContent=solo?'★ Mostrando solo favoritas':'★ Mis favoritas'}
 document.addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('.fav');if(!b)return;var k=b.parentNode.getAttribute('data-k'),i=f.indexOf(k);if(i>-1)f.splice(i,1);else f.push(k);try{localStorage.setItem(K,JSON.stringify(f))}catch(x){}apply()});
 fb.addEventListener('click',function(){solo=!solo;apply()});apply()})();</script>`;
+  // 🔎 Filtros por tipo de lotería + buscador (solo en el navegador; no cambia ningún dato)
+  const filtroScript = `<script>(function(){var bar=document.querySelector('.dtabs');if(!bar||!document.querySelector('.rq'))return;
+var box=document.createElement('div');box.className='filtros';
+box.innerHTML='<div class="ftr-chips">'+[['todas','Todas'],['dom','Dominicanas'],['ang','Anguila'],['hai','Haití'],['usa','EE. UU.']].map(function(x,i){return '<button type="button" class="chip" data-c="'+x[0]+'" aria-pressed="'+(i?'false':'true')+'">'+x[1]+'</button>'}).join('')+'</div><input type="search" class="ftr-q" placeholder="🔍 Buscar lotería (ej: Anguila 4PM, Leidsa)" aria-label="Buscar lotería"><p class="leyenda ftr-n" hidden></p>';
+bar.parentNode.insertBefore(box,bar);
+var cat='todas',q='';
+function tipo(t){t=t.toLowerCase();if(/anguil/.test(t))return 'ang';if(/haiti|haití|bolet/.test(t))return 'hai';if(/new york|florida|georgia|new jersey|texas|connecticut|illinois|maryland|massachusetts|pennsylvania|virginia/.test(t))return 'usa';return 'dom'}
+function norm(s){return s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').trim()}
+function ap(){var n=box.querySelector('.ftr-n'),shown=0,total=0;
+document.querySelectorAll('.rq').forEach(function(g){var pan=g.closest('.dpan'),act=!(pan&&pan.hidden);
+g.querySelectorAll('.tarjeta').forEach(function(c){var h=c.querySelector('h3'),t=h?h.textContent:'',ok=(cat==='todas'||tipo(t)===cat)&&(!q||norm(t).indexOf(q)>-1);c.classList.toggle('ftr-no',!ok);if(act){total++;if(ok)shown++}});
+var fr=null,any=false;[].slice.call(g.children).forEach(function(el){if(el.classList.contains('franja')){if(fr)fr.classList.toggle('ftr-no',!any);fr=el;any=false}else if(el.classList.contains('tarjeta')&&!el.classList.contains('ftr-no'))any=true});if(fr)fr.classList.toggle('ftr-no',!any)});
+if(cat==='todas'&&!q){n.hidden=true}else{n.hidden=false;n.textContent=shown?('Mostrando '+shown+' de '+total+' loterías.'):'No hay loterías con ese filtro. Prueba con otra palabra o toca "Todas".'}}
+box.addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('.chip');if(!b)return;cat=b.getAttribute('data-c');box.querySelectorAll('.chip').forEach(function(x){x.setAttribute('aria-pressed',x===b?'true':'false')});ap()});
+box.querySelector('.ftr-q').addEventListener('input',function(){q=norm(this.value);ap()});
+document.querySelectorAll('.dtabs button[data-t]').forEach(function(b){b.addEventListener('click',function(){setTimeout(ap,0)})})})();</script>`;
   const titulo = `Resultados de la lotería de hoy, ${fechaLarga(hoy)}`;
   const heroNuevo = heroRadar(dias, dia, titulo);
   const cuerpo = `${heroNuevo || `<section class="hero"><span class="vivo">En vivo · se actualiza minutos después de cada sorteo</span>
@@ -1160,7 +1176,7 @@ ${verificadorTicket(dias)}
 ${TOP_M.radar.has(hoy) || TOP_M.anguila.has(hoy) ? '<p class="leyenda">🟢 Anillo <strong>verde</strong>: uno de los números del <strong>Radar</strong> que ya salió en esa lotería. 🟣 Anillo <strong>violeta</strong>: uno de los del <strong>Anguila</strong> (cuenta desde la 1:00 PM).</p>' : ''}${selectorDias}${favScript}
 <p class="leyenda" style="margin-top:6px">⭐ Toca la estrella de una lotería para marcarla como favorita: queda guardada en tu teléfono y sale de primera.</p>
 <p class="leyenda" style="margin-top:4px">Bolas: 🟡 1.er premio · ⚪ 2.º premio · 🟤 3.er premio · ⚡ = ese número salió en 2 o más loterías hoy.</p>
-${seccionEspeciales}${espScript}
+${seccionEspeciales}${espScript}${filtroScript}
 ${tarjetaLectura(dias)}
 ${ctaTelegram()}
 <h2>Busca tu número</h2>
