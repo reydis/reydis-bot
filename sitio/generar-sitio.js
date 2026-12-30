@@ -1210,21 +1210,26 @@ const numerosJuegoHoy = o => numerosJuego(o);
 // 🎄 Horarios especiales: qué loterías salieron en los días de fiesta (24, 25, 31 de diciembre y 1 de enero), según NUESTRO historial
 function paginaHorariosEspeciales(dias) {
   const FIESTAS = { '12-24': 'Nochebuena (24 dic)', '12-25': 'Navidad (25 dic)', '12-31': 'Fin de año (31 dic)', '01-01': 'Año Nuevo (1 ene)' };
+  const SALTA = new Set(['ang_10', 'ang_13', 'ang_18', 'ang_21']); // esas horas ya están como Anguila Mañana / 1:00 PM / 6:00 PM / 9:00 PM
+  const res = (d, k) => (d.qps || d.quinielas)[k] || (/^ang_(\d+)$/.test(k) && !SALTA.has(k) && d.angH && d.angH[+k.slice(4)]) || null;
+  const clavesDe = d => Object.keys(d.qps || d.quinielas).concat(Object.keys(d.angH || {}).map(h => 'ang_' + h).filter(k => !SALTA.has(k)));
+  const nom = k => { const m = /^ang_(\d+)$/.exec(k); return m && !ANGUILAS_PS[k] ? `Anguila ${(+m[1]) % 12 || 12}:00 ${+m[1] >= 12 ? 'PM' : 'AM'}` : nombreLoteria(k); };
   const hoyF = dias.length ? dias[dias.length - 1].fecha : '';
   const esp = dias.filter(d => FIESTAS[d.fecha.slice(5)]).sort((a, b) => b.fecha.localeCompare(a.fecha)).slice(0, 8).reverse();
   const reciente = dias.slice(-30);
   const claves = new Set();
-  reciente.forEach(d => Object.keys(d.qps || d.quinielas).forEach(k => claves.add(k)));
-  esp.forEach(d => Object.keys(d.qps || d.quinielas).forEach(k => claves.add(k)));
+  reciente.forEach(d => clavesDe(d).forEach(k => claves.add(k)));
+  esp.forEach(d => clavesDe(d).forEach(k => claves.add(k)));
   const hora = k => { const l = LOTERIAS.find(x => x.clave === k); const m = /(\d+):(\d+)\s*(AM|PM)/i.exec((l && l.hora) || ''); if (m) return (+m[1] % 12) + (/PM/i.test(m[3]) ? 12 : 0) + (+m[2]) / 60; const a = /^ang_(\d+)$/.exec(k); return a ? +a[1] : 99; };
   const filasDatos = [...claves].map(k => {
-    const normal = reciente.filter(d => (d.qps || d.quinielas)[k]).length;
+    const normal = reciente.filter(d => res(d, k)).length;
     return { k, h: hora(k), pct: reciente.length ? Math.round(100 * normal / reciente.length) : 0 };
-  }).filter(x => x.pct >= 20 || esp.some(d => (d.qps || d.quinielas)[x.k])).sort((a, b) => a.h - b.h || nombreLoteria(a.k).localeCompare(nombreLoteria(b.k)));
+  }).filter(x => x.pct >= 20 || esp.some(d => res(d, x.k))).sort((a, b) => a.h - b.h || nom(a.k).localeCompare(nom(b.k)));
   const fechaCol = f => { const dd = new Date(f + 'T12:00:00Z'); return `${FIESTAS[f.slice(5)].replace(/ \(.*/, '')} ${f.slice(0, 4)}`; };
+  console.log('[HE] filas:', filasDatos.map(x => x.k + ':' + x.pct).join(' '), '| fiestas:', esp.map(d => d.fecha).join(' '));
   const cab = esp.map(d => `<th>${esc(fechaCol(d.fecha))}</th>`).join('');
-  const filas = filasDatos.map(x => `<tr><td>${esc(nombreLoteria(x.k))}</td><td>${x.pct}%</td>${esp.map(d => { const ok = (d.qps || d.quinielas)[x.k]; return ok ? '<td class="ok">✓</td>' : (x.pct >= 80 ? '<td class="no"><b>no salió</b></td>' : '<td>—</td>'); }).join('')}</tr>`).join('');
-  const resumen = esp.map(d => { const n = filasDatos.filter(x => (d.qps || d.quinielas)[x.k]).length; const normalesDia = filasDatos.filter(x => x.pct >= 80).length; const faltan = filasDatos.filter(x => x.pct >= 80 && !(d.qps || d.quinielas)[x.k]).map(x => nombreLoteria(x.k)); return `<li><b>${esc(fechaLarga(d.fecha))}</b>: ${n} loterías con resultado guardado${faltan.length ? `; no aparecen ${faltan.length} de las que casi siempre salen (${esc(faltan.slice(0, 6).join(', '))}${faltan.length > 6 ? '…' : ''}).` : '; salieron todas las de siempre.'}</li>`; }).join('');
+  const filas = filasDatos.map(x => `<tr><td>${esc(nom(x.k))}</td><td>${x.pct}%</td>${esp.map(d => { const ok = res(d, x.k); return ok ? '<td class="ok">✓</td>' : (x.pct >= 80 ? '<td class="no"><b>no salió</b></td>' : '<td>—</td>'); }).join('')}</tr>`).join('');
+  const resumen = esp.map(d => { const n = filasDatos.filter(x => res(d, x.k)).length; const normalesDia = filasDatos.filter(x => x.pct >= 80).length; const faltan = filasDatos.filter(x => x.pct >= 80 && !res(d, x.k)).map(x => nom(x.k)); return `<li><b>${esc(fechaLarga(d.fecha))}</b>: ${n} loterías con resultado guardado${faltan.length ? `; no aparecen ${faltan.length} de las que casi siempre salen (${esc(faltan.slice(0, 6).join(', '))}${faltan.length > 6 ? '…' : ''}).` : '; salieron todas las de siempre.'}</li>`; }).join('');
   const cuerpo = `<h1>Horarios especiales: fiestas y feriados</h1>
 <p class="sub">Qué loterías salieron los días de fiesta, según nuestro propio historial de resultados.</p>
 ${esp.length ? `<ul class="lista">${resumen}</ul>
