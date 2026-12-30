@@ -357,7 +357,7 @@ function pagina({ ruta, titulo, descripcion, cuerpo, indexar = true }) {
 <meta name="google-site-verification" content="6MC7HwNcVNURJxS10NwuWc8ULNkpL6qQSwQKE6moCt8" /><link rel="stylesheet" href="${url('/estilos.css')}?v=${require('crypto').createHash('md5').update(CSS).digest('hex').slice(0,8)}">${ads}<script data-goatcounter="https://reydisradar.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
 </head><body>
 <header class="cab"><div class="in"><a class="logo" href="${url('/')}">Reydis <span>Radar</span></a>
-<nav class="menu"><a href="${url('/')}">Hoy</a><a href="${url('/muro/')}">Muro</a><a href="${url('/jugadas/')}">Jugadas</a><a href="${url('/jugadas2/')}">Jugadas 2</a><a href="${url('/jugadas3/')}">Jugadas 3</a><a href="${url('/jugadas4/')}">Jugadas 4</a><a href="${url('/loto/')}">Loto</a><a href="${url('/anguila-super/')}">Anguila Súper</a><a href="${url('/pales/')}">Palés</a><a href="${url('/loterias/')}">Loterías</a><a href="${url('/juegos/')}">Kino y más</a><a class="amplio" href="${url('/numeros/')}">Números</a><a class="amplio" href="${url('/repeticiones/')}">Repetidos</a><a class="amplio" href="${url('/resultados/')}">Historial</a><a class="amplio" href="${url('/guias/')}">Guías</a><a class="amplio" href="${url('/como-funciona/')}">Cómo funciona</a><details class="mas estrecho"><summary>Más ▾</summary><div><a href="${url('/numeros/')}">Números</a><a href="${url('/repeticiones/')}">Repetidos</a><a href="${url('/resultados/')}">Historial</a><a href="${url('/guias/')}">Guías</a><a href="${url('/como-funciona/')}">Cómo funciona</a></div></details></nav></div></header>
+<nav class="menu"><a href="${url('/')}">Hoy</a><a href="${url('/muro/')}">Muro</a><a href="${url('/jugadas/')}">Jugadas</a><a href="${url('/jugadas2/')}">Jugadas 2</a><a href="${url('/jugadas3/')}">Jugadas 3</a><a href="${url('/jugadas4/')}">Jugadas 4</a><a href="${url('/loto/')}">Loto</a><a href="${url('/anguila-super/')}">Anguila Súper</a><a href="${url('/pales/')}">Palés</a><a href="${url('/loterias/')}">Loterías</a><a href="${url('/juegos/')}">Kino y más</a><a class="amplio" href="${url('/numeros/')}">Números</a><a class="amplio" href="${url('/repeticiones/')}">Repetidos</a><a class="amplio" href="${url('/resultados/')}">Historial</a><a class="amplio" href="${url('/horarios-especiales/')}">Fiestas</a><a class="amplio" href="${url('/guias/')}">Guías</a><a class="amplio" href="${url('/como-funciona/')}">Cómo funciona</a><details class="mas estrecho"><summary>Más ▾</summary><div><a href="${url('/numeros/')}">Números</a><a href="${url('/repeticiones/')}">Repetidos</a><a href="${url('/resultados/')}">Historial</a><a href="${url('/horarios-especiales/')}">Fiestas</a><a href="${url('/guias/')}">Guías</a><a href="${url('/como-funciona/')}">Cómo funciona</a></div></details></nav></div></header>
 <main>${cuerpo}</main>
 <footer><div class="in"><p><strong>${NOMBRE_SITIO}</strong> · Resultados y estadísticas reales de las loterías dominicanas. Vende claridad, no esperanza.</p>
 <p>Los resultados se publican tal como los dan las fuentes; ante cualquier duda, el resultado oficial es el de cada lotería. Las estadísticas describen el pasado y <strong>no predicen</strong> el próximo sorteo. Juega con responsabilidad y solo lo que puedas perder. Solo mayores de 18 años.</p>
@@ -1206,6 +1206,35 @@ function numerosJuego(o, anim) {
 }
 
 const numerosJuegoHoy = o => numerosJuego(o);
+
+// 🎄 Horarios especiales: qué loterías salieron en los días de fiesta (24, 25, 31 de diciembre y 1 de enero), según NUESTRO historial
+function paginaHorariosEspeciales(dias) {
+  const FIESTAS = { '12-24': 'Nochebuena (24 dic)', '12-25': 'Navidad (25 dic)', '12-31': 'Fin de año (31 dic)', '01-01': 'Año Nuevo (1 ene)' };
+  const hoyF = dias.length ? dias[dias.length - 1].fecha : '';
+  const esp = dias.filter(d => FIESTAS[d.fecha.slice(5)]).sort((a, b) => b.fecha.localeCompare(a.fecha)).slice(0, 8).reverse();
+  const reciente = dias.slice(-30);
+  const claves = new Set();
+  reciente.forEach(d => Object.keys(d.qps || d.quinielas).forEach(k => claves.add(k)));
+  esp.forEach(d => Object.keys(d.qps || d.quinielas).forEach(k => claves.add(k)));
+  const hora = k => { const l = LOTERIAS.find(x => x.clave === k); const m = /(\d+):(\d+)\s*(AM|PM)/i.exec((l && l.hora) || ''); if (m) return (+m[1] % 12) + (/PM/i.test(m[3]) ? 12 : 0) + (+m[2]) / 60; const a = /^ang_(\d+)$/.exec(k); return a ? +a[1] : 99; };
+  const filasDatos = [...claves].map(k => {
+    const normal = reciente.filter(d => (d.qps || d.quinielas)[k]).length;
+    return { k, h: hora(k), pct: reciente.length ? Math.round(100 * normal / reciente.length) : 0 };
+  }).filter(x => x.pct >= 20 || esp.some(d => (d.qps || d.quinielas)[x.k])).sort((a, b) => a.h - b.h || nombreLoteria(a.k).localeCompare(nombreLoteria(b.k)));
+  const fechaCol = f => { const dd = new Date(f + 'T12:00:00Z'); return `${FIESTAS[f.slice(5)].replace(/ \(.*/, '')} ${f.slice(0, 4)}`; };
+  const cab = esp.map(d => `<th>${esc(fechaCol(d.fecha))}</th>`).join('');
+  const filas = filasDatos.map(x => `<tr><td>${esc(nombreLoteria(x.k))}</td><td>${x.pct}%</td>${esp.map(d => { const ok = (d.qps || d.quinielas)[x.k]; return ok ? '<td class="ok">✓</td>' : (x.pct >= 80 ? '<td class="no"><b>no salió</b></td>' : '<td>—</td>'); }).join('')}</tr>`).join('');
+  const resumen = esp.map(d => { const n = filasDatos.filter(x => (d.qps || d.quinielas)[x.k]).length; const normalesDia = filasDatos.filter(x => x.pct >= 80).length; const faltan = filasDatos.filter(x => x.pct >= 80 && !(d.qps || d.quinielas)[x.k]).map(x => nombreLoteria(x.k)); return `<li><b>${esc(fechaLarga(d.fecha))}</b>: ${n} loterías con resultado guardado${faltan.length ? `; no aparecen ${faltan.length} de las que casi siempre salen (${esc(faltan.slice(0, 6).join(', '))}${faltan.length > 6 ? '…' : ''}).` : '; salieron todas las de siempre.'}</li>`; }).join('');
+  const cuerpo = `<h1>Horarios especiales: fiestas y feriados</h1>
+<p class="sub">Qué loterías salieron los días de fiesta, según nuestro propio historial de resultados.</p>
+${esp.length ? `<ul class="lista">${resumen}</ul>
+<div class="tabla"><table><tr><th>Lotería</th><th>Sale normal</th>${cab}</tr>${filas}</table></div>
+<p class="leyenda">✓ = guardamos su resultado ese día. <b>no salió</b> = una lotería que sale casi todos los días (columna "Sale normal": porcentaje de los últimos 30 días) y que ese día no tiene resultado guardado. "—" = lotería que no sale a diario. Si no hay resultado guardado puede ser que la lotería no sorteó o que nuestra fuente no lo publicó: confírmalo siempre con tu banca.</p>` : '<p>Todavía no tenemos días de fiesta guardados en el historial.</p>'}
+<h2>Qué hacer si juegas en estas fechas</h2>
+<ul class="lista"><li>Pregunta en tu banca el día anterior qué sorteos habrá: en feriados algunas loterías cambian la hora o no sortean.</li><li>Compra con tiempo: las bancas suelen cerrar antes de lo normal.</li><li>Esta página se llena sola: cada año que pasa suma un día más de historial.</li></ul>
+<p class="leyenda">Es información de nuestro historial, no un calendario oficial. Mira también los <a href="${url('/guias/horarios-loterias-dominicanas/')}">horarios normales</a> y los <a href="${url('/')}">resultados de hoy</a>.</p>`;
+  return pagina({ ruta: '/horarios-especiales/', titulo: `Loterías en Navidad y Año Nuevo: cuáles salen y cuáles no | ${NOMBRE_SITIO}`, descripcion: 'Qué loterías dominicanas salieron el 24, 25 y 31 de diciembre y el 1 de enero, según nuestro historial de resultados.', indexar: true, cuerpo });
+}
 
 function paginaLoterias(series) {
   const filas = LOTERIAS.filter(l => series[l.clave].length).map(l => {
@@ -3734,6 +3763,7 @@ async function main() {
   LECTURAS.forEach((l, i) => guardar(`/lectura/${l.slug}/`, paginaLectura(l, i)));
   guardar('/guias/como-jugar-quiniela-pale-tripleta/', paginaGuiaJugar());
   guardar('/guias/horarios-loterias-dominicanas/', paginaGuiaHorarios());
+  try { guardar('/horarios-especiales/', paginaHorariosEspeciales(dias)); } catch (e) { console.log('[HE] no pude armar la página:', e.message); }
   guardar('/guias/loteria-nacional/', paginaGuiaNacional(series));
   guardar('/guias/anguila/', paginaGuiaAnguila(series));
   guardar('/guias/leidsa/', paginaGuiaLeidsa(series));
