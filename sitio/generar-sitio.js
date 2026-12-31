@@ -3025,6 +3025,52 @@ function backtestKinoDia(dias) {
   }
   return logs;
 }
+// 🔬 Loto 5 (La Primera): batería NUEVA de pruebas (solo registro). Cada prueba compara contra el puro azar; se corrige por el número de pruebas.
+function loto5Nuevos(dias) {
+  const j = juegosDe(dias).find(x => /loto ?5/i.test(x.nombre)); if (!j) return ['sin datos'];
+  const filas = [], seen = new Set();
+  for (const x of j.sorteos) { const raw = (x.numeros || []).slice(0, 5).map(Number); if (raw.length === 5 && raw.every(v => Number.isInteger(v) && v >= 1 && v <= 38) && new Set(raw).size === 5 && !seen.has(x.fecha)) { seen.add(x.fecha); filas.push({ f: x.fecha, raw, s: raw.slice().sort((a, b) => a - b) }); } }
+  filas.sort((a, b) => a.f.localeCompare(b.f));
+  const N = filas.length, S = filas.map(r => r.s), out = [], pruebas = [];
+  if (N < 60) return ['solo ' + N + ' sorteos'];
+  const Phi = z => { const t = 1 / (1 + 0.2316419 * Math.abs(z)), d = 0.3989423 * Math.exp(-z * z / 2), q = d * t * (0.3193815 + t * (-0.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274)))); return z > 0 ? 1 - q : q; };
+  const rng = mulberry32(20261231), f1 = (v, d = 2) => Number(v).toFixed(d);
+  const sortAzar = () => { const a = []; while (a.length < 5) { const n = 1 + Math.floor(rng() * 38); if (!a.includes(n)) a.push(n); } return a.sort((a, b) => a - b); };
+  const reg = (nombre, z, extra = '') => { pruebas.push({ nombre, z }); out.push(`${nombre}: z ${f1(z)} ${extra}`); };
+  const E1 = 25 / 38, V1 = 5 * (5 / 38) * (33 / 38) * (33 / 37);
+  // 1) repeticiones a distancia L (1..14 sorteos)
+  for (let L = 1; L <= 14; L++) { let t = 0, c = 0; for (let i = L; i < N; i++) { t += S[i].filter(n => S[i - L].includes(n)).length; c++; } reg('repetidos a ' + L + ' sorteos', (t / c - E1) / Math.sqrt(V1 / c), `(${f1(t / c, 3)} vs ${f1(E1, 3)})`); }
+  // 2) simulación del azar para suma, rango, impares, bajos, décadas
+  const R = 20000, simSum = [], simRan = [], simOdd = [], simLow = [];
+  for (let r = 0; r < R; r++) { const a = sortAzar(); simSum.push(a.reduce((x, y) => x + y, 0)); simRan.push(a[4] - a[0]); simOdd.push(a.filter(n => n % 2).length); simLow.push(a.filter(n => n <= 19).length); }
+  const mv = arr => { const m = arr.reduce((a, b) => a + b, 0) / arr.length, v = arr.reduce((a, b) => a + (b - m) ** 2, 0) / arr.length; return [m, v]; };
+  const medias = (nom, arr, fn) => { const [m, v] = mv(arr), obs = S.reduce((a, s) => a + fn(s), 0) / N; reg(nom, (obs - m) / Math.sqrt(v / N), `(${f1(obs, 2)} vs ${f1(m, 2)})`); };
+  medias('suma de los 5', simSum, s => s.reduce((a, b) => a + b, 0)); medias('rango (mayor - menor)', simRan, s => s[4] - s[0]); medias('cuántos impares', simOdd, s => s.filter(n => n % 2).length); medias('cuántos bajos (1-19)', simLow, s => s.filter(n => n <= 19).length);
+  // 3) décadas (conteo por tramo)
+  for (const [a, b] of [[1, 10], [11, 20], [21, 30], [31, 38]]) { const sz = b - a + 1, p = sz / 38, obs = S.reduce((t, s) => t + s.filter(n => n >= a && n <= b).length, 0), E = N * 5 * p, V = N * 5 * p * (1 - p) * (38 - 5) / 37; reg(`tramo ${a}-${b}`, (obs - E) / Math.sqrt(V), `(${obs} vs ${f1(E, 1)})`); }
+  // 4) parejas: ¿alguna pareja se repite más que por azar? (máximo contra simulación)
+  const maxPar = arr => { const c = new Map(); let m = 0; arr.forEach(s => { for (let i = 0; i < 5; i++) for (let k = i + 1; k < 5; k++) { const key = s[i] * 100 + s[k], v = (c.get(key) || 0) + 1; c.set(key, v); if (v > m) m = v; } }); return m; };
+  const obsMax = maxPar(S); let mayores = 0; const SIMS = 400; for (let r = 0; r < SIMS; r++) { const sim = Array.from({ length: N }, sortAzar); if (maxPar(sim) >= obsMax) mayores++; }
+  const pPar = (mayores + 1) / (SIMS + 1); reg('pareja más repetida', Math.sqrt(2) * erfinvAprox(Math.max(-0.999, Math.min(0.999, 1 - 2 * pPar))), `(máx ${obsMax} veces; p=${f1(pPar, 3)} contra azar)`);
+  // 5) día de la semana: suma media por día
+  const dow = filas.map(r => new Date(r.f + 'T12:00:00Z').getUTCDay()), [mS, vS] = mv(simSum);
+  for (let d = 0; d < 7; d++) { const idx = filas.map((r, i) => i).filter(i => dow[i] === d); if (idx.length < 15) continue; const obs = idx.reduce((a, i) => a + S[i].reduce((x, y) => x + y, 0), 0) / idx.length; reg('suma en día ' + ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'][d], (obs - mS) / Math.sqrt(vS / idx.length), `(n=${idx.length}, ${f1(obs, 1)} vs ${f1(mS, 1)})`); }
+  // 6) posición en el orden de salida (solo si el orden guardado no es siempre ascendente)
+  const ordenado = filas.every(r => r.raw.every((v, i, a) => i === 0 || a[i - 1] < v));
+  if (!ordenado) for (let p = 0; p < 5; p++) { const obs = filas.reduce((a, r) => a + r.raw[p], 0) / N; reg('bola n.º ' + (p + 1) + ' en el orden de salida', (obs - 19.5) / (Math.sqrt((38 * 38 - 1) / 12) / Math.sqrt(N)), `(${f1(obs, 2)} vs 19.50)`); } else out.push('orden de salida: los datos vienen ordenados de menor a mayor, no se puede probar');
+  // 7) riesgo por «atraso»: probabilidad de salir según cuántos sorteos llevaba sin salir
+  const ult = Array(39).fill(-1), cub = [[0, 0], [1, 2], [3, 5], [6, 9], [10, 15], [16, 999]], tr = cub.map(() => 0), ac = cub.map(() => 0);
+  for (let i = 0; i < N; i++) { for (let n = 1; n <= 38; n++) { if (ult[n] < 0) continue; const g = i - 1 - ult[n], b = cub.findIndex(([lo, hi]) => g >= lo && g <= hi); tr[b]++; if (S[i].includes(n)) ac[b]++; } S[i].forEach(n => { ult[n] = i; }); }
+  cub.forEach(([lo, hi], b) => { const p = 5 / 38, z = (ac[b] - tr[b] * p) / Math.sqrt(tr[b] * p * (1 - p)); reg(`salir tras ${lo}${hi === 999 ? '+' : '-' + hi} sorteos sin salir`, z, `(${ac[b]} de ${tr[b]} = ${f1(100 * ac[b] / tr[b], 2)}% vs ${f1(100 * p, 2)}%)`); });
+  // 8) autocorrelación de la suma
+  const sums = S.map(s => s.reduce((a, b) => a + b, 0)), m = sums.reduce((a, b) => a + b, 0) / N; let num = 0, den = 0; for (let i = 0; i < N; i++) { den += (sums[i] - m) ** 2; if (i) num += (sums[i] - m) * (sums[i - 1] - m); } reg('autocorrelación de la suma (1 sorteo)', num / den * Math.sqrt(N));
+  const K = pruebas.length, zCrit = (() => { let lo = 0, hi = 6; for (let i = 0; i < 40; i++) { const mid = (lo + hi) / 2; (2 * (1 - Phi(mid)) > 0.05 / K ? lo = mid : hi = mid); } return hi; })();
+  const top = pruebas.slice().sort((a, b) => Math.abs(b.z) - Math.abs(a.z)).slice(0, 6).map(x => `${x.nombre} (z ${f1(x.z)})`).join(' · ');
+  return [`${N} sorteos ${filas[0].f} → ${filas[N - 1].f} · ${K} pruebas · umbral corregido z=${f1(zCrit)} · las 6 más fuertes: ${top}`, ...out];
+}
+// aproximación de la inversa de erf (para convertir un p en z)
+function erfinvAprox(x) { const a = 0.147, ln = Math.log(1 - x * x), t = 2 / (Math.PI * a) + ln / 2; return Math.sign(x) * Math.sqrt(Math.sqrt(t * t - ln / a) - t); }
+
 function analisisLoto5(dias) {
   const j = juegosDe(dias).find(x => /loto ?5/i.test(x.nombre));
   if (!j) return { html: '', logs: ['no hay datos de Loto 5'] };
@@ -3665,6 +3711,7 @@ function paginaFondos(dias, tk) {
 <div class="tabla"><table><tr><th>Ticket</th><th>Parejas de loterías por día</th><th>Jugado</th><th>Cobrado</th><th>Devolvió</th><th>Balance</th><th>Aciertos</th><th>Aguanta 10 días<br><small class="leyenda">banca 750 / 1,500</small></th></tr>${compara('radar', 'S')}${compara('radar', 'S2')}${compara('anguila', 'S')}${compara('anguila', 'S2')}</table></div>
 <p class="leyenda">Jugar más parejas sube lo jugado y también las probabilidades de acertar. Con el puro azar el porcentaje devuelto queda casi igual: lo que cambia es cuánto se mueve el dinero y cuántas veces se cobra.</p>`;
   } catch (e) { console.log('[BACKTEST] error:', e.message); }
+  try { loto5Nuevos(dias).forEach(l => console.log('[LOTO5-NUEVO] ' + l)); } catch (e) { console.log('[LOTO5-NUEVO] error:', e.message); }
   let loto5Html = ''; try { const a5 = analisisLoto5(dias); loto5Html = a5.html; a5.logs.forEach(l => console.log('[LOTO5] ' + l)); } catch (e) { console.log('[LOTO5] error:', e.message); }
   try { backtestKinoDia(dias).forEach(l => console.log('[KINODIA] ' + l)); } catch (e) { console.log('[KINODIA] error:', e.message); }
   for (const m of ['radar', 'anguila']) { try { const r = calcularRadar(dias, m), cnt = {}, exp = {}; dias.forEach(d => Object.keys(d.qps || d.quinielas).forEach(k => { exp[k] = (exp[k] || 0) + 1; })); r.spLista.forEach(z => { cnt[z.a] = (cnt[z.a] || 0) + 1; cnt[z.b] = (cnt[z.b] || 0) + 1; }); const filas = Object.keys(exp).filter(k => exp[k] >= 20).map(k => ({ k, dias: exp[k], h: cnt[k] || 0 })).sort((x, y) => x.h / x.dias - y.h / y.dias); console.log('[SUPER-LOT]', m, 'días', r.dias, 'súper palés', r.spLista.length, '| SIN NINGUNO:', filas.filter(x => x.h === 0).map(x => x.k + '(' + x.dias + 'd)').join(' ') || 'ninguna', '| TODAS (hits/100 días):', filas.map(x => x.k + ':' + x.h + '/' + x.dias + '=' + (100 * x.h / x.dias).toFixed(1)).join(' ')); } catch (e) { console.log('[SUPER-LOT] error', m, e.message); } }
