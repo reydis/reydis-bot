@@ -6382,6 +6382,8 @@ const ASUP = { banca: 20000, apuesta: 1, pago: 3000, desde: '2026-12-24',
           // Tickets chicos: solo 6 loterías fijas (elegidas el 28 dic con datos históricos), todas las parejas entre ellas, banca RD$3,000
           radar6: { origen: 'asup-radar6', serie: 'AR6', nombre: 'RADAR 6', titulo: 'PROYECTO ANGUILA · RADAR 6', etiqueta: 'NÚMEROS · RADAR DEL DÍA', icono: '📡', banca: 3000, desde: '2026-12-29', fijas: ['lotedom', 'king_t', 'real_t', 'suerte_t2', 'leidsa', 'nacional'] },
           anguila6: { origen: 'asup-ang6', serie: 'AN6', nombre: 'ANGUILA 6', titulo: 'PROYECTO ANGUILA · ANGUILA 6', etiqueta: 'NÚMEROS · ANGUILA AM', icono: '🅰️', banca: 3000, desde: '2026-12-29', fijas: ['anguila_t', 'ang_16', 'ang_17', 'anguila_n', 'king_n', 'ang_22'] } } };
+// Días de fiesta en que, según el historial, ciertas loterías no sortean (se comprobó el 24 dic 2026 y el 31 dic 2025): no se compran boletos de ellas. El 1 ene casi no sortea nadie: no se arma ticket.
+const ASUP_SIN_SORTEO = { '12-31': ['gana_mas', 'leidsa', 'nacional'], '12-24': ['gana_mas', 'leidsa', 'nacional'] }, ASUP_SIN_TICKET = ['01-01', '12-25'];
 const asupEsAng = k => /^anguila_/.test(k) || ANGUILAS_PALE.includes(k);
 function asupPares(claves, o) { // o = la variante: con "fijas" se juegan todas las parejas entre esas loterías; si no, las que tienen al menos una Anguila (o solo Anguila con no-Anguila si sinAA)
   const out = [], sinAA = o && o.sinAA, fijas = o && o.fijas;
@@ -6416,7 +6418,9 @@ async function asupSaldo(v) {
 async function asupArmar(v, nums) {
   const hoy = fechaRD(), etq = 'asup-ticket-' + v.origen;
   if (hoy < (v.desde || ASUP.desde) || yaEnviado(etq) || !nums || nums.length < 5) return;
-  const pend = ojoPendientes(); if (pend.length < 2) return;
+  if (ASUP_SIN_TICKET.includes(hoy.slice(5))) { await marcarEnviado(etq); return; }
+  const sinS = ASUP_SIN_SORTEO[hoy.slice(5)] || [];
+  const pend = ojoPendientes().filter(p => !sinS.includes(p.clave)); if (pend.length < 2) return;
   const sd = await asupSaldo(v);
   if (sd.filas.some(x => x.fecha === hoy)) { await marcarEnviado(etq); return; }
   const pendV = v.fijas ? pend.filter(p => v.fijas.includes(p.clave)) : pend;
