@@ -6378,9 +6378,7 @@ app.post('/api/telegram-webhook', async (req, res) => {
 const ASUP = { banca: 20000, apuesta: 1, pago: 3000, desde: '2026-12-24',
   vars: { radar: { origen: 'asup-radar', serie: 'AR', nombre: 'RADAR', titulo: 'PROYECTO ANGUILA · RADAR', etiqueta: 'NÚMEROS · RADAR DEL DÍA', icono: '📡' },
           anguila: { origen: 'asup-ang', serie: 'AN', nombre: 'ANGUILA', titulo: 'PROYECTO ANGUILA · ANGUILA', etiqueta: 'NÚMEROS · ANGUILA AM', icono: '🅰️' },
-          // Variantes "sin Anguila con Anguila": solo cada Anguila con las loterías que NO son Anguila (se mide de las dos formas)
-          radar2: { origen: 'asup-radar2', serie: 'AR2', nombre: 'RADAR (sin Anguila-Anguila)', titulo: 'PROYECTO ANGUILA · RADAR 2', etiqueta: 'NÚMEROS · RADAR DEL DÍA', icono: '📡', sinAA: true, desde: '2026-12-26' },
-          anguila2: { origen: 'asup-ang2', serie: 'AN2', nombre: 'ANGUILA (sin Anguila-Anguila)', titulo: 'PROYECTO ANGUILA · ANGUILA 2', etiqueta: 'NÚMEROS · ANGUILA AM', icono: '🅰️', sinAA: true, desde: '2026-12-26' },
+          // (Radar 2 y Anguila 2 —sin Anguila-Anguila— se retiraron el 31 dic: sus resultados se calculan en el sitio a partir de los tickets Radar y Anguila, sin gastar más banca)
           // Tickets chicos: solo 6 loterías fijas (elegidas el 28 dic con datos históricos), todas las parejas entre ellas, banca RD$3,000
           radar6: { origen: 'asup-radar6', serie: 'AR6', nombre: 'RADAR 6', titulo: 'PROYECTO ANGUILA · RADAR 6', etiqueta: 'NÚMEROS · RADAR DEL DÍA', icono: '📡', banca: 3000, desde: '2026-12-29', fijas: ['lotedom', 'king_t', 'real_t', 'suerte_t2', 'leidsa', 'nacional'] },
           anguila6: { origen: 'asup-ang6', serie: 'AN6', nombre: 'ANGUILA 6', titulo: 'PROYECTO ANGUILA · ANGUILA 6', etiqueta: 'NÚMEROS · ANGUILA AM', icono: '🅰️', banca: 3000, desde: '2026-12-29', fijas: ['anguila_t', 'ang_16', 'ang_17', 'anguila_n', 'king_n', 'ang_22'] } } };
@@ -6474,11 +6472,11 @@ async function asupCierreTodos() { // cierre de la noche: compara todos los tick
   await anguilaEnviar(L.join('\n'));
 }
 async function asupTick(radarReal) {
-  const { radar, radar2, anguila, anguila2, radar6, anguila6 } = ASUP.vars;
+  const { radar, anguila, radar6, anguila6 } = ASUP.vars;
   for (const v of Object.values(ASUP.vars)) await asupLiquidar(v);
-  if (minutosActualesRD() >= OJO.minManana) { await asupArmar(radar, radarReal); await asupArmar(radar2, radarReal); await asupArmar(radar6, radarReal); }
+  if (minutosActualesRD() >= OJO.minManana) { await asupArmar(radar, radarReal); await asupArmar(radar6, radarReal); }
   const pk = ANG_PICKS_HOY.fecha === fechaRD() ? ANG_PICKS_HOY.pick : null;
-  if (pk && minutosActualesRD() < ANG_TEST.desde * 60 + 30) { await asupArmar(anguila, pk); await asupArmar(anguila2, pk); await asupArmar(anguila6, pk); }
+  if (pk && minutosActualesRD() < ANG_TEST.desde * 60 + 30) { await asupArmar(anguila, pk); await asupArmar(anguila6, pk); }
   await asupCierreTodos();
 }
 
