@@ -6380,6 +6380,9 @@ const ASUP = { banca: 20000, apuesta: 1, pago: 3000, desde: '2026-12-24',
           anguila: { origen: 'asup-ang', serie: 'AN', nombre: 'ANGUILA', titulo: 'PROYECTO ANGUILA · ANGUILA', etiqueta: 'NÚMEROS · ANGUILA AM', icono: '🅰️' },
           // (Radar 2 y Anguila 2 —sin Anguila-Anguila— se retiraron el 31 dic: sus resultados se calculan en el sitio a partir de los tickets Radar y Anguila, sin gastar más banca)
           // Tickets chicos: solo 6 loterías fijas (elegidas el 28 dic con datos históricos), todas las parejas entre ellas, banca RD$3,000
+          // Tickets ESPECIALES (31 dic): 6 loterías elegidas MIRANDO EL PASADO (donde más súper palés salieron en 59 días). No cuentan como prueba justa; se piden como curiosidad.
+          radarE: { origen: 'asup-radar-esp', serie: 'ARE', nombre: 'RADAR ESPECIAL', titulo: 'TICKET ESPECIAL · RADAR', etiqueta: 'NÚMEROS · RADAR DEL DÍA', icono: '⭐', banca: 3000, desde: '2026-12-31', fijas: ['king_n', 'anguila_t', 'loteka', 'new_york_n', 'ang_17', 'ang_22'] },
+          anguilaE: { origen: 'asup-ang-esp', serie: 'ANE', nombre: 'ANGUILA ESPECIAL', titulo: 'TICKET ESPECIAL · ANGUILA', etiqueta: 'NÚMEROS · ANGUILA AM', icono: '⭐', banca: 3000, desde: '2026-12-31', fijas: ['ang_16', 'ang_19', 'anguila_t', 'king_n', 'anguila_n', 'loteka'] },
           radar6: { origen: 'asup-radar6', serie: 'AR6', nombre: 'RADAR 6', titulo: 'PROYECTO ANGUILA · RADAR 6', etiqueta: 'NÚMEROS · RADAR DEL DÍA', icono: '📡', banca: 3000, desde: '2026-12-29', fijas: ['lotedom', 'king_t', 'real_t', 'suerte_t2', 'leidsa', 'nacional'] },
           anguila6: { origen: 'asup-ang6', serie: 'AN6', nombre: 'ANGUILA 6', titulo: 'PROYECTO ANGUILA · ANGUILA 6', etiqueta: 'NÚMEROS · ANGUILA AM', icono: '🅰️', banca: 3000, desde: '2026-12-29', fijas: ['anguila_t', 'ang_16', 'ang_17', 'anguila_n', 'king_n', 'ang_22'] } } };
 // Días de fiesta en que, según el historial, ciertas loterías no sortean (se comprobó el 24 dic 2026 y el 31 dic 2025): no se compran boletos de ellas. El 1 ene casi no sortea nadie: no se arma ticket.
@@ -6476,11 +6479,11 @@ async function asupCierreTodos() { // cierre de la noche: compara todos los tick
   await anguilaEnviar(L.join('\n'));
 }
 async function asupTick(radarReal) {
-  const { radar, anguila, radar6, anguila6 } = ASUP.vars;
+  const { radar, anguila, radar6, anguila6, radarE, anguilaE } = ASUP.vars;
   for (const v of Object.values(ASUP.vars)) await asupLiquidar(v);
-  if (minutosActualesRD() >= OJO.minManana) { await asupArmar(radar, radarReal); await asupArmar(radar6, radarReal); }
+  if (minutosActualesRD() >= OJO.minManana) { await asupArmar(radar, radarReal); await asupArmar(radar6, radarReal); await asupArmar(radarE, radarReal); }
   const pk = ANG_PICKS_HOY.fecha === fechaRD() ? ANG_PICKS_HOY.pick : null;
-  if (pk && minutosActualesRD() < ANG_TEST.desde * 60 + 30) { await asupArmar(anguila, pk); await asupArmar(anguila6, pk); }
+  if (pk && minutosActualesRD() < ANG_TEST.desde * 60 + 30) { await asupArmar(anguila, pk); await asupArmar(anguila6, pk); await asupArmar(anguilaE, pk); }
   await asupCierreTodos();
 }
 
