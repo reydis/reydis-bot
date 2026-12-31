@@ -1227,6 +1227,7 @@ function paginaHorariosEspeciales(dias) {
   }).filter(x => x.pct >= 20 || esp.some(d => res(d, x.k))).sort((a, b) => a.h - b.h || nom(a.k).localeCompare(nom(b.k)));
   const fechaCol = f => { const dd = new Date(f + 'T12:00:00Z'); return `${FIESTAS[f.slice(5)].replace(/ \(.*/, '')} ${f.slice(0, 4)}`; };
   console.log('[HE] filas:', filasDatos.map(x => x.k + ':' + x.pct).join(' '), '| fiestas:', esp.map(d => d.fecha).join(' '));
+  esp.forEach(d => console.log('[HE-DIA]', d.fecha, 'salieron', filasDatos.filter(x => res(d, x.k)).length, '| faltan de las normales:', filasDatos.filter(x => x.pct >= 80 && !res(d, x.k)).map(x => x.k).join(',') || 'ninguna'));
   const cab = esp.map(d => `<th>${esc(fechaCol(d.fecha))}</th>`).join('');
   const filas = filasDatos.map(x => `<tr><td>${esc(nom(x.k))}</td><td>${x.pct}%</td>${esp.map(d => { const ok = res(d, x.k); return ok ? '<td class="ok">✓</td>' : (x.pct >= 80 ? '<td class="no"><b>no salió</b></td>' : '<td>—</td>'); }).join('')}</tr>`).join('');
   const resumen = esp.map(d => { const n = filasDatos.filter(x => res(d, x.k)).length; const normalesDia = filasDatos.filter(x => x.pct >= 80).length; const faltan = filasDatos.filter(x => x.pct >= 80 && !res(d, x.k)).map(x => nom(x.k)); return `<li><b>${esc(fechaLarga(d.fecha))}</b>: ${n} loterías con resultado guardado${faltan.length ? `; no aparecen ${faltan.length} de las que casi siempre salen (${esc(faltan.slice(0, 6).join(', '))}${faltan.length > 6 ? '…' : ''}).` : '; salieron todas las de siempre.'}</li>`; }).join('');
