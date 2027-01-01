@@ -6458,14 +6458,21 @@ function asupTexto(v, sd) {
   const hits = sd.filas.reduce((s, x) => s + (x.aciertos || 0), 0);
   return `Jugado ${dinero(sd.jugado)} · cobrado ${dinero(sd.cobrado)} → <b>${signoRD(sd.cobrado - sd.jugado)}</b>\n🏦 Banca: <b>${dinero(sd.saldo)}</b> (empezó con ${dinero(v.banca || ASUP.banca)})\n🔗 Súper palés que salieron: <b>${hits}</b> en ${sd.filas.length} día${sd.filas.length === 1 ? '' : 's'} jugado${sd.filas.length === 1 ? '' : 's'}\n\n` + dias.map(d => `• ${d.f}: jugó ${dinero(d.jug)} · cobró ${dinero(d.cob)} (${d.hits} acierto${d.hits === 1 ? '' : 's'})${d.pend ? ' · en juego' : ''}`).join('\n');
 }
+const asupCierresHechos = new Set(); // fechas cuyo cierre ya se envió (además se guarda en la base para sobrevivir reinicios)
 async function asupCierreTodos() { // cierre de la noche: compara todos los tickets en un solo mensaje
-  const etq = 'asup-cierre-todos';
-  if (!yaEnviado('ojo-cierre') || yaEnviado(etq)) return;
-  const hoy = fechaRD(), filas = [];
+  // Ya no depende del cierre del grupo Ojo: se envía desde las 11:45 PM; si ese día no salió (servicio dormido, etc.), se manda al día siguiente con el día ya cerrado.
+  const hoyRD = fechaRD(), ahora = minutosActualesRD();
+  const ayer = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Santo_Domingo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(Date.now() - 24 * 3600 * 1000));
+  const hoy = ahora >= OJO.minCierre ? hoyRD : ayer; // antes de las 11:45 PM solo queda pendiente el de ayer (se verifica en la base: si ya se mandó, no se repite)
+  if (asupCierresHechos.has(hoy)) return;
+  const etq = 'asup-cierre-todos', idSys = `sys|${hoy}|${etq}`;
+  if (SUPABASE_ACTIVO) { try { const r = await leerJugadas(`id=eq.${encodeURIComponent(idSys)}&select=id`); if (r && r.length) { asupCierresHechos.add(hoy); return; } } catch (e) { return; } }
+  const filas = [];
   for (const v of Object.values(ASUP.vars)) { const sd = await asupSaldo(v), f = sd.filas.find(x => x.fecha === hoy); filas.push({ v, sd, f }); }
   if (!filas.some(x => x.f)) return;
-  await marcarEnviado(etq);
-  const L = [`🅰️ <b>Proyecto Anguila — cierre de hoy</b>`, ''];
+  asupCierresHechos.add(hoy);
+  if (SUPABASE_ACTIVO) await upsertJugadas([{ id: idSys, clave: 'sistema', fecha: hoy, tipo: 'sistema', numeros: [], origen: 'sistema', grupo: etq, notificado: true, evaluado: true }]);
+  const L = [`🅰️ <b>Proyecto Anguila — cierre ${hoy === hoyRD ? 'de hoy' : 'del ' + hoy.slice(8) + '/' + hoy.slice(5, 7)}</b>`, ''];
   let mejor = null;
   for (const { v, sd, f } of filas) {
     const acum = sd.cobrado - sd.jugado;
